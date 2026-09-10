@@ -1,0 +1,26 @@
+name: Deploy GD production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gd-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger Easypanel deployment
+        env:
+          DEPLOY_URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_URL"
+          curl --fail --silent --show-error --output /dev/null \
+            --connect-timeout 15 --max-time 90 "$DEPLOY_URL"
