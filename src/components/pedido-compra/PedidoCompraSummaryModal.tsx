@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { getPedidoDetailsAction } from "@/actions/pedido_compra/get-pedido-details"
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
+import { FinanceIntegrationDialog } from "@/components/pedido-compra/FinanceIntegrationDialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -31,10 +32,12 @@ import {
   getPedidoFinanceBadgeClass,
   getPedidoFinanceLabel,
   isPedidoIntegrated,
+  statusRequiresFinanceIntegration,
 } from "@/lib/pedido-compra-finance"
 import { formatDateLongBR, formatMoney, normalizeStatus, formatPedidoId } from "@/lib/pedido-compra-utils"
 import type {
   PedidoCompraDetalhadoSnake,
+  PedidoCompraFinanceIntegrationInput,
   PedidoCompraSummaryInitialData,
   PedidoFinanceIntegrationStatus,
   PedidoStatus,
@@ -161,6 +164,8 @@ export function PedidoCompraSummaryModal({
   const [statusDraft, setStatusDraft] = React.useState<PedidoStatus>("RASCUNHO")
   const [statusSaving, setStatusSaving] = React.useState(false)
   const [financeActionSaving, setFinanceActionSaving] = React.useState(false)
+  const [financeDialogOpen, setFinanceDialogOpen] = React.useState(false)
+  const [pendingFinanceStatus, setPendingFinanceStatus] = React.useState<PedidoStatus | null>(null)
   type DisplayData = PedidoCompraSummaryInitialData & Partial<PedidoCompraDetalhadoSnake>
 
   React.useEffect(() => {
@@ -222,7 +227,7 @@ export function PedidoCompraSummaryModal({
   const loadingRefresh = open && loading && Boolean(display)
   const itens = Array.isArray(details?.itens) ? details.itens : []
 
-  const handleStatusSubmit = async () => {
+  const applyStatusUpdate = async (integracao?: PedidoCompraFinanceIntegrationInput) => {
     if (!pedidoId || statusDraft === currentStatus) {
       setStatusEditorOpen(false)
       return
@@ -237,9 +242,11 @@ export function PedidoCompraSummaryModal({
     setDetails((current) => (current ? { ...current, status: statusDraft } : current))
 
     try {
-      await updatePedidoCompraStatusRequest(pedidoId, statusDraft)
+      await updatePedidoCompraStatusRequest(pedidoId, statusDraft, integracao)
       toast.success("Status atualizado")
       setStatusEditorOpen(false)
+      setFinanceDialogOpen(false)
+      setPendingFinanceStatus(null)
       await refreshDetails({ silent: true })
       await onMutationComplete?.()
     } catch (error: unknown) {
@@ -251,20 +258,32 @@ export function PedidoCompraSummaryModal({
     }
   }
 
+  const handleStatusSubmit = async () => {
+    if (statusRequiresFinanceIntegration(statusDraft) && !integrated) {
+      setPendingFinanceStatus(statusDraft)
+      setStatusEditorOpen(false)
+      setFinanceDialogOpen(true)
+      return
+    }
+
+    await applyStatusUpdate()
+  }
+
   const handleFinanceAction = async (kind: "integrate" | "reverse") => {
     if (!pedidoId) return
+
+    if (kind === "integrate") {
+      setPendingFinanceStatus(null)
+      setFinanceDialogOpen(true)
+      return
+    }
 
     setFinanceActionSaving(true)
     setError(null)
 
     try {
-      if (kind === "integrate") {
-        await integratePedidoCompraRequest(pedidoId)
-        toast.success("Pedido integrado ao financeiro")
-      } else {
-        await reversePedidoCompraIntegrationRequest(pedidoId)
-        toast.success("Integração financeira estornada")
-      }
+      await reversePedidoCompraIntegrationRequest(pedidoId)
+      toast.success("Integração financeira estornada")
 
       await refreshDetails({ silent: true })
       await onMutationComplete?.()
@@ -277,7 +296,33 @@ export function PedidoCompraSummaryModal({
     }
   }
 
+  const handleFinanceConfirm = async (input: PedidoCompraFinanceIntegrationInput) => {
+    if (!pedidoId) return
+    if (pendingFinanceStatus) {
+      setStatusDraft(pendingFinanceStatus)
+      await applyStatusUpdate(input)
+      return
+    }
+
+    setFinanceActionSaving(true)
+    setError(null)
+    try {
+      await integratePedidoCompraRequest(pedidoId, input)
+      toast.success("Pedido integrado ao financeiro")
+      setFinanceDialogOpen(false)
+      await refreshDetails({ silent: true })
+      await onMutationComplete?.()
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Falha ao integrar pedido ao financeiro"
+      setError(message)
+      toast.error(message)
+    } finally {
+      setFinanceActionSaving(false)
+    }
+  }
+
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader className="border-b pb-4">
@@ -521,5 +566,18 @@ export function PedidoCompraSummaryModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <FinanceIntegrationDialog
+      open={financeDialogOpen}
+      onOpenChange={(nextOpen) => {
+        setFinanceDialogOpen(nextOpen)
+        if (!nextOpen) setPendingFinanceStatus(null)
+      }}
+      onConfirm={handleFinanceConfirm}
+      defaultFornecedorId={details?.fornecedor_id ?? null}
+      defaultDataVencimento={details?.data_entrega ?? data?.dataEntrega ?? null}
+      saving={financeActionSaving || statusSaving}
+      title={pendingFinanceStatus ? "Atualizar status e integrar" : "Integrar ao financeiro"}
+    />
+    </>
   )
 }

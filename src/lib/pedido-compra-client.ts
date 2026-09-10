@@ -1,4 +1,9 @@
-import type { ListarResult, PedidoStatus, PurchaseOrderStatusSlug } from "@/types/pedido-compra"
+import type {
+  ListarResult,
+  PedidoCompraFinanceIntegrationInput,
+  PedidoStatus,
+  PurchaseOrderStatusSlug,
+} from "@/types/pedido-compra"
 
 type FetchListParams = {
   q?: string
@@ -13,6 +18,8 @@ const PEDIDO_ERROR_BY_CODE: Record<string, string> = {
   PEDIDO_NAO_INTEGRADO: "Este pedido não está integrado ao financeiro.",
   PEDIDO_CANCELADO: "Pedido cancelado não pode ser integrado ao financeiro.",
   PEDIDO_INTEGRADO_FINANCEIRO: "Estorne a integração financeira antes de excluir o pedido.",
+  DADOS_INTEGRACAO_INVALIDOS: "Informe fornecedor, data de emissão e data de vencimento.",
+  FORNECEDOR_NAO_ENCONTRADO: "O fornecedor selecionado não foi encontrado.",
   CATEGORIA_FINANCEIRA_NAO_ENCONTRADA: "Categoria financeira não encontrada para o pedido.",
 }
 
@@ -52,11 +59,15 @@ export async function fetchPedidoCompraList(params: FetchListParams) {
   return (body?.data ?? { items: [], page: 1, pageSize: 100, total: 0, totalPages: 1 }) as ListarResult
 }
 
-export async function updatePedidoCompraStatusRequest(pedidoId: string | number, status: PedidoStatus) {
+export async function updatePedidoCompraStatusRequest(
+  pedidoId: string | number,
+  status: PedidoStatus,
+  integracao?: PedidoCompraFinanceIntegrationInput
+) {
   const response = await fetch(`/api/pedido_compra/status/${pedidoId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, integracao }),
   })
   const body = await response.json().catch(() => null)
 
@@ -67,11 +78,15 @@ export async function updatePedidoCompraStatusRequest(pedidoId: string | number,
   return body?.data
 }
 
-export async function updatePedidoCompraStatusBulkRequest(ids: Array<string | number>, status: PedidoStatus) {
+export async function updatePedidoCompraStatusBulkRequest(
+  ids: Array<string | number>,
+  status: PedidoStatus,
+  integracao?: PedidoCompraFinanceIntegrationInput
+) {
   const response = await fetch("/api/pedido_compra/status/bulk", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids, status }),
+    body: JSON.stringify({ ids, status, integracao }),
   })
   const body = await response.json().catch(() => null)
 
@@ -108,8 +123,15 @@ export async function deletePedidoCompraBulkRequest(ids: Array<string | number>)
   return body?.data
 }
 
-export async function integratePedidoCompraRequest(pedidoId: string | number) {
-  const response = await fetch(`/api/pedido_compra/integrar/${pedidoId}`, { method: "POST" })
+export async function integratePedidoCompraRequest(
+  pedidoId: string | number,
+  input: PedidoCompraFinanceIntegrationInput
+) {
+  const response = await fetch(`/api/pedido_compra/integrar/${pedidoId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })
   const body = await response.json().catch(() => null)
 
   if (!response.ok) {
@@ -119,11 +141,14 @@ export async function integratePedidoCompraRequest(pedidoId: string | number) {
   return body?.data
 }
 
-export async function integratePedidoCompraBulkRequest(ids: Array<string | number>) {
+export async function integratePedidoCompraBulkRequest(
+  ids: Array<string | number>,
+  integracao: PedidoCompraFinanceIntegrationInput
+) {
   const response = await fetch("/api/pedido_compra/integrar/bulk", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, integracao }),
   })
   const body = await response.json().catch(() => null)
 

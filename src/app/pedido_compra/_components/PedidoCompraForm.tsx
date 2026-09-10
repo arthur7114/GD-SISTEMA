@@ -61,8 +61,14 @@ import {
   listSubtlePanelClass,
 } from "@/app/pedido_compra/_components/list/styles"
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
+import { FinanceIntegrationDialog } from "@/components/pedido-compra/FinanceIntegrationDialog"
 import { formatDateOnlyLongPtBr, fromDateOnlyDb } from "@/lib/date-only"
-import { integratePedidoCompraRequest, reversePedidoCompraIntegrationRequest } from "@/lib/pedido-compra-client"
+import {
+  integratePedidoCompraRequest,
+  reversePedidoCompraIntegrationRequest,
+  updatePedidoCompraStatusRequest,
+} from "@/lib/pedido-compra-client"
+import { statusRequiresFinanceIntegration } from "@/lib/pedido-compra-finance"
 import {
   asNumber,
   asNumberOrNull,
@@ -83,6 +89,7 @@ import type {
   OrderItem,
   PedidoCategoria,
   PedidoCompraDetalhadoSnake,
+  PedidoCompraFinanceIntegrationInput,
   PedidoFormData,
   PedidoStatus,
 } from "@/types/pedido-compra"
@@ -217,6 +224,8 @@ export default function PedidoCompraForm({
   ).toUpperCase()
   const isIntegrated = integracaoStatus === "INTEGRADO"
   const [financeBusy, setFinanceBusy] = useState(false)
+  const [financeDialogOpen, setFinanceDialogOpen] = useState(false)
+  const [pendingFinanceStatus, setPendingFinanceStatus] = useState<PedidoStatus | null>(null)
   const [forceDeleteMode, setForceDeleteMode] = useState(false)
 
   const initialSupplierList = useMemo<FornecedorItem[]>(
@@ -756,26 +765,21 @@ export default function PedidoCompraForm({
     }
   }
 
-  async function patchPedidoStatus(pedidoId: number, status: PedidoStatus) {
-    const response = await fetch(`/api/pedido_compra/status/${pedidoId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    })
-    const body = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(body?.error || body?.message || "Falha ao atualizar status")
-    return body?.data
-  }
-
   const handleInlineStatusUpdate = useCallback(
     async (nextStatus: PedidoStatus) => {
       if (!resolvedPedidoId || nextStatus === formData.status) return
+
+      if (statusRequiresFinanceIntegration(nextStatus) && !isIntegrated) {
+        setPendingFinanceStatus(nextStatus)
+        setFinanceDialogOpen(true)
+        return
+      }
 
       const previousStatus = formData.status
       setFormData((previous) => ({ ...previous, status: nextStatus }))
 
       try {
-        await patchPedidoStatus(resolvedPedidoId, nextStatus)
+        await updatePedidoCompraStatusRequest(resolvedPedidoId, nextStatus)
         toast.success("Status atualizado")
       } catch (error: unknown) {
         setFormData((previous) => ({ ...previous, status: previousStatus }))
@@ -784,7 +788,7 @@ export default function PedidoCompraForm({
         throw error
       }
     },
-    [formData.status, resolvedPedidoId]
+    [formData.status, isIntegrated, resolvedPedidoId]
   )
 
   async function deletePedido(pedidoId: number, force = false) {
@@ -812,10 +816,24 @@ export default function PedidoCompraForm({
 
   const handleIntegrarFinanceiro = async () => {
     if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
+    setPendingFinanceStatus(null)
+    setFinanceDialogOpen(true)
+  }
+
+  const handleFinanceConfirm = async (input: PedidoCompraFinanceIntegrationInput) => {
+    if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
     setFinanceBusy(true)
     try {
-      await integratePedidoCompraRequest(resolvedPedidoId)
-      toast.success("Pedido integrado ao financeiro")
+      if (pendingFinanceStatus) {
+        await updatePedidoCompraStatusRequest(resolvedPedidoId, pendingFinanceStatus, input)
+        setFormData((previous) => ({ ...previous, status: pendingFinanceStatus }))
+        toast.success("Status atualizado e integração financeira criada")
+      } else {
+        await integratePedidoCompraRequest(resolvedPedidoId, input)
+        toast.success("Pedido integrado ao financeiro")
+      }
+      setFinanceDialogOpen(false)
+      setPendingFinanceStatus(null)
       router.refresh()
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Falha ao integrar pedido ao financeiro")
@@ -991,6 +1009,20 @@ export default function PedidoCompraForm({
                 </>
               ) : null
             }
+          />
+
+          <FinanceIntegrationDialog
+            open={financeDialogOpen}
+            onOpenChange={(open) => {
+              setFinanceDialogOpen(open)
+              if (!open) setPendingFinanceStatus(null)
+            }}
+            onConfirm={handleFinanceConfirm}
+            fornecedores={fornecedoresRaw}
+            defaultFornecedorId={Number(formData.fornecedorId) || null}
+            defaultDataVencimento={formData.dataEntrega || null}
+            saving={financeBusy}
+            title={pendingFinanceStatus ? "Atualizar status e integrar" : "Integrar ao financeiro"}
           />
 
           {lockedMessage ? (

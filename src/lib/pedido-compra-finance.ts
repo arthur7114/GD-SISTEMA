@@ -1,4 +1,10 @@
-import type { FinanceiroContaPagarStatus, PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
+import type { FinanceiroContaPagarStatus, PedidoFinanceIntegrationStatus, PedidoStatus } from "@/types/pedido-compra"
+
+const FINANCIAL_STATUS: PedidoStatus[] = ["AGUARDANDO_PAGAMENTO", "AGUARDANDO_ENTREGA", "ENTREGUE"]
+
+export function statusRequiresFinanceIntegration(status: PedidoStatus) {
+  return FINANCIAL_STATUS.includes(status)
+}
 
 export function isPedidoIntegrated(status: PedidoFinanceIntegrationStatus | null | undefined) {
   return status === "INTEGRADO"

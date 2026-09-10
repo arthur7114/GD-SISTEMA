@@ -46,6 +46,14 @@ export interface FornecedorOption {
     nome: string
 }
 
+export interface PedidoCompraFinanceIntegrationInput {
+    fornecedorId: number
+    dataEmissao: string
+    dataVencimento: string
+    numeroDocumento?: string | null
+    observacoes?: string | null
+}
+
 export interface FornecedorItem extends FornecedorOption {
     tipo: string | null
 }

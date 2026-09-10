@@ -4,6 +4,7 @@ import { syncFixedFinancialCategoryTaxonomy } from "@/actions/financeiro/categor
 import {
   calculatePedidoAmount,
   integrarPedidoCompraAoFinanceiroInTransaction,
+  type PedidoCompraFinanceiroInput,
   PedidoCompraFinanceiroError,
 } from "@/actions/pedido_compra/manage-finance-integration"
 import { notifyContaPagarCriadaById } from "@/lib/email/notifications"
@@ -16,6 +17,8 @@ export type PedidoCompraStatusErrorCode =
   | "PEDIDO_INTEGRADO_FINANCEIRO"
   | "PEDIDO_SEM_FORNECEDOR"
   | "PEDIDO_SEM_VALOR"
+  | "DADOS_INTEGRACAO_INVALIDOS"
+  | "FORNECEDOR_NAO_ENCONTRADO"
   | "INTEGRACAO_AUTOMATICA_FALHOU"
   | "STATUS_UPDATE_FAILED"
 
@@ -141,7 +144,11 @@ async function ensurePedidosExist(
  * Valida que o pedido tem fornecedor e valor > 0 antes de avançar para
  * APROVADO ou status posterior. Reaproveita `calculatePedidoAmount`.
  */
-async function assertPedidoPodeSerAprovado(tx: Prisma.TransactionClient, pedidoCompraId: number) {
+async function assertPedidoPodeSerAprovado(
+  tx: Prisma.TransactionClient,
+  pedidoCompraId: number,
+  fornecedorIdOverride?: number
+) {
   const pedido = await tx.pedido_compra.findUnique({
     where: { id: pedidoCompraId },
     select: {
@@ -157,7 +164,10 @@ async function assertPedidoPodeSerAprovado(tx: Prisma.TransactionClient, pedidoC
     })
   }
 
-  if (!pedido.fornecedor_id) {
+  const fornecedorId = Number(fornecedorIdOverride)
+  const hasFornecedorOverride = Number.isSafeInteger(fornecedorId) && fornecedorId > 0
+
+  if (!hasFornecedorOverride && !pedido.fornecedor_id) {
     throw new PedidoCompraStatusError(
       "PEDIDO_SEM_FORNECEDOR",
       "Selecione um fornecedor antes de aprovar o pedido.",
@@ -184,7 +194,8 @@ async function assertPedidoPodeSerAprovado(tx: Prisma.TransactionClient, pedidoC
 async function maybeAutoIntegrarPedido(
   tx: Prisma.TransactionClient,
   pedidoCompraId: number,
-  userId?: number
+  userId: number | undefined,
+  integrationInput: PedidoCompraFinanceiroInput | undefined
 ) {
   const pedido = await tx.pedido_compra.findUnique({
     where: { id: pedidoCompraId },
@@ -203,16 +214,26 @@ async function maybeAutoIntegrarPedido(
   if (pedido.contas_pagar.length > 0) return null
 
   try {
-    const result = await integrarPedidoCompraAoFinanceiroInTransaction(tx, pedidoCompraId, userId, "AUTOMATICA")
+    const result = await integrarPedidoCompraAoFinanceiroInTransaction(
+      tx,
+      pedidoCompraId,
+      userId,
+      "AUTOMATICA",
+      integrationInput
+    )
     return result.contaPagarId ?? null
   } catch (error) {
     if (error instanceof PedidoCompraFinanceiroError) {
       throw new PedidoCompraStatusError(
         error.code === "PEDIDO_SEM_FORNECEDOR"
           ? "PEDIDO_SEM_FORNECEDOR"
-          : error.code === "PEDIDO_SEM_VALOR"
-            ? "PEDIDO_SEM_VALOR"
-            : "INTEGRACAO_AUTOMATICA_FALHOU",
+          : error.code === "FORNECEDOR_NAO_ENCONTRADO"
+            ? "FORNECEDOR_NAO_ENCONTRADO"
+            : error.code === "DADOS_INTEGRACAO_INVALIDOS"
+              ? "DADOS_INTEGRACAO_INVALIDOS"
+              : error.code === "PEDIDO_SEM_VALOR"
+                ? "PEDIDO_SEM_VALOR"
+                : "INTEGRACAO_AUTOMATICA_FALHOU",
         error.message,
         "auto-integrate",
         { pedidoCompraId, integrationCode: error.code }
@@ -226,7 +247,8 @@ async function updatePedidoCompraStatusInTx(
   tx: Prisma.TransactionClient,
   pedidoCompraId: number,
   nextStatus: PedidoCompraStatus,
-  userId?: number
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ) {
   if (nextStatus === PedidoCompraStatus.CANCELADO) {
     const pedido = await tx.pedido_compra.findUnique({
@@ -245,7 +267,10 @@ async function updatePedidoCompraStatusInTx(
   }
 
   if (requiresApprovalData(nextStatus)) {
-    await assertPedidoPodeSerAprovado(tx, pedidoCompraId)
+    const fornecedorIdOverride = isAutoIntegrationStatus(nextStatus)
+      ? integrationInput?.fornecedorId
+      : undefined
+    await assertPedidoPodeSerAprovado(tx, pedidoCompraId, fornecedorIdOverride)
   }
 
   let updated
@@ -266,7 +291,7 @@ async function updatePedidoCompraStatusInTx(
 
   let notifyContaId: number | null = null
   if (isAutoIntegrationStatus(nextStatus)) {
-    notifyContaId = await maybeAutoIntegrarPedido(tx, pedidoCompraId, userId)
+    notifyContaId = await maybeAutoIntegrarPedido(tx, pedidoCompraId, userId, integrationInput)
   }
 
   return { updated, notifyContaId }
@@ -275,7 +300,8 @@ async function updatePedidoCompraStatusInTx(
 export async function atualizarStatusPedidoCompra(
   pedidoCompraId: number,
   rawStatus: unknown,
-  userId?: number
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ): Promise<AtualizarStatusPedidoCompraResult> {
   const id = Number(pedidoCompraId)
   if (!Number.isFinite(id) || id <= 0) {
@@ -296,7 +322,7 @@ export async function atualizarStatusPedidoCompra(
   const { result, notifyContaId } = await prisma.$transaction(
     async (tx) => {
       await ensurePedidosExist(tx, [id])
-      const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId)
+      const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId, integrationInput)
       return { result: r.updated, notifyContaId: r.notifyContaId }
     },
     { timeout: 120_000, maxWait: 20_000 }
@@ -311,7 +337,8 @@ export async function atualizarStatusPedidoCompra(
 export async function atualizarStatusPedidosCompra(
   pedidoCompraIds: number[],
   rawStatus: unknown,
-  userId?: number
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ): Promise<AtualizarStatusPedidosCompraResult> {
   const ids = normalizeIds(pedidoCompraIds)
   const nextStatus = parsePedidoCompraStatus(rawStatus)
@@ -331,7 +358,7 @@ export async function atualizarStatusPedidosCompra(
       const updated: AtualizarStatusPedidoCompraResult[] = []
       const notifyContaIds: number[] = []
       for (const id of ids) {
-        const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId)
+        const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId, integrationInput)
         updated.push(r.updated)
         if (r.notifyContaId) notifyContaIds.push(r.notifyContaId)
       }

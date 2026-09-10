@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner"
 
 import { PedidoCompraSummaryModal } from "@/components/pedido-compra/PedidoCompraSummaryModal"
+import { FinanceIntegrationDialog } from "@/components/pedido-compra/FinanceIntegrationDialog"
 import { PageLayout } from "@/components/ui/pageLayout"
 import {
   AlertDialog,
@@ -58,6 +59,7 @@ import {
   canReversePedidoIntegration,
   getPedidoFinanceBadgeClass,
   getPedidoFinanceLabel,
+  statusRequiresFinanceIntegration,
 } from "@/lib/pedido-compra-finance"
 import {
   asNumber,
@@ -73,6 +75,7 @@ import type {
   ListarResult,
   ObraSearchItem,
   PedidoCompraSummaryInitialData,
+  PedidoCompraFinanceIntegrationInput,
   PedidoStatus,
   PurchaseOrder,
   PurchaseOrderCategoryLabel,
@@ -99,6 +102,12 @@ type PedidoCompraUIState = {
   selectedProjectId: number | null
   sortBy: PedidoCompraSortBy
   sortOrder: "asc" | "desc"
+}
+
+type PendingStatusIntegration = {
+  ids: string[]
+  status: PedidoStatus
+  source: "drop" | "bulk"
 }
 
 const STORAGE_KEY = "pedido_compra_ui_state_v1"
@@ -280,6 +289,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   const [financeActionSaving, setFinanceActionSaving] = React.useState(false)
   const [financeActionKind, setFinanceActionKind] = React.useState<"integrate" | "reverse">("integrate")
   const [financeActionTargetIds, setFinanceActionTargetIds] = React.useState<string[]>([])
+  const [pendingStatusIntegration, setPendingStatusIntegration] = React.useState<PendingStatusIntegration | null>(null)
   const [obraOpen, setObraOpen] = React.useState(false)
   const [obraQuery, setObraQuery] = React.useState("")
   const [obraLoading, setObraLoading] = React.useState(false)
@@ -466,6 +476,16 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   const allVisibleSelected = paginatedOrderIds.length > 0 && selectedVisibleCount === paginatedOrderIds.length
   const visibleSelectionState: boolean | "indeterminate" = allVisibleSelected ? true : selectedVisibleCount > 0 ? "indeterminate" : false
   const selectedOrder = React.useMemo(() => orders.find((order) => order.id === selectedOrderId) ?? null, [orders, selectedOrderId])
+  const financeDialogTargetIds = pendingStatusIntegration?.ids ?? financeActionTargetIds
+  const financeDialogOrders = React.useMemo(
+    () => orders.filter((order) => financeDialogTargetIds.includes(order.id)),
+    [financeDialogTargetIds, orders]
+  )
+  const financeDefaultSupplierId = React.useMemo(() => {
+    const supplierIds = Array.from(new Set(financeDialogOrders.map((order) => order.supplierId).filter((id): id is number => id != null)))
+    return supplierIds.length === 1 ? supplierIds[0] : null
+  }, [financeDialogOrders])
+  const financeDefaultDueDate = financeDialogOrders.length === 1 ? financeDialogOrders[0]?.deliveryDate : null
 
   React.useEffect(() => {
     setCurrentPage(1)
@@ -590,12 +610,19 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
       return
     }
 
+    const nextPedidoStatus = fromSlugStatus(nextStatus)
+    if (statusRequiresFinanceIntegration(nextPedidoStatus) && !draggedItem.integrated) {
+      setPendingStatusIntegration({ ids: [draggedItem.id], status: nextPedidoStatus, source: "drop" })
+      setDraggedItem(null)
+      return
+    }
+
     const previous = orders
     setOrders(previous.map((order) => (order.id === draggedItem.id ? { ...order, status: nextStatus } : order)))
     setDraggedItem(null)
 
     try {
-      await updatePedidoCompraStatusRequest(draggedItem.id, fromSlugStatus(nextStatus))
+      await updatePedidoCompraStatusRequest(draggedItem.id, nextPedidoStatus)
       toast.success("Status atualizado")
       await handleRecarregar()
     } catch (error) {
@@ -649,11 +676,13 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     if (normalized.length === 0) return
     setFinanceActionKind(kind)
     setFinanceActionTargetIds(normalized)
+    setPendingStatusIntegration(null)
     setFinanceActionDialogOpen(true)
   }, [])
 
-  const handleFinanceActionApply = React.useCallback(async () => {
+  const handleFinanceActionApply = React.useCallback(async (input?: PedidoCompraFinanceIntegrationInput) => {
     if (financeActionTargetIds.length === 0) return
+    if (financeActionKind === "integrate" && !input) return
 
     setFinanceActionSaving(true)
     try {
@@ -661,8 +690,8 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
       const response =
         financeActionKind === "integrate"
           ? isBulk
-            ? await integratePedidoCompraBulkRequest(financeActionTargetIds)
-            : await integratePedidoCompraRequest(financeActionTargetIds[0])
+            ? await integratePedidoCompraBulkRequest(financeActionTargetIds, input!)
+            : await integratePedidoCompraRequest(financeActionTargetIds[0], input!)
           : isBulk
             ? await reversePedidoCompraIntegrationBulkRequest(financeActionTargetIds)
             : await reversePedidoCompraIntegrationRequest(financeActionTargetIds[0])
@@ -695,8 +724,37 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     }
   }, [financeActionKind, financeActionTargetIds, handleRecarregar])
 
+  const handleStatusIntegrationApply = React.useCallback(async (input: PedidoCompraFinanceIntegrationInput) => {
+    if (!pendingStatusIntegration) return
+
+    setFinanceActionSaving(true)
+    try {
+      if (pendingStatusIntegration.source === "bulk") {
+        await updatePedidoCompraStatusBulkRequest(pendingStatusIntegration.ids, pendingStatusIntegration.status, input)
+        setBulkStatusDialogOpen(false)
+        setSelectedIds([])
+        toast.success("Status dos pedidos atualizado e integração financeira criada")
+      } else {
+        await updatePedidoCompraStatusRequest(pendingStatusIntegration.ids[0], pendingStatusIntegration.status, input)
+        toast.success("Status atualizado e integração financeira criada")
+      }
+      setPendingStatusIntegration(null)
+      await handleRecarregar()
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Falha ao atualizar status e integrar ao financeiro"))
+    } finally {
+      setFinanceActionSaving(false)
+    }
+  }, [handleRecarregar, pendingStatusIntegration])
+
   const handleBulkStatusApply = React.useCallback(async () => {
     if (selectedIds.length === 0) return
+    const hasNotIntegrated = orders.some((order) => selectedIds.includes(order.id) && !order.integrated)
+    if (statusRequiresFinanceIntegration(bulkStatusDraft) && hasNotIntegrated) {
+      setPendingStatusIntegration({ ids: selectedIds, status: bulkStatusDraft, source: "bulk" })
+      setBulkStatusDialogOpen(false)
+      return
+    }
     setBulkStatusSaving(true)
     try {
       await updatePedidoCompraStatusBulkRequest(selectedIds, bulkStatusDraft)
@@ -709,7 +767,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     } finally {
       setBulkStatusSaving(false)
     }
-  }, [bulkStatusDraft, handleRecarregar, selectedIds])
+  }, [bulkStatusDraft, handleRecarregar, orders, selectedIds])
 
   const handleBulkDelete = React.useCallback(async () => {
     if (selectedIds.length === 0) return
@@ -1159,7 +1217,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
           />
 
           <Dialog
-            open={financeActionDialogOpen}
+            open={financeActionDialogOpen && financeActionKind === "reverse"}
             onOpenChange={(open) => {
               setFinanceActionDialogOpen(open)
               if (!open && !financeActionSaving) setFinanceActionTargetIds([])
@@ -1167,18 +1225,14 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
           >
             <DialogContent className="max-w-sm">
               <DialogHeader>
-                <DialogTitle>{financeActionKind === "integrate" ? "Integrar financeiro" : "Estornar integração financeira"}</DialogTitle>
+                <DialogTitle>Estornar integração financeira</DialogTitle>
                 <DialogDescription>
-                  {financeActionKind === "integrate"
-                    ? `A ação vai criar a conta a pagar vinculada para ${financeActionTargetIds.length} pedido(s).`
-                    : `A ação vai cancelar ou estornar a obrigação financeira de ${financeActionTargetIds.length} pedido(s), conforme o histórico de pagamento.`}
+                  A ação vai cancelar ou estornar a obrigação financeira de {financeActionTargetIds.length} pedido(s), conforme o histórico de pagamento.
                 </DialogDescription>
               </DialogHeader>
 
               <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-                {financeActionKind === "integrate"
-                  ? "Pedidos integrados ficam bloqueados para edição até o estorno da integração."
-                  : "Sem pagamento: cancelamento operacional. Com pagamento: reversão financeira por lançamentos reversos."}
+                Sem pagamento: cancelamento operacional. Com pagamento: reversão financeira por lançamentos reversos.
               </div>
 
               <DialogFooter>
@@ -1186,17 +1240,30 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                   Cancelar
                 </Button>
                 <Button onClick={() => void handleFinanceActionApply()} disabled={financeActionSaving || financeActionTargetIds.length === 0}>
-                  {financeActionSaving
-                    ? financeActionKind === "integrate"
-                      ? "Integrando..."
-                      : "Estornando..."
-                    : financeActionKind === "integrate"
-                      ? "Confirmar integração"
-                      : "Confirmar estorno"}
+                  {financeActionSaving ? "Estornando..." : "Confirmar estorno"}
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
+
+          <FinanceIntegrationDialog
+            open={Boolean(pendingStatusIntegration) || (financeActionDialogOpen && financeActionKind === "integrate")}
+            onOpenChange={(open) => {
+              if (open) return
+              setPendingStatusIntegration(null)
+              setFinanceActionDialogOpen(false)
+              setFinanceActionTargetIds([])
+            }}
+            onConfirm={(input) => pendingStatusIntegration
+              ? handleStatusIntegrationApply(input)
+              : handleFinanceActionApply(input)}
+            fornecedores={fornecedores}
+            defaultFornecedorId={financeDefaultSupplierId}
+            defaultDataVencimento={financeDefaultDueDate}
+            pedidoCount={financeDialogTargetIds.length}
+            saving={financeActionSaving}
+            title={pendingStatusIntegration ? "Atualizar status e integrar" : "Integrar ao financeiro"}
+          />
 
           <Dialog open={bulkStatusDialogOpen} onOpenChange={setBulkStatusDialogOpen}>
             <DialogContent className="max-w-sm">

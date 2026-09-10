@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { syncFixedFinancialCategoryTaxonomy } from "@/actions/financeiro/categories/sync-fixed-taxonomy"
 import { getOrCreateActiveCostCenterForWork } from "@/actions/financeiro/cost-centers"
 import { notifyContaPagarCriadaById } from "@/lib/email/notifications"
-import { getTodayDateOnlyDate } from "@/lib/date-only"
+import { fromDateOnlyDb, getTodayDateOnlyDate, parseDateOnlyInput } from "@/lib/date-only"
 import {
   IntegracaoFinanceiraStatus,
   PedidoCategoria,
@@ -36,7 +36,9 @@ export type PedidoCompraFinanceiroErrorCode =
   | "PEDIDO_NAO_INTEGRADO"
   | "PEDIDO_FINANCEIRO_INCONSISTENTE"
   | "PEDIDO_SEM_FORNECEDOR"
+  | "FORNECEDOR_NAO_ENCONTRADO"
   | "PEDIDO_SEM_VALOR"
+  | "DADOS_INTEGRACAO_INVALIDOS"
   | "CATEGORIA_FINANCEIRA_NAO_ENCONTRADA"
   | "INTEGRACAO_FINANCEIRA_FALHOU"
   | "ESTORNO_FINANCEIRO_FALHOU"
@@ -74,6 +76,88 @@ export type PedidoCompraFinanceiroBulkResult = {
   ids: number[]
   processed: PedidoCompraFinanceiroResult[]
   failed: PedidoCompraFinanceiroBulkItemError[]
+}
+
+export type PedidoCompraFinanceiroInput = {
+  fornecedorId: number
+  dataEmissao: string | Date
+  dataVencimento: string | Date
+  numeroDocumento?: string | null
+  observacoes?: string | null
+}
+
+type NormalizedFinanceiroInput = {
+  fornecedorId: number
+  dataEmissao: Date
+  dataVencimento: Date
+  numeroDocumento: string | null
+  observacoes: string | null
+}
+
+function isValidDateOnly(value: string | Date | null | undefined, parsed: Date | null): parsed is Date {
+  if (!parsed) return false
+
+  const normalized = fromDateOnlyDb(value)
+  if (!normalized) return false
+
+  const [year, month, day] = normalized.split("-").map(Number)
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() + 1 === month
+    && parsed.getUTCDate() === day
+}
+
+export function normalizePedidoCompraFinanceiroInput(
+  input: PedidoCompraFinanceiroInput | null | undefined
+): NormalizedFinanceiroInput {
+  const fornecedorId = Number(input?.fornecedorId)
+  const dataEmissao = parseDateOnlyInput(input?.dataEmissao ?? null)
+  const dataVencimento = parseDateOnlyInput(input?.dataVencimento ?? null)
+  const numeroDocumento = typeof input?.numeroDocumento === "string"
+    ? input.numeroDocumento.trim() || null
+    : null
+  const observacoes = typeof input?.observacoes === "string"
+    ? input.observacoes.trim() || null
+    : null
+  const hasInvalidOptionalField = (input?.numeroDocumento != null && typeof input.numeroDocumento !== "string")
+    || (input?.observacoes != null && typeof input.observacoes !== "string")
+
+  if (
+    !Number.isSafeInteger(fornecedorId)
+    || fornecedorId <= 0
+    || !isValidDateOnly(input?.dataEmissao, dataEmissao)
+    || !isValidDateOnly(input?.dataVencimento, dataVencimento)
+    || hasInvalidOptionalField
+  ) {
+    throw new PedidoCompraFinanceiroError(
+      "DADOS_INTEGRACAO_INVALIDOS",
+      "Informe fornecedor, data de emissão e data de vencimento válidos para integrar ao financeiro.",
+      "validate-integration-data"
+    )
+  }
+
+  if (numeroDocumento && numeroDocumento.length > 50) {
+    throw new PedidoCompraFinanceiroError(
+      "DADOS_INTEGRACAO_INVALIDOS",
+      "O número do documento deve ter no máximo 50 caracteres.",
+      "validate-integration-data"
+    )
+  }
+
+  if (dataVencimento.getTime() < dataEmissao.getTime()) {
+    throw new PedidoCompraFinanceiroError(
+      "DADOS_INTEGRACAO_INVALIDOS",
+      "A data de vencimento não pode ser anterior à data de emissão.",
+      "validate-integration-data"
+    )
+  }
+
+  return {
+    fornecedorId,
+    dataEmissao,
+    dataVencimento,
+    numeroDocumento,
+    observacoes,
+  }
 }
 
 function normalizeIds(ids: number[]) {
@@ -263,8 +347,7 @@ async function buildPedidoIntegrationSnapshot(tx: Tx, pedidoId: number) {
 
 function assertPedidoCanIntegrate(
   pedido: NonNullable<Awaited<ReturnType<typeof buildPedidoIntegrationSnapshot>>>,
-  valorPedido: Prisma.Decimal,
-  opts: { requireFornecedor?: boolean } = {}
+  valorPedido: Prisma.Decimal
 ) {
   if (pedido.status === PedidoCompraStatus.CANCELADO) {
     throw new PedidoCompraFinanceiroError("PEDIDO_CANCELADO", "Pedido cancelado não pode ser integrado.", "validate", {
@@ -290,7 +373,7 @@ function assertPedidoCanIntegrate(
     )
   }
 
-  if (opts.requireFornecedor !== false && !pedido.fornecedor_id) {
+  if (!pedido.fornecedor_id) {
     throw new PedidoCompraFinanceiroError(
       "PEDIDO_SEM_FORNECEDOR",
       "Selecione um fornecedor antes de integrar o pedido ao financeiro.",
@@ -363,8 +446,10 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
   tx: Tx,
   pedidoId: number,
   userId?: number,
-  origem: "MANUAL" | "AUTOMATICA" | "OBRA" = "MANUAL"
+  origem: "MANUAL" | "AUTOMATICA" = "MANUAL",
+  input?: PedidoCompraFinanceiroInput
 ): Promise<PedidoCompraFinanceiroResult> {
+  const financeiro = normalizePedidoCompraFinanceiroInput(input)
   const pedido = await buildPedidoIntegrationSnapshot(tx, pedidoId)
   if (!pedido) {
     throw new PedidoCompraFinanceiroError("PEDIDO_NAO_ENCONTRADO", "Pedido de compra não encontrado.", "load-pedido", {
@@ -374,35 +459,46 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
 
   const valorPedido = calculatePedidoAmount(pedido)
 
-  assertPedidoCanIntegrate(pedido, valorPedido, { requireFornecedor: origem !== "OBRA" })
+  assertPedidoCanIntegrate({ ...pedido, fornecedor_id: financeiro.fornecedorId }, valorPedido)
+
+  const fornecedor = await tx.fornecedores.findUnique({
+    where: { id: financeiro.fornecedorId },
+    select: { id: true },
+  })
+  if (!fornecedor) {
+    throw new PedidoCompraFinanceiroError(
+      "FORNECEDOR_NAO_ENCONTRADO",
+      "Fornecedor não encontrado.",
+      "validate-fornecedor",
+      { fornecedorId: financeiro.fornecedorId }
+    )
+  }
 
   try {
     const categoriaId = await resolveExpenseCategoryId(tx, pedido.categoria)
     const centroCusto = await getOrCreateActiveCostCenterForWork(tx, pedido.obra_id)
 
     const now = new Date()
-    const emissao = getTodayDateOnlyDate()
     const descricao = truncate(
       pedido.descricao?.trim() || `Pedido de compra #${pedido.id}`,
       200
     )
 
-    const observacoes =
-      origem === "OBRA"
-        ? `Conta gerada automaticamente ao lançar a obra (pedido de compra #${pedido.id}).`
-        : origem === "AUTOMATICA"
-          ? `Integração financeira automática do pedido de compra #${pedido.id} (status: ${pedido.status}).`
-          : `Integração financeira explícita do pedido de compra #${pedido.id}.`
+    const origemObservacao = origem === "AUTOMATICA"
+      ? `Integração financeira confirmada ao alterar o pedido de compra #${pedido.id} para ${pedido.status}.`
+      : `Integração financeira explícita do pedido de compra #${pedido.id}.`
+    const observacoes = [origemObservacao, financeiro.observacoes].filter(Boolean).join("\n")
 
     const contaPagar = await tx.contaPagar.create({
       data: {
         descricao,
         valor_total: valorPedido,
         valor_pago: new Prisma.Decimal(0),
-        data_emissao: emissao,
-        data_vencimento: pedido.data_entrega ?? emissao,
+        data_emissao: financeiro.dataEmissao,
+        data_vencimento: financeiro.dataVencimento,
         status: StatusFinanceiro.PENDENTE,
-        fornecedor_id: pedido.fornecedor_id,
+        fornecedor_id: financeiro.fornecedorId,
+        numero_documento: financeiro.numeroDocumento,
         categoria_id: categoriaId,
         centro_custo_id: centroCusto?.id ?? null,
         pedido_compra_id: pedido.id,
@@ -426,6 +522,7 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
         financeiro_estornado_em: null,
         financeiro_estornado_por: null,
         valor_realizado: contaPagar.valor_total,
+        fornecedor_id: financeiro.fornecedorId,
       },
     })
 
@@ -436,6 +533,9 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
       categoria_id: categoriaId,
       centro_custo_id: centroCusto?.id ?? null,
       origem,
+      fornecedor_id: financeiro.fornecedorId,
+      data_emissao: financeiro.dataEmissao.toISOString(),
+      data_vencimento: financeiro.dataVencimento.toISOString(),
     })
 
     return {
@@ -461,17 +561,19 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
 
 export async function integrarPedidoCompraAoFinanceiro(
   pedidoId: number,
-  userId?: number
+  userId: number | undefined,
+  input: PedidoCompraFinanceiroInput
 ): Promise<PedidoCompraFinanceiroResult> {
   const id = Number(pedidoId)
   if (!Number.isFinite(id) || id <= 0) {
     throw new PedidoCompraFinanceiroError("PAYLOAD_INVALIDO", "pedidoCompraId inválido.", "validate", { pedidoId })
   }
 
+  const financeiro = normalizePedidoCompraFinanceiroInput(input)
   await syncFixedFinancialCategoryTaxonomy()
 
   const result = await prisma.$transaction(
-    async (tx) => integrarPedidoCompraAoFinanceiroInTransaction(tx, id, userId, "MANUAL"),
+    async (tx) => integrarPedidoCompraAoFinanceiroInTransaction(tx, id, userId, "MANUAL", financeiro),
     { timeout: 120_000, maxWait: 20_000 }
   )
 
@@ -483,17 +585,25 @@ export async function integrarPedidoCompraAoFinanceiro(
 
 export async function integrarPedidosCompraAoFinanceiro(
   pedidoCompraIds: number[],
-  userId?: number
+  userId: number | undefined,
+  input: PedidoCompraFinanceiroInput
 ): Promise<PedidoCompraFinanceiroBulkResult> {
   const ids = normalizeIds(pedidoCompraIds)
+  const financeiro = normalizePedidoCompraFinanceiroInput(input)
   await prisma.$transaction(async (tx) => ensurePedidosExist(tx, ids))
+  await syncFixedFinancialCategoryTaxonomy()
 
   const processed: PedidoCompraFinanceiroResult[] = []
   const failed: PedidoCompraFinanceiroBulkItemError[] = []
 
   for (const id of ids) {
     try {
-      processed.push(await integrarPedidoCompraAoFinanceiro(id, userId))
+      const result = await prisma.$transaction(
+        async (tx) => integrarPedidoCompraAoFinanceiroInTransaction(tx, id, userId, "MANUAL", financeiro),
+        { timeout: 120_000, maxWait: 20_000 }
+      )
+      processed.push(result)
+      if (result.contaPagarId) await notifyContaPagarCriadaById(result.contaPagarId)
     } catch (error) {
       if (error instanceof PedidoCompraFinanceiroError) {
         failed.push({ pedidoId: id, code: error.code, message: error.message })
