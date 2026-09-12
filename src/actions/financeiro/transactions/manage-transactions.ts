@@ -3,6 +3,7 @@ import { transactionSchema, validateTransaction } from "@/lib/validators/financi
 import { ConferenciaStatus, Prisma, StatusConferencia, StatusFinanceiro, TipoLancamento } from "@prisma/client"
 import { z } from "zod"
 import { getCashFlowSettings } from "@/actions/financeiro/settings/cash-flow"
+import { applyAccountDelta, getSignedAmount } from "@/actions/financeiro/shared/account-balance"
 
 const conferenceAccountSchema = z.object({
     conta_bancaria_id: z.number().int().positive(),
@@ -38,11 +39,6 @@ export type CloseConferenceSessionInput = z.infer<typeof closeConferenceSessionS
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
-function getSignedAmount(tipo: TipoLancamento, value: Prisma.Decimal | number) {
-    const amount = Number(value)
-    return tipo === TipoLancamento.RECEITA ? amount : -amount
-}
-
 function getOppositeTipo(tipo: TipoLancamento) {
     return tipo === TipoLancamento.RECEITA ? TipoLancamento.DESPESA : TipoLancamento.RECEITA
 }
@@ -52,21 +48,6 @@ function getAccountBacklogWhere(contaBancariaId: number): Prisma.LancamentoWhere
         conta_bancaria_id: contaBancariaId,
         status_conferencia: { not: StatusConferencia.CONFERIDO },
     }
-}
-
-async function applyAccountDelta(
-    tx: Prisma.TransactionClient,
-    contaBancariaId: number | null,
-    delta: number
-) {
-    if (delta === 0 || !contaBancariaId) return
-
-    await tx.contasBancaria.update({
-        where: { id: contaBancariaId },
-        data: delta > 0
-            ? { saldo_atual: { increment: delta } }
-            : { saldo_atual: { decrement: Math.abs(delta) } },
-    })
 }
 
 async function getTransactionForMutation(id: number) {
