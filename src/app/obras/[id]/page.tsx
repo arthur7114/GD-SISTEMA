@@ -15,6 +15,7 @@ import { listarComponentesDB } from "@/actions/componentes-db/componentes-db"
 import { listarMateriaisGerais, listarTelhas } from "@/actions/materiais-db/materiais-db"
 import { detalharObraDB, AppError } from "@/actions/obras/detalhar-obra"
 import { ssrJSON } from "@/lib/ssrFetch"
+import { extractLogradouro } from "../lib/endereco-obra"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -291,7 +292,10 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
       cidade: cidadeNomeFinal || "",
     },
     endereco: {
-      logradouro: obraDTO.endereco,
+      logradouro: extractLogradouro(obraDTO.endereco, {
+        bairro: (dto as any)?.cliente?.bairro ?? "",
+        cidade: cidadeNomeFinal || "",
+      }),
       bairro: (dto as any)?.cliente?.bairro ?? "",
       cidade: cidadeNomeFinal || "",
       mapsUrl: obraDTO.mapsUrl,

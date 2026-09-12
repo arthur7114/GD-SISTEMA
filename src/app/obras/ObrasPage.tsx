@@ -34,6 +34,7 @@ import type { PedidoCompraVM } from "@/components/obras/pedido-compra/types"
 import type { ObraInfosVM, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
 import { createObra, updateObra } from "./lib/api"
 import { isQuitacaoObrigatoria, validatePaymentPlan } from "./lib/payment-plan"
+import { composeEnderecoObra } from "./lib/endereco-obra"
 import type { AgendaSegmentInput } from "@/actions/obras/update-agenda"
 
 import ClienteModal from "@/components/modals/ClienteModal"
@@ -1114,7 +1115,11 @@ export default function ObrasPage({
         const payload: CreateObraPayload = {
           orcamentoId: Number(orcamentoId),
           titulo: vm.titulo?.trim() || undefined,
-          endereco_obra: vm.endereco.logradouro.trim(),
+          endereco_obra: composeEnderecoObra({
+            logradouro: vm.endereco.logradouro,
+            bairro: vm.endereco.bairro,
+            cidade: vm.endereco.cidade,
+          }),
           maps_url: vm.endereco.mapsUrl.trim(),
           tipo_obra: String(vm.tipoObra || "").trim(),
           largura: normalizedDims.largura,
@@ -1199,7 +1204,11 @@ export default function ObrasPage({
         const upd: UpdateObraPayload = {
           obra: {
             titulo: vm.titulo || "",
-            endereco_obra: vm.endereco.logradouro,
+            endereco_obra: composeEnderecoObra({
+              logradouro: vm.endereco.logradouro,
+              bairro: vm.endereco.bairro,
+              cidade: vm.endereco.cidade,
+            }),
             maps_url: vm.endereco.mapsUrl,
             tipo_obra: vm.tipoObra || "",
             largura: normalizedDims.largura,
