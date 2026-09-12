@@ -5,6 +5,7 @@ import { updatePayable, updatePayableSchema } from "@/actions/financeiro/payable
 import { prisma } from "@/lib/prisma"
 import { OPEN_FINANCIAL_STATUSES } from "@/actions/financeiro/shared/open-status"
 import { estornarIntegracaoFinanceiraPedido } from "@/actions/pedido_compra/manage-finance-integration"
+import { checkPurchaseOrderReversal } from "@/actions/financeiro/payables/reversal-guard"
 import { isAdminOrDev } from "@/lib/rbac"
 import { ZodError } from "zod"
 
@@ -102,8 +103,16 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     }
 
     if (payable.pedido_compra_id !== null) {
-        if (payable.status === "CANCELADO") {
-            return NextResponse.json({ error: "A integração financeira desta conta já está cancelada." }, { status: 400 })
+        const guard = checkPurchaseOrderReversal({
+            status: payable.status,
+            valorPago: Number(payable.valor_pago),
+            hasLancamentos: payable.lancamentos.length > 0,
+            confirmed: new URL(req.url).searchParams.get("estornar") === "1",
+            isAdminOrDev: await isAdminOrDev(),
+        })
+
+        if (!guard.allowed) {
+            return NextResponse.json({ error: guard.message, code: guard.code }, { status: guard.httpStatus })
         }
 
         const result = await estornarIntegracaoFinanceiraPedido(payable.pedido_compra_id, Number(session.user.id))

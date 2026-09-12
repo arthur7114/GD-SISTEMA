@@ -175,18 +175,27 @@ export default function PayableEditorDialog({
     const statusColor = item ? statusDotClassName[getStatusColor(item.status)] : statusDotClassName.amber
 
     const isPurchaseOrderPayable = Boolean(item?.pedido_compra_id || item?.pedido_compra)
+    // Conta de pedido que já recebeu pagamento: estornar devolve o valor ao saldo da
+    // conta bancária e cancela os lançamentos. Fica restrito a ADMIN/DEV.
+    const reversalHasFinancialImpact = Boolean(
+        item && isPurchaseOrderPayable && (Number(item.valor_pago) > 0 || lancamentos.length > 0)
+    )
     const canDelete = Boolean(
         item &&
         (
             isPurchaseOrderPayable
-                ? item.status !== "CANCELADO"
+                ? item.status !== "CANCELADO" && (!reversalHasFinancialImpact || isAdminOrDev)
                 : Number(item.valor_pago) === 0 &&
                     lancamentos.length === 0 &&
                     canEdit(item.status)
         )
     )
     const deleteActionLabel = isPurchaseOrderPayable ? "Estornar integração" : "Excluir conta"
-    const confirmDeleteLabel = isPurchaseOrderPayable ? "Confirmar estorno?" : "Excluir permanentemente?"
+    const confirmDeleteLabel = isPurchaseOrderPayable
+        ? reversalHasFinancialImpact
+            ? `Estornar ${formatCurrency(Number(item?.valor_pago ?? 0))} já pagos e devolver ao saldo da conta?`
+            : "Confirmar estorno?"
+        : "Excluir permanentemente?"
     const deletingLabel = isPurchaseOrderPayable ? "Estornando..." : "Excluindo..."
 
     async function handleSubmit() {
@@ -250,7 +259,8 @@ export default function PayableEditorDialog({
         if (!force && !confirmDelete) return
         setDeleting(true)
         try {
-            const res = await fetch(`/api/financeiro/payables/${item.id}${force ? "?force=1" : ""}`, { method: "DELETE" })
+            const query = force ? "?force=1" : reversalHasFinancialImpact ? "?estornar=1" : ""
+            const res = await fetch(`/api/financeiro/payables/${item.id}${query}`, { method: "DELETE" })
             const body = await res.json().catch(() => ({}))
             if (!res.ok) {
                 throw new Error(body.error || "Falha ao excluir conta")
@@ -642,6 +652,15 @@ export default function PayableEditorDialog({
                                         {deleting ? deletingLabel : deleteActionLabel}
                                     </Button>
                                 )
+                            ) : null}
+
+                            {/* Sem permissão para estornar: explica em vez de sumir com a ação */}
+                            {item && !canDelete && !isAdminOrDev && reversalHasFinancialImpact ? (
+                                <p className="max-w-sm text-xs text-[#6f6556]">
+                                    Esta conta já tem pagamento registrado. Estornar devolveria{" "}
+                                    {formatCurrency(Number(item.valor_pago))} ao saldo da conta bancária — peça a um
+                                    administrador.
+                                </p>
                             ) : null}
 
                             {/* Força-exclusão (ADMIN/DEV): disponível mesmo paga/integrada */}
