@@ -10,13 +10,60 @@
  *
  * Só leia e confira:   npx tsx scripts/fix-saldo-contas-bancarias.ts
  * Aplique de verdade:  npx tsx scripts/fix-saldo-contas-bancarias.ts --apply
+ * Pelo túnel SSH:      npx tsx scripts/fix-saldo-contas-bancarias.ts --tunnel
  *
  * Rode depois do deploy de 35ea8ac, senão a divergência volta a crescer.
  */
 import { PrismaClient } from "@prisma/client"
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { execFileSync } from "node:child_process"
+
+const apply = process.argv.includes("--apply")
+const tunnel = process.argv.includes("--tunnel")
+
+/**
+ * Em produção a DATABASE_URL vem do ambiente. Rodando local pelo tsx ela não vem:
+ * o Next carrega o .env sozinho, o tsx não — e em worktree o .env fica só no
+ * checkout principal. Procura nos dois lugares antes de desistir.
+ */
+function resolveDatabaseUrl() {
+    if (process.env.DATABASE_URL) return process.env.DATABASE_URL
+
+    const candidatos = [process.cwd()]
+    try {
+        const gitCommonDir = execFileSync("git", ["rev-parse", "--git-common-dir"], {
+            encoding: "utf8",
+        }).trim()
+        candidatos.push(dirname(gitCommonDir))
+    } catch {
+        // fora de um repositório git: segue só com o cwd
+    }
+
+    for (const base of candidatos) {
+        const envPath = join(base, ".env")
+        if (!existsSync(envPath)) continue
+        const match = readFileSync(envPath, "utf8").match(/^DATABASE_URL\s*=\s*"?([^"\n]+?)"?\s*$/m)
+        if (match) return match[1]
+    }
+
+    throw new Error(
+        "DATABASE_URL não encontrada. Defina no ambiente ou deixe um .env na raiz do repositório.",
+    )
+}
+
+/** Aponta para o túnel SSH local (ver docs/acesso-banco-gd-via-ssh.md). */
+function comTunel(databaseUrl: string) {
+    const url = new URL(databaseUrl)
+    url.hostname = "127.0.0.1"
+    url.port = "15432"
+    return url.toString()
+}
+
+const databaseUrl = resolveDatabaseUrl()
+process.env.DATABASE_URL = tunnel ? comTunel(databaseUrl) : databaseUrl
 
 const prisma = new PrismaClient()
-const apply = process.argv.includes("--apply")
 
 type Linha = {
     id: number
