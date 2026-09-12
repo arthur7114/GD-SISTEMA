@@ -2,7 +2,7 @@ import { Prisma, StatusFinanceiro, TipoCategoria } from "@prisma/client"
 import { getTodayDateOnlyDate } from "@/lib/date-only"
 
 type Tx = Prisma.TransactionClient
-type ObraPayableOrigin = "MAO_DE_OBRA"
+type ObraPayableOrigin = "MAO_DE_OBRA" | "COMISSAO"
 
 function toNumber(value: Prisma.Decimal | number | string | null | undefined) {
     const numberValue = Number(value ?? 0)
@@ -27,6 +27,54 @@ type PayablePlanItem = {
  * Resolve (ou cria) a categoria "Mão de Obra" filha de "Custos diretos" (DESPESA).
  * Espelha getReceivableCategoryId, mas para o lado de despesa.
  */
+/** Nome do beneficiário da comissão; casa com o cadastro em `fornecedores`. */
+const COMISSAO_FORNECEDOR = "Josué de Castro Barbosa Neto"
+
+/** Resolve (ou cria) a categoria "Comissão" filha de "Custos diretos" (DESPESA). */
+export async function getComissaoCategoryId(tx: Tx) {
+    const parent = await getCustosDiretosParentId(tx)
+
+    const existente = await tx.categoria.findFirst({
+        where: { nome: "Comissão", categoria_pai_id: parent },
+        select: { id: true },
+    })
+    if (existente) return existente.id
+
+    return (await tx.categoria.create({
+        data: { nome: "Comissão", tipo: TipoCategoria.DESPESA, categoria_pai_id: parent, ativo: true },
+        select: { id: true },
+    })).id
+}
+
+/** Fornecedor que recebe a comissão. Null quando ainda não cadastrado. */
+export async function getComissaoFornecedorId(tx: Tx) {
+    const fornecedor = await tx.fornecedores.findUnique({
+        where: { nome: COMISSAO_FORNECEDOR },
+        select: { id: true },
+    })
+    return fornecedor?.id ?? null
+}
+
+async function getCustosDiretosParentId(tx: Tx) {
+    const existente = await tx.categoria.findFirst({
+        where: { nome: "Custos diretos", categoria_pai_id: null },
+        select: { id: true },
+    })
+
+    if (existente) {
+        return (await tx.categoria.update({
+            where: { id: existente.id },
+            data: { tipo: TipoCategoria.DESPESA, ativo: true },
+            select: { id: true },
+        })).id
+    }
+
+    return (await tx.categoria.create({
+        data: { nome: "Custos diretos", tipo: TipoCategoria.DESPESA, ativo: true },
+        select: { id: true },
+    })).id
+}
+
 export async function getMaoDeObraCategoryId(tx: Tx) {
     let parent = await tx.categoria.findFirst({
         where: { nome: "Custos diretos", categoria_pai_id: null },
@@ -63,10 +111,11 @@ export async function getMaoDeObraCategoryId(tx: Tx) {
     })).id
 }
 
-function buildPlan(obra: {
+export function buildObraPayablePlan(obra: {
     valor_mao_de_obra: Prisma.Decimal | null
     data_contrato: Date | null
     data_criacao: Date | null
+    budget_snapshot: { comissao_previsto: Prisma.Decimal } | null
 }) {
     const baseDate = startOfDate(obra.data_contrato ?? obra.data_criacao ?? new Date())
     const plan: PayablePlanItem[] = []
@@ -78,6 +127,19 @@ function buildPlan(obra: {
             parcela: 1,
             totalParcelas: 1,
             valor: maoDeObra,
+            vencimento: baseDate,
+        })
+    }
+
+    // A comissão vem do orçamento, não de um valor fixo: a maioria das obras usa
+    // R$ 300, mas há obras sem comissão e outras com valor diferente.
+    const comissao = toNumber(obra.budget_snapshot?.comissao_previsto)
+    if (comissao > 0) {
+        plan.push({
+            origem: "COMISSAO",
+            parcela: 1,
+            totalParcelas: 1,
+            valor: comissao,
             vencimento: baseDate,
         })
     }
@@ -102,6 +164,7 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
             valor_mao_de_obra: true,
             data_contrato: true,
             data_criacao: true,
+            budget_snapshot: { select: { comissao_previsto: true } },
             equipe: { select: { nome: true, fornecedor_id: true } },
             centro_custo: {
                 where: { ativo: true },
@@ -117,7 +180,9 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
     const fornecedorId = obra.equipe?.fornecedor_id ?? null
     const equipeNome = obra.equipe?.nome ?? null
     const categoriaId = await getMaoDeObraCategoryId(tx)
-    const plan = buildPlan(obra)
+    const comissaoCategoriaId = await getComissaoCategoryId(tx)
+    const comissaoFornecedorId = await getComissaoFornecedorId(tx)
+    const plan = buildObraPayablePlan(obra)
     const plannedKeys = new Set(plan.map(planKey))
     const editableStatuses: StatusFinanceiro[] = [StatusFinanceiro.PENDENTE, StatusFinanceiro.ATRASADO]
     const createdIds: number[] = []
@@ -145,9 +210,14 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
         )
 
         const tituloObra = obra.titulo || `Obra #${obra.id}`
-        const descricao = equipeNome
-            ? `Mão de obra - ${tituloObra} (equipe ${equipeNome})`
-            : `Mão de obra - ${tituloObra}`
+        const isComissao = item.origem === "COMISSAO"
+        const descricao = isComissao
+            ? `Comissão - ${tituloObra}`
+            : equipeNome
+                ? `Mão de obra - ${tituloObra} (equipe ${equipeNome})`
+                : `Mão de obra - ${tituloObra}`
+        const itemFornecedorId = isComissao ? comissaoFornecedorId : fornecedorId
+        const itemCategoriaId = isComissao ? comissaoCategoriaId : categoriaId
 
         if (current) {
             if (!editableStatuses.includes(current.status) || toNumber(current.valor_pago) > 0) continue
@@ -158,8 +228,8 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
                     descricao,
                     valor_total: item.valor,
                     data_vencimento: item.vencimento,
-                    fornecedor_id: fornecedorId,
-                    categoria_id: categoriaId,
+                    fornecedor_id: itemFornecedorId,
+                    categoria_id: itemCategoriaId,
                     centro_custo_id: centroCustoId,
                     updated_by: userId,
                 },
@@ -175,11 +245,11 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
                 data_emissao: getTodayDateOnlyDate(),
                 data_vencimento: item.vencimento,
                 status: StatusFinanceiro.PENDENTE,
-                fornecedor_id: fornecedorId,
+                fornecedor_id: itemFornecedorId,
                 obra_id: obra.id,
                 origem_obra_tipo: item.origem,
                 auto_gerado: true,
-                categoria_id: categoriaId,
+                categoria_id: itemCategoriaId,
                 centro_custo_id: centroCustoId,
                 parcela_atual: item.parcela,
                 total_parcelas: item.totalParcelas,
