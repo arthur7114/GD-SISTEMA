@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npm run test:payable-status && npm run test:orcamento-save-errors && npm run test:date-only && npm run test:search-filter && npm run test:payable-safe-edit && npm run test:payable-reversal-guard && npm run test:telha-selection && npm run test:pedido-compra-finance-integration",
+    "test": "npm run test:payable-status && npm run test:orcamento-save-errors && npm run test:date-only && npm run test:search-filter && npm run test:payable-safe-edit && npm run test:payable-reversal-guard && npm run test:obra-payment-plan && npm run test:telha-selection && npm run test:pedido-compra-finance-integration",
     "test:payable-status": "tsx scripts/test-payable-status.ts",
     "test:orcamento-save-errors": "tsx scripts/test-orcamento-save-errors.ts",
     "test:date-only": "tsx scripts/test-date-only.ts",
@@ -20,7 +20,8 @@
     "postinstall": "prisma generate",
     "migrate:deploy": "prisma migrate deploy",
     "version": "node scripts/update-version-date.js && git add version.json",
-    "test:payable-reversal-guard": "tsx scripts/test-payable-reversal-guard.ts"
+    "test:payable-reversal-guard": "tsx scripts/test-payable-reversal-guard.ts",
+    "test:obra-payment-plan": "tsx scripts/test-obra-payment-plan.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.962.0",

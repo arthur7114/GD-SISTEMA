@@ -7,6 +7,7 @@ import { ComboboxAdd } from "@/components/ui/comboboxAdd"
 import { cn } from "@/lib/utils"
 import { Wallet, CreditCard, CheckCircle2, Clock } from "lucide-react"
 import { StatusSelect, type StatusOption } from "@/components/ui/StatusSelect"
+import { isPagamentoIntegralNaEntrada } from "../lib/payment-plan"
 
 type FormaPagamento = string
 type StatusPagamento = "Efetuado" | "Pendente"
@@ -62,6 +63,11 @@ export default function Financeiro({ value, onChange, isEditing, className }: Pr
     patch({ pagamento: { ...value.pagamento, entrada: { ...entrada, ...p } } })
   const patchQuitacao = (p: Partial<typeof quitacao>) =>
     patch({ pagamento: { ...value.pagamento, quitacao: { ...quitacao, ...p } } })
+
+  const pagoIntegralNaEntrada = isPagamentoIntegralNaEntrada({
+    valorObra: Number(value.valorObra ?? 0),
+    entradaValor: Number(entrada.valor ?? 0),
+  })
 
   return (
     <Card className={cn("rounded-2xl shadow-sm bg-white border-0", className)} id="financeiro">
@@ -177,6 +183,13 @@ export default function Financeiro({ value, onChange, isEditing, className }: Pr
             {/* Coluna Quitação */}
             <div className="space-y-4">
               <h4 className="font-medium text-gray-900 border-l-4 border-green pl-3">Quitação</h4>
+
+              {pagoIntegralNaEntrada ? (
+                <p className="text-xs text-gray-600">
+                  Entrada cobre o valor da obra. Pode deixar a quitação zerada — nenhuma conta a receber
+                  será gerada.
+                </p>
+              ) : null}
 
               <div className="space-y-3">
                 <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">

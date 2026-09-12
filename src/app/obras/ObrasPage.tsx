@@ -33,6 +33,7 @@ import type { PedidoCompraVM } from "@/components/obras/pedido-compra/types"
 
 import type { ObraInfosVM, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
 import { createObra, updateObra } from "./lib/api"
+import { isQuitacaoObrigatoria, validatePaymentPlan } from "./lib/payment-plan"
 import type { AgendaSegmentInput } from "@/actions/obras/update-agenda"
 
 import ClienteModal from "@/components/modals/ClienteModal"
@@ -981,11 +982,19 @@ export default function ObrasPage({
     }
 
     const ent = fin?.pagamento?.entrada ?? {}
-    if (!(Number(ent?.valor) > 0)) {
-      toast.error("Valor de entrada é obrigatório.")
-      focusById("fin.entrada.valor")
+    const qui = fin?.pagamento?.quitacao ?? {}
+
+    const planIssue = validatePaymentPlan({
+      valorObra: Number(fin?.valorObra),
+      entradaValor: Number(ent?.valor),
+      quitacaoValor: Number(qui?.valor),
+    })
+    if (planIssue) {
+      toast.error(planIssue.message)
+      focusById(`fin.${planIssue.field}`)
       return false
     }
+
     if (isEmpty(ent?.forma)) {
       toast.error("Forma da entrada é obrigatória.")
       focusById("fin.entrada.forma")
@@ -997,21 +1006,18 @@ export default function ObrasPage({
       return false
     }
 
-    const qui = fin?.pagamento?.quitacao ?? {}
-    if (!(Number(qui?.valor) > 0)) {
-      toast.error("Valor da quitação é obrigatória.")
-      focusById("fin.quitacao.valor")
-      return false
-    }
-    if (isEmpty(qui?.forma)) {
-      toast.error("Forma da quitação é obrigatória.")
-      focusById("fin.quitacao.forma")
-      return false
-    }
-    if (isEmpty(qui?.status)) {
-      toast.error("Status da quitação é obrigatória.")
-      focusById("fin.quitacao.status")
-      return false
+    // Cliente pagando 100% na entrada não tem quitação: forma e status não se aplicam.
+    if (isQuitacaoObrigatoria({ valorObra: Number(fin?.valorObra), entradaValor: Number(ent?.valor) })) {
+      if (isEmpty(qui?.forma)) {
+        toast.error("Forma da quitação é obrigatória.")
+        focusById("fin.quitacao.forma")
+        return false
+      }
+      if (isEmpty(qui?.status)) {
+        toast.error("Status da quitação é obrigatória.")
+        focusById("fin.quitacao.status")
+        return false
+      }
     }
 
 
