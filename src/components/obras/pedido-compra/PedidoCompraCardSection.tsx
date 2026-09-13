@@ -32,6 +32,8 @@ import { cancelPedidoCompra } from "@/actions/pedido_compra/cancel-pedido-compra
 
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
 import { formatMoney, formatDateBR, formatPedidoId } from "@/lib/pedido-compra-utils"
+import { getPedidoFinanceBadgeClass, getPedidoFinanceLabel } from "@/lib/pedido-compra-finance"
+import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
 type Props = {
   pedidos: PedidoCompraVM[]
@@ -193,7 +195,7 @@ export function PedidoCompraCardSection({
                   router.push("/pedido_compra")
                 }}
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Abrir pedido</span>
               </Button>
             </h2>
 
@@ -258,11 +260,15 @@ export function PedidoCompraCardSection({
                   const fornecedor =
                     String((p as any)?.fornecedorNome ?? (p as any)?.fornecedor?.nome ?? "—").trim() || "—"
 
-                  const integrado =
-                    Boolean((p as any)?.integrado) ||
-                    Boolean((p as any)?.integrated) ||
-                    Boolean((p as any)?.isIntegrated) ||
-                    false
+                  // Usa o campo canônico, o mesmo da lista de pedidos. A versão
+                  // anterior tentava três nomes por coerção e caía em "Não integrado"
+                  // quando nenhum batia — pedido pago aparecia como pendente na obra,
+                  // que é o caminho direto para comprar madeira duas vezes.
+                  const integracaoStatus = ((p as any)?.financeiro_integracao_status ??
+                    (p as any)?.financeiroIntegracaoStatus ??
+                    ((p as any)?.integrado || (p as any)?.integrated || (p as any)?.isIntegrated
+                      ? "INTEGRADO"
+                      : null)) as PedidoFinanceIntegrationStatus | null
 
                   const isProcessing = processingId === id
                   const canDelete = ["RASCUNHO", "PENDENTE", "CANCELADO"].includes(statusStr)
@@ -315,15 +321,9 @@ export function PedidoCompraCardSection({
                       </td>
 
                       <td className="p-4">
-                        {integrado ? (
-                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                            Integrado
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="bg-gray-50 text-gray-500 border-gray-200">
-                            Não integrado
-                          </Badge>
-                        )}
+                        <Badge variant="outline" className={getPedidoFinanceBadgeClass(integracaoStatus)}>
+                          {getPedidoFinanceLabel(integracaoStatus)}
+                        </Badge>
                       </td>
 
                       <td className="p-4">
@@ -333,7 +333,7 @@ export function PedidoCompraCardSection({
                         >
                           <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                              <MoreVertical className="w-4 h-4" />
+                              <MoreVertical className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                             </Button>
                           </DropdownMenuTrigger>
 

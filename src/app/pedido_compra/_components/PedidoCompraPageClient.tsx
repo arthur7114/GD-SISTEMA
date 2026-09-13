@@ -1007,7 +1007,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                       onClick={() => scrollKanbanBy("left")}
                       className="absolute left-2 top-[calc(50%-18px)] z-10 h-9 w-9 rounded-lg p-0 shadow-sm"
                     >
-                      <ChevronLeft className="h-5 w-5" />
+                      <ChevronLeft className="h-5 w-5" aria-hidden="true" /><span className="sr-only">Rolar colunas para a esquerda</span>
                     </Button>
                   ) : null}
 
@@ -1018,7 +1018,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                       onClick={() => scrollKanbanBy("right")}
                       className="absolute right-2 top-[calc(50%-18px)] z-10 h-9 w-9 rounded-lg p-0 shadow-sm"
                     >
-                      <ChevronRight className="h-5 w-5" />
+                      <ChevronRight className="h-5 w-5" aria-hidden="true" /><span className="sr-only">Rolar colunas para a direita</span>
                     </Button>
                   ) : null}
 
@@ -1080,7 +1080,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild onClick={(event) => event.stopPropagation()}>
                                       <Button variant="ghost" size="sm" className="h-7 w-7 rounded-full p-0">
-                                        <MoreVertical className="h-3.5 w-3.5" />
+                                        <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                                       </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
@@ -1260,6 +1260,12 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
             fornecedores={fornecedores}
             defaultFornecedorId={financeDefaultSupplierId}
             defaultDataVencimento={financeDefaultDueDate}
+            pedidos={financeDialogOrders.map((order) => ({
+              id: order.id,
+              label: `${order.number} · ${order.category}`,
+              obra: order.project,
+              valor: order.orderValue ?? order.expectedValue,
+            }))}
             pedidoCount={financeDialogTargetIds.length}
             saving={financeActionSaving}
             title={pendingStatusIntegration ? "Atualizar status e integrar" : "Integrar ao financeiro"}

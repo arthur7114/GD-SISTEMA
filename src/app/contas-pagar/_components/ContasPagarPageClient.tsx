@@ -671,7 +671,7 @@ export default function ContasPagarPageClient({
                                                     <DropdownMenu>
                                                         <DropdownMenuTrigger asChild>
                                                             <Button type="button" variant="ghost" size="icon" className="size-8">
-                                                                <MoreHorizontal className="size-4" />
+                                                                <MoreHorizontal className="size-4" aria-hidden="true" /><span className="sr-only">Ações da conta</span>
                                                             </Button>
                                                         </DropdownMenuTrigger>
                                                         <DropdownMenuContent align="end">

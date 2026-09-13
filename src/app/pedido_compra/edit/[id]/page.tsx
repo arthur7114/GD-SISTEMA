@@ -161,6 +161,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       initialMateriaisByTipo={initialMateriaisByTipo}
       initialComponentes={componentes}
       lockedMessage={isFinanceLocked ? PEDIDO_EDIT_LOCK_MESSAGE : null}
+      contaVinculada={
+        !isFinanceLocked && pedido.contas_pagar?.[0]
+          ? {
+              id: pedido.contas_pagar[0].id,
+              valorTotal: Number(pedido.contas_pagar[0].valor_total ?? 0),
+            }
+          : null
+      }
       disableEditAction={isFinanceLocked}
       financeiroIntegracaoStatus={pedido.financeiro_integracao_status}
     />

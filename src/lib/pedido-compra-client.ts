@@ -21,6 +21,35 @@ const PEDIDO_ERROR_BY_CODE: Record<string, string> = {
   DADOS_INTEGRACAO_INVALIDOS: "Informe fornecedor, data de emissão e data de vencimento.",
   FORNECEDOR_NAO_ENCONTRADO: "O fornecedor selecionado não foi encontrado.",
   CATEGORIA_FINANCEIRA_NAO_ENCONTRADA: "Categoria financeira não encontrada para o pedido.",
+  PARAM_INVALID: "Pedido inválido.",
+  UNEXPECTED_ERROR: "Algo deu errado no servidor. Tente de novo em instantes.",
+}
+
+/** Códigos crus que o backend devolve no campo `error` e não devem chegar ao usuário. */
+const RAW_ERROR_FALLBACKS: Record<string, string> = {
+  unauthorized: "Sua sessão expirou. Entre de novo para continuar.",
+  Unauthorized: "Sua sessão expirou. Entre de novo para continuar.",
+  UNEXPECTED_ERROR: "Algo deu errado no servidor. Tente de novo em instantes.",
+  PAYLOAD_INVALIDO: "Pedido inválido.",
+  INVALID_ID: "Pedido inválido.",
+}
+
+/** Erro de API que preserva o código, para a UI decidir o que fazer. */
+export class PedidoCompraRequestError extends Error {
+  code: string | null
+  constructor(message: string, code: string | null) {
+    super(message)
+    this.name = "PedidoCompraRequestError"
+    this.code = code
+  }
+}
+
+function getErrorCode(body: unknown) {
+  if (typeof body === "object" && body !== null && "code" in body) {
+    const code = (body as { code?: unknown }).code
+    if (typeof code === "string") return code
+  }
+  return null
 }
 
 function getErrorMessage(body: unknown, fallback: string) {
@@ -33,7 +62,9 @@ function getErrorMessage(body: unknown, fallback: string) {
     const maybeError = "error" in body ? body.error : null
     const maybeMessage = "message" in body ? body.message : null
 
-    if (typeof maybeError === "string" && maybeError) return maybeError
+    if (typeof maybeError === "string" && maybeError) {
+      return RAW_ERROR_FALLBACKS[maybeError] ?? maybeError
+    }
     if (typeof maybeMessage === "string" && maybeMessage) return maybeMessage
   }
 
@@ -159,27 +190,40 @@ export async function integratePedidoCompraBulkRequest(
   return body?.data
 }
 
-export async function reversePedidoCompraIntegrationRequest(pedidoId: string | number) {
-  const response = await fetch(`/api/pedido_compra/estornar/${pedidoId}`, { method: "POST" })
+export async function reversePedidoCompraIntegrationRequest(
+  pedidoId: string | number,
+  options?: { confirmarEstorno?: boolean }
+) {
+  const query = options?.confirmarEstorno ? "?confirmarEstorno=1" : ""
+  const response = await fetch(`/api/pedido_compra/estornar/${pedidoId}${query}`, { method: "POST" })
   const body = await response.json().catch(() => null)
 
   if (!response.ok) {
-    throw new Error(getErrorMessage(body, "Falha ao estornar integração financeira"))
+    throw new PedidoCompraRequestError(
+      getErrorMessage(body, "Falha ao estornar integração financeira"),
+      getErrorCode(body)
+    )
   }
 
   return body?.data
 }
 
-export async function reversePedidoCompraIntegrationBulkRequest(ids: Array<string | number>) {
+export async function reversePedidoCompraIntegrationBulkRequest(
+  ids: Array<string | number>,
+  options?: { confirmarEstorno?: boolean }
+) {
   const response = await fetch("/api/pedido_compra/estornar/bulk", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, confirmarEstorno: options?.confirmarEstorno === true }),
   })
   const body = await response.json().catch(() => null)
 
   if (!response.ok) {
-    throw new Error(getErrorMessage(body, "Falha ao estornar integrações financeiras"))
+    throw new PedidoCompraRequestError(
+      getErrorMessage(body, "Falha ao estornar integrações financeiras"),
+      getErrorCode(body)
+    )
   }
 
   return body?.data

@@ -424,7 +424,7 @@ export default function PayableEditorDialog({
                                                                     variant="ghost"
                                                                     onClick={() => setConfirmRevertId(null)}
                                                                     disabled={isReverting}
-                                                                    className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                                                    className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                                                 >
                                                                     Cancelar
                                                                 </Button>
@@ -433,7 +433,7 @@ export default function PayableEditorDialog({
                                                                     size="sm"
                                                                     onClick={() => handleRevert(lancamento.id)}
                                                                     disabled={isReverting}
-                                                                    className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                                                    className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                                                 >
                                                                     {isReverting ? <Loader2 className="size-3 animate-spin" /> : "Confirmar estorno"}
                                                                 </Button>
@@ -626,7 +626,7 @@ export default function PayableEditorDialog({
                                             variant="ghost"
                                             onClick={() => setConfirmDelete(false)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                            className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                         >
                                             Cancelar
                                         </Button>
@@ -635,7 +635,7 @@ export default function PayableEditorDialog({
                                             size="sm"
                                             onClick={() => handleDelete()}
                                             disabled={deleting}
-                                            className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                            className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                         >
                                             {deleting ? <Loader2 className="size-3 animate-spin" /> : isPurchaseOrderPayable ? "Estornar" : "Excluir"}
                                         </Button>
@@ -676,7 +676,7 @@ export default function PayableEditorDialog({
                                             variant="ghost"
                                             onClick={() => setConfirmForce(false)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                            className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                         >
                                             Cancelar
                                         </Button>
@@ -685,7 +685,7 @@ export default function PayableEditorDialog({
                                             size="sm"
                                             onClick={() => handleDelete(true)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                            className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                         >
                                             {deleting ? <Loader2 className="size-3 animate-spin" /> : "Excluir definitivo"}
                                         </Button>

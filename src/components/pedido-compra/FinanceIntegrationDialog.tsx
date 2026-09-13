@@ -26,8 +26,14 @@ type Props = {
   defaultFornecedorId?: number | null
   defaultDataVencimento?: string | null
   pedidoCount?: number
+  /** Pedidos que vão virar conta a pagar. Sem isto o usuário confirma no escuro. */
+  pedidos?: Array<{ id: number | string; label?: string | null; obra?: string | null; valor?: number | null }>
   saving?: boolean
   title?: string
+}
+
+function formatBRL(value: number | null | undefined) {
+  return Number(value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 }
 
 function getToday() {
@@ -60,9 +66,18 @@ export function FinanceIntegrationDialog({
   defaultFornecedorId,
   defaultDataVencimento,
   pedidoCount = 1,
+  pedidos = [],
   saving = false,
   title = "Integrar ao financeiro",
 }: Props) {
+  const resumoPedidos = React.useMemo(
+    () => pedidos.filter((pedido) => Number(pedido?.valor ?? 0) > 0),
+    [pedidos]
+  )
+  const totalPedidos = React.useMemo(
+    () => resumoPedidos.reduce((soma, pedido) => soma + Number(pedido.valor ?? 0), 0),
+    [resumoPedidos]
+  )
   const [supplierOptions, setSupplierOptions] = React.useState(fornecedores)
   const [fornecedorId, setFornecedorId] = React.useState("")
   const [dataEmissao, setDataEmissao] = React.useState("")
@@ -135,6 +150,22 @@ export function FinanceIntegrationDialog({
                 <DialogDescription>
                   Confirme os dados da conta a pagar de {pedidoCount === 1 ? "1 pedido" : `${pedidoCount} pedidos`}.
                 </DialogDescription>
+                {resumoPedidos.length > 0 ? (
+                  <div className="max-h-32 space-y-1 overflow-y-auto pt-1">
+                    {resumoPedidos.map((pedido) => (
+                      <p key={String(pedido.id)} className="text-sm text-[#2C201B]">
+                        <span className="font-semibold tabular-nums">{formatBRL(pedido.valor)}</span>
+                        {pedido.label ? <span className="text-[#6f6556]"> · {pedido.label}</span> : null}
+                        {pedido.obra ? <span className="text-[#6f6556]"> · {pedido.obra}</span> : null}
+                      </p>
+                    ))}
+                    {resumoPedidos.length > 1 ? (
+                      <p className="pt-1 text-sm font-semibold text-[#2C201B]">
+                        Total: <span className="tabular-nums">{formatBRL(totalPedidos)}</span>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </div>
           </DialogHeader>

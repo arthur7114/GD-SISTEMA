@@ -42,6 +42,8 @@ export type PedidoCompraFinanceiroErrorCode =
   | "CATEGORIA_FINANCEIRA_NAO_ENCONTRADA"
   | "INTEGRACAO_FINANCEIRA_FALHOU"
   | "ESTORNO_FINANCEIRO_FALHOU"
+  | "ESTORNO_REQUER_CONFIRMACAO"
+  | "ESTORNO_REQUER_AUTORIZACAO"
 
 export class PedidoCompraFinanceiroError extends Error {
   code: PedidoCompraFinanceiroErrorCode
@@ -687,9 +689,48 @@ async function createReverseLancamentos(tx: Tx, pedidoId: number, contaPagarId: 
   return payable.lancamentos.length
 }
 
+/**
+ * Autorização do estorno. Existe como parâmetro — e não como checagem na rota —
+ * porque esta função é o ponto onde o dinheiro se move, e havia quatro portas
+ * chegando nela com três níveis de proteção diferentes. A regra tem que morar aqui.
+ */
+export type EstornoAuthorization = {
+  /** Usuário confirmou explicitamente que quer reverter o pagamento. */
+  confirmedFinancialReversal?: boolean
+  isAdminOrDev?: boolean
+}
+
+export function assertEstornoAutorizado(
+  pedidoId: number,
+  impacted: boolean,
+  auth: EstornoAuthorization | undefined
+) {
+  // Pedido sem pagamento: desintegrar é reversível e não toca em caixa.
+  if (!impacted) return
+
+  if (!auth?.confirmedFinancialReversal) {
+    throw new PedidoCompraFinanceiroError(
+      "ESTORNO_REQUER_CONFIRMACAO",
+      "Este pedido tem pagamento registrado. Estornar cria lançamentos reversos e devolve o valor ao saldo da conta bancária. Confirme para continuar.",
+      "validate-financial-reversal",
+      { pedidoId }
+    )
+  }
+
+  if (!auth.isAdminOrDev) {
+    throw new PedidoCompraFinanceiroError(
+      "ESTORNO_REQUER_AUTORIZACAO",
+      "Apenas ADMIN/DEV podem estornar um pedido já pago. Peça autorização antes de continuar.",
+      "validate-financial-reversal",
+      { pedidoId }
+    )
+  }
+}
+
 export async function estornarIntegracaoFinanceiraPedido(
   pedidoId: number,
-  userId?: number
+  userId?: number,
+  auth?: EstornoAuthorization
 ): Promise<PedidoCompraFinanceiroResult> {
   const id = Number(pedidoId)
   if (!Number.isFinite(id) || id <= 0) {
@@ -709,6 +750,8 @@ export async function estornarIntegracaoFinanceiraPedido(
       const payable = pedido.contas_pagar[0]
       const now = new Date()
       const impacted = hasFinancialImpact(payable)
+
+      assertEstornoAutorizado(pedido.id, impacted, auth)
 
       try {
         let flow: PedidoCompraFinanceiroResult["flow"] = "DESINTEGRACAO_OPERACIONAL"
@@ -790,7 +833,8 @@ export async function estornarIntegracaoFinanceiraPedido(
 
 export async function estornarIntegracaoFinanceiraPedidos(
   pedidoCompraIds: number[],
-  userId?: number
+  userId?: number,
+  auth?: EstornoAuthorization
 ): Promise<PedidoCompraFinanceiroBulkResult> {
   const ids = normalizeIds(pedidoCompraIds)
   await prisma.$transaction(async (tx) => ensurePedidosExist(tx, ids))
@@ -800,7 +844,7 @@ export async function estornarIntegracaoFinanceiraPedidos(
 
   for (const id of ids) {
     try {
-      processed.push(await estornarIntegracaoFinanceiraPedido(id, userId))
+      processed.push(await estornarIntegracaoFinanceiraPedido(id, userId, auth))
     } catch (error) {
       if (error instanceof PedidoCompraFinanceiroError) {
         failed.push({ pedidoId: id, code: error.code, message: error.message })

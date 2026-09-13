@@ -226,7 +226,9 @@ export async function editarPedidoCompraComItens(
             status: statusMapped,
 
             valor_orcado: input.valor_orcado != null ? d(input.valor_orcado) : null,
-            valor_realizado: input.valor_realizado != null ? d(input.valor_realizado) : null,
+            // Derivado do ledger (ADR-001): a edição do pedido nunca escreve aqui.
+            // Antes, salvar com o campo vazio zerava o valor calculado.
+            ...(input.valor_realizado != null ? { valor_realizado: d(input.valor_realizado) } : {}),
             frete: input.frete != null ? d(input.frete) : null,
 
             descricao: (input.descricao ?? "") || null,

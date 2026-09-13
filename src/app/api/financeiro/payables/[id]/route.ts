@@ -137,7 +137,12 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
             return NextResponse.json({ error: guard.message, code: guard.code }, { status: guard.httpStatus })
         }
 
-        const result = await estornarIntegracaoFinanceiraPedido(payable.pedido_compra_id, Number(session.user.id))
+        const result = await estornarIntegracaoFinanceiraPedido(payable.pedido_compra_id, Number(session.user.id), {
+            // A regra já foi validada acima pelo guard desta rota; a função revalida
+            // por conta própria porque também é chamada pelas rotas de pedido.
+            confirmedFinancialReversal: true,
+            isAdminOrDev: true,
+        })
         return NextResponse.json({
             success: true,
             mode: "purchase_order_integration_reversed",

@@ -215,6 +215,10 @@ export async function detalharObraDB(obraId: number): Promise<ObraDetalheDTO> {
         obraId: p.obra_id,
         categoria: p.categoria,
         status: p.status,
+        // Campo canônico do status financeiro; a obra mostrava "Não integrado"
+        // para pedido pago porque este dado nunca chegava na tela.
+        financeiro_integracao_status: p.financeiro_integracao_status,
+        financeiroIntegracaoStatus: p.financeiro_integracao_status,
         fornecedorId: p.fornecedor_id ?? null,
         fornecedor: p.fornecedor ? { id: p.fornecedor.id, nome: p.fornecedor.nome } : null,
         valorOrcado: n(p.valor_orcado),

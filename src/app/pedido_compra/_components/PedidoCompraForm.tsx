@@ -66,6 +66,7 @@ import { formatDateOnlyLongPtBr, fromDateOnlyDb } from "@/lib/date-only"
 import {
   integratePedidoCompraRequest,
   reversePedidoCompraIntegrationRequest,
+  PedidoCompraRequestError,
   updatePedidoCompraStatusRequest,
 } from "@/lib/pedido-compra-client"
 import { statusRequiresFinanceIntegration } from "@/lib/pedido-compra-finance"
@@ -106,6 +107,8 @@ type Props = {
   initialMateriaisByTipo?: MateriaisByTipo
   initialComponentes?: { id: number; nome: string }[]
   lockedMessage?: string | null
+  /** Conta a pagar que este pedido vai atualizar ao salvar. */
+  contaVinculada?: { id: number; valorTotal: number } | null
   disableEditAction?: boolean
   financeiroIntegracaoStatus?: string | null
 }
@@ -206,6 +209,7 @@ export default function PedidoCompraForm({
   initialMateriaisByTipo,
   initialComponentes,
   lockedMessage,
+  contaVinculada = null,
   disableEditAction = false,
   financeiroIntegracaoStatus = null,
 }: Props) {
@@ -224,6 +228,7 @@ export default function PedidoCompraForm({
   ).toUpperCase()
   const isIntegrated = integracaoStatus === "INTEGRADO"
   const [financeBusy, setFinanceBusy] = useState(false)
+  const [estornoConfirmMessage, setEstornoConfirmMessage] = useState<string | null>(null)
   const [financeDialogOpen, setFinanceDialogOpen] = useState(false)
   const [pendingFinanceStatus, setPendingFinanceStatus] = useState<PedidoStatus | null>(null)
   const [forceDeleteMode, setForceDeleteMode] = useState(false)
@@ -709,7 +714,6 @@ export default function PedidoCompraForm({
         fornecedor_id: formData.fornecedorId ? Number(formData.fornecedorId) : null,
         descricao: formData.descricao?.trim() || null,
         valor_orcado: initialData?.valor_orcado ?? null,
-        valor_realizado: asNumberOrNull(formData.valorRealizado),
         frete: asNumberOrNull(formData.frete) ?? 0,
         observacoes: formData.observacoes?.trim() || null,
 
@@ -842,14 +846,26 @@ export default function PedidoCompraForm({
     }
   }
 
-  const handleEstornarFinanceiro = async () => {
+  /**
+   * Primeiro tenta sem confirmar. Se o pedido tiver pagamento, o servidor responde
+   * ESTORNO_REQUER_CONFIRMACAO com a frase que nomeia a consequência, e aí sim
+   * abrimos o diálogo. Pedido sem pagamento passa direto, sem atrito.
+   */
+  const handleEstornarFinanceiro = async (confirmarEstorno = false) => {
     if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
     setFinanceBusy(true)
     try {
-      await reversePedidoCompraIntegrationRequest(resolvedPedidoId)
+      await reversePedidoCompraIntegrationRequest(resolvedPedidoId, { confirmarEstorno })
+      setEstornoConfirmMessage(null)
       toast.success("Integração financeira estornada")
       router.refresh()
     } catch (error: unknown) {
+      const code = error instanceof PedidoCompraRequestError ? error.code : null
+      if (code === "ESTORNO_REQUER_CONFIRMACAO") {
+        setEstornoConfirmMessage(error instanceof Error ? error.message : null)
+        return
+      }
+      setEstornoConfirmMessage(null)
       toast.error(error instanceof Error ? error.message : "Falha ao estornar integração financeira")
     } finally {
       setFinanceBusy(false)
@@ -951,7 +967,7 @@ export default function PedidoCompraForm({
                         size="sm"
                         variant="outline"
                         className={cn(listMutedButtonClass, "h-9 rounded-lg")}
-                        onClick={handleEstornarFinanceiro}
+                        onClick={() => handleEstornarFinanceiro()}
                         disabled={financeBusy || resolvedPedidoId <= 0}
                       >
                         <Wallet className="size-4" />
@@ -1025,6 +1041,16 @@ export default function PedidoCompraForm({
             title={pendingFinanceStatus ? "Atualizar status e integrar" : "Integrar ao financeiro"}
           />
 
+          {!lockedMessage && contaVinculada && !isView ? (
+            <Alert>
+              <AlertDescription>
+                Este pedido está vinculado à conta a pagar #{contaVinculada.id} (
+                {contaVinculada.valorTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).
+                Salvar vai atualizar essa conta com o novo valor e a nova data de entrega.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           {lockedMessage ? (
             <Alert>
               <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1035,7 +1061,7 @@ export default function PedidoCompraForm({
                     size="sm"
                     variant="outline"
                     className={cn(listMutedButtonClass, "h-8 shrink-0 rounded-lg")}
-                    onClick={handleEstornarFinanceiro}
+                    onClick={() => handleEstornarFinanceiro()}
                     disabled={financeBusy}
                   >
                     <Wallet className="size-4" />
@@ -1171,18 +1197,16 @@ export default function PedidoCompraForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="valorRealizado" className={labelClass}>
-                    Valor realizado
-                  </Label>
-                  <Input
-                    id="valorRealizado"
-                    type="number"
-                    step="0.01"
-                    value={formData.valorRealizado}
-                    onChange={(event) => setFormData((previous) => ({ ...previous, valorRealizado: event.target.value }))}
-                    placeholder="0,00"
-                    className={compactControlClass}
-                  />
+                  <Label className={labelClass}>Valor realizado</Label>
+                  {/* Derivado dos pagamentos lançados; quem escreve é o financeiro.
+                      Era editável e o sistema sobrescrevia — pior, salvar com o campo
+                      vazio zerava o valor calculado. */}
+                  <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
+                    {formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : "—"}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Calculado a partir dos pagamentos lançados no financeiro.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1284,18 +1308,16 @@ export default function PedidoCompraForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="valorRealizado" className={labelClass}>
-                    Valor realizado
-                  </Label>
-                  <Input
-                    id="valorRealizado"
-                    type="number"
-                    step="0.01"
-                    value={formData.valorRealizado}
-                    onChange={(event) => setFormData((previous) => ({ ...previous, valorRealizado: event.target.value }))}
-                    placeholder="0,00"
-                    className={compactControlClass}
-                  />
+                  <Label className={labelClass}>Valor realizado</Label>
+                  {/* Derivado dos pagamentos lançados; quem escreve é o financeiro.
+                      Era editável e o sistema sobrescrevia — pior, salvar com o campo
+                      vazio zerava o valor calculado. */}
+                  <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
+                    {formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : "—"}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Calculado a partir dos pagamentos lançados no financeiro.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1452,8 +1474,9 @@ export default function PedidoCompraForm({
                       >
                         <div className="mb-1 flex items-center justify-between md:hidden">
                           <span className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Item {index + 1}</span>
-                          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => removeItem(item.clientId)}>
-                            <Trash2 className="size-4 text-destructive" />
+                          <Button type="button" variant="ghost" size="icon" className="size-11" onClick={() => removeItem(item.clientId)}>
+                            <Trash2 className="size-4 text-destructive" aria-hidden="true" />
+                            <span className="sr-only">Remover item {index + 1}</span>
                           </Button>
                         </div>
 
@@ -1552,10 +1575,11 @@ export default function PedidoCompraForm({
                           <button
                             type="button"
                             onClick={() => removeItem(item.clientId)}
-                            className="group flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-destructive/10"
+                            className="group flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-destructive/10"
                             title="Remover item"
                           >
-                            <Trash2 className="size-4 text-muted-foreground group-hover:text-destructive" />
+                            <Trash2 className="size-4 text-muted-foreground group-hover:text-destructive" aria-hidden="true" />
+                            <span className="sr-only">Remover item {index + 1}</span>
                           </button>
                         </div>
                       </div>
@@ -1728,6 +1752,27 @@ export default function PedidoCompraForm({
             <AlertDialogCancel>Voltar e salvar</AlertDialogCancel>
             <AlertDialogAction onClick={confirmExit} className="bg-destructive hover:bg-destructive/90">
               Sair sem salvar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(estornoConfirmMessage)}
+        onOpenChange={(open) => { if (!open) setEstornoConfirmMessage(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Estornar pagamento deste pedido?</AlertDialogTitle>
+            <AlertDialogDescription>{estornoConfirmMessage}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Não estornar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => handleEstornarFinanceiro(true)}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              Estornar mesmo assim
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

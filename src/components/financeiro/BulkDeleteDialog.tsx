@@ -32,6 +32,7 @@ export default function BulkDeleteDialog({
     onSuccess,
 }: Props) {
     const [submitting, setSubmitting] = useState(false)
+    const [rejected, setRejected] = useState<Array<{ id: number; motivo: string }>>([])
     const canSubmit = useMemo(() => selectedIds.length > 0, [selectedIds.length])
 
     async function handleSubmit() {
@@ -48,8 +49,12 @@ export default function BulkDeleteDialog({
 
             if (!response.ok) {
                 const body = await response.json().catch(() => ({}))
+                // A API devolve motivo por conta; mostrar na tela evita abrir uma a uma.
+                setRejected(Array.isArray(body?.rejected) ? body.rejected : [])
                 throw new Error(body.error || "Falha ao excluir contas")
             }
+
+            setRejected([])
 
             toast.success(successMessage)
             onOpenChange(false)
@@ -72,9 +77,18 @@ export default function BulkDeleteDialog({
                 <div className="rounded-xl border border-[#8F3F37]/15 bg-[#FFF4F2] p-4">
                     <p className="flex items-center gap-2 text-sm font-semibold text-[#8F3F37]">
                         <Trash2 className="size-4" />
-                        {selectedCount} contas prontas para exclusão
+                        {selectedCount === 1 ? "1 conta selecionada" : `${selectedCount} contas selecionadas`}
                     </p>
                     <p className="mt-2 text-sm text-[#6A3A33]">Essa ação é definitiva e não pode ser desfeita.</p>
+                    {rejected.length > 0 ? (
+                        <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto border-t border-[#8F3F37]/15 pt-3">
+                            {rejected.map((item) => (
+                                <li key={item.id} className="text-sm text-[#6A3A33]">
+                                    <span className="font-semibold tabular-nums">#{item.id}</span> — {item.motivo}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
                 </div>
 
                 <DialogFooter className="gap-2">

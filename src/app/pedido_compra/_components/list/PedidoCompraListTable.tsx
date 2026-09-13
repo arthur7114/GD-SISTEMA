@@ -85,7 +85,8 @@ export function PedidoCompraListTable({
             <SortableHeader column="delivery" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="hidden sm:table-cell px-3 py-3">
               Entrega
             </SortableHeader>
-            <SortableHeader column="integration" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="hidden sm:table-cell px-3 py-3">
+            {/* Visível no celular: é o dado que evita comprar o mesmo material duas vezes. */}
+            <SortableHeader column="integration" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
               Integração
             </SortableHeader>
             <TableHead className="w-14 px-3 py-3" />
@@ -154,7 +155,7 @@ export function PedidoCompraListTable({
                   )}
                 </TableCell>
 
-                <TableCell className="hidden sm:table-cell px-3 py-3.5 align-top">
+                <TableCell className="px-3 py-3.5 align-top">
                   <span
                     className={cn(
                       listIntegrationBadgeClass,
@@ -180,7 +181,7 @@ export function PedidoCompraListTable({
                         size="sm"
                         className="h-8 w-8 rounded-lg border border-transparent p-0 text-[#7b705f] hover:border-[#ddd7cc] hover:bg-[#f4efe4] hover:text-[#2c201b]"
                       >
-                        <MoreVertical className="h-4 w-4" />
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                       </Button>
                     </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48 rounded-xl border-[#ddd7cc]">
