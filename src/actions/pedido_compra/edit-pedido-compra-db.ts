@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { parseDateOnlyInput } from "@/lib/date-only"
 import { IntegracaoFinanceiraStatus, Prisma, PedidoCategoria, PedidoCompraStatus, StatusFinanceiro } from "@prisma/client"
 import { calculatePedidoAmount } from "@/actions/pedido_compra/manage-finance-integration"
+import { PEDIDO_EDIT_LOCK_MESSAGE, isPedidoEditLocked } from "@/actions/pedido_compra/edit-lock"
 
 export type PedidoCompraEditErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -181,12 +182,15 @@ export async function editarPedidoCompraComItens(
           select: { id: true, valor_pago: true },
         })
 
-        if (contaAtiva && Number(contaAtiva.valor_pago) > 0) {
+        if (isPedidoEditLocked({
+          integracaoStatus: existing.financeiro_integracao_status,
+          contaAtivaValorPago: Number(contaAtiva?.valor_pago ?? 0),
+        })) {
           throw new PedidoCompraEditError(
             "PEDIDO_INTEGRADO_FINANCEIRO",
-            "Este pedido tem pagamentos registrados na conta vinculada. Ajuste o valor diretamente na conta a pagar (o mínimo é o valor já pago), ou estorne os pagamentos antes de editar o pedido.",
+            PEDIDO_EDIT_LOCK_MESSAGE,
             "validate-financial-lock",
-            { pedidoCompraId: existing.id, contaPagarId: contaAtiva.id }
+            { pedidoCompraId: existing.id, contaPagarId: contaAtiva?.id ?? null }
           )
         }
 

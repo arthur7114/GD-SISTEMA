@@ -2,6 +2,8 @@ import { notFound } from "next/navigation"
 import PedidoCompraForm from "@/app/pedido_compra/_components/PedidoCompraForm"
 import { fromDateOnlyDb } from "@/lib/date-only"
 import { prisma } from "@/lib/prisma"
+import { StatusFinanceiro } from "@prisma/client"
+import { PEDIDO_EDIT_LOCK_MESSAGE, isPedidoEditLocked } from "@/actions/pedido_compra/edit-lock"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -18,6 +20,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       include: {
         fornecedor: { select: { id: true, nome: true, tipo: true } },
         contas_pagar: {
+          // Conta cancelada é histórico de estorno; a que vale é a ativa, mesma
+          // que o backend sincroniza ao editar o pedido.
+          where: { status: { not: StatusFinanceiro.CANCELADO } },
           orderBy: [{ created_at: "desc" }, { id: "desc" }],
           take: 1,
           select: { id: true, status: true, valor_total: true, valor_pago: true },
@@ -106,7 +111,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   const initialFornecedores = fornecedores.map((f) => ({ id: f.id, nome: f.nome }))
   const initialFornecedoresRaw = fornecedores.map((f) => ({ id: f.id, nome: f.nome, tipo: f.tipo ?? null }))
-  const isFinanceLocked = pedido.financeiro_integracao_status === "INTEGRADO"
+  const isFinanceLocked = isPedidoEditLocked({
+    integracaoStatus: pedido.financeiro_integracao_status,
+    contaAtivaValorPago: Number(pedido.contas_pagar?.[0]?.valor_pago ?? 0),
+  })
 
   const initialMateriaisByTipo = {
     madeira: madeiras.map((m) => ({
@@ -152,7 +160,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       initialFornecedoresRaw={initialFornecedoresRaw}
       initialMateriaisByTipo={initialMateriaisByTipo}
       initialComponentes={componentes}
-      lockedMessage={isFinanceLocked ? "Pedido integrado ao financeiro. Estorne a integração para liberar edição." : null}
+      lockedMessage={isFinanceLocked ? PEDIDO_EDIT_LOCK_MESSAGE : null}
       disableEditAction={isFinanceLocked}
       financeiroIntegracaoStatus={pedido.financeiro_integracao_status}
     />
