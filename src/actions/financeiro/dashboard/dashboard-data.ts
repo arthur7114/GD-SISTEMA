@@ -748,11 +748,10 @@ async function getSummaryAlerts() {
 }
 
 async function getUpcomingPayables() {
-    const start = startOfDay(new Date())
-    const end = endOfDay(addDays(start, 7))
+    const end = endOfDay(addDays(startOfDay(new Date()), 7))
     const where = {
         status: { in: ACTIVE_STATUSES },
-        data_vencimento: { gte: start, lte: end },
+        data_vencimento: { lte: end },
     } satisfies Prisma.ContaPagarWhereInput
     const [count, rows] = await Promise.all([
         prisma.contaPagar.count({ where }),
@@ -1320,7 +1319,7 @@ export async function getDashboardSummaryData(filters: DashboardAppliedFilters):
         },
         upcoming_payables: {
             title: "Pagamentos a vencer",
-            subtitle: "Compromissos com vencimento nos próximos dias.",
+            subtitle: "Contas vencidas e compromissos dos próximos dias.",
             items: upcomingPayables.items,
             remaining_count: upcomingPayables.remaining_count,
         },

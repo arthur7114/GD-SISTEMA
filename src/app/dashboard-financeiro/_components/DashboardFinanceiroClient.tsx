@@ -85,7 +85,7 @@ export default function DashboardFinanceiroClient({ data }: Props) {
                     </div>
                     <AgendaCard
                         data={data.upcoming_payables}
-                        href="/contas-pagar?scope=next7"
+                        href="/contas-pagar"
                         onOpenItem={openEntryDetail}
                     />
                     <AgendaCard
