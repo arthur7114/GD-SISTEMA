@@ -68,10 +68,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     categoria: pedido.categoria,
     status: pedido.status,
     valor_orcado: pedido.valor_orcado?.toString?.() ?? null,
-    valor_pedido: (
-      (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), 0) + Number(pedido.frete ?? 0)
+    valor_pedido: (pedido.valor_fechado != null
+      ? Number(pedido.valor_fechado)
+      : (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), 0) + Number(pedido.frete ?? 0)
     ).toFixed(2),
     valor_realizado: pedido.valor_realizado?.toString?.() ?? null,
+    valor_fechado: pedido.valor_fechado?.toString?.() ?? null,
     frete: pedido.frete?.toString?.() ?? null,
     descricao: pedido.descricao ?? null,
     observacoes: pedido.observacoes ?? null,

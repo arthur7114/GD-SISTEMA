@@ -154,6 +154,7 @@ async function assertPedidoPodeSerAprovado(
     select: {
       fornecedor_id: true,
       frete: true,
+      valor_fechado: true,
       itens: { select: { total: true } },
     },
   })

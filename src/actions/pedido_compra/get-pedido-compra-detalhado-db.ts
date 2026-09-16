@@ -42,6 +42,7 @@ export type PedidoCompraDetalhadoDTO = {
   valor_orcado: any | null
   valor_pedido: any | null
   valor_realizado: any | null
+  valor_fechado: any | null
   frete: any | null
 
   descricao: string | null
@@ -116,7 +117,11 @@ export async function getPedidoCompraDetalhado(pedidoCompraId: number): Promise<
 
     return {
       ...(pedido as any),
-      valor_pedido: (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), Number(pedido.frete ?? 0)),
+      // Valor fechado com o fornecedor manda sobre o somatório dos itens.
+      valor_pedido:
+        pedido.valor_fechado != null
+          ? Number(pedido.valor_fechado)
+          : (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), Number(pedido.frete ?? 0)),
       financeiro_conta_pagar_id: (pedido as any).contas_pagar?.[0]?.id ?? null,
       financeiro_conta_pagar_status: (pedido as any).contas_pagar?.[0]?.status ?? null,
       financeiro_conta_pagar_valor_total: (pedido as any).contas_pagar?.[0]?.valor_total ?? null,

@@ -256,6 +256,7 @@ export default function PedidoCompraForm({
           descricao: "",
           valorOrcado: "",
           valorRealizado: "",
+          valorFechado: "",
           dataEntrega: "",
           status: "RASCUNHO" as PedidoStatus,
           frete: "0",
@@ -286,6 +287,7 @@ export default function PedidoCompraForm({
         descricao: initialData.descricao ?? "",
         valorOrcado: initialData.valor_orcado == null ? "" : String(initialData.valor_orcado),
         valorRealizado: initialData.valor_realizado == null ? "" : String(initialData.valor_realizado),
+        valorFechado: initialData.valor_fechado == null ? "" : String(initialData.valor_fechado),
         dataEntrega: fromDateOnlyDb(initialData.data_entrega) ?? "",
         status: statusNorm,
         frete: initialData.frete == null ? "0" : String(initialData.frete),
@@ -506,11 +508,20 @@ export default function PedidoCompraForm({
 
   const isMadeira = formData.categoria === "MADEIRA"
 
-  const subtotal = useMemo(() => {
+  /** Somatório dos itens + frete: o que o pedido dá "na conta". */
+  const subtotalItens = useMemo(() => {
     const itemsTotal = items.reduce((sum, item) => sum + (Number.isFinite(item.total) ? item.total : 0), 0)
     const frete = asNumber(formData.frete)
     return itemsTotal + frete
   }, [formData.frete, items])
+
+  const valorFechado = asNumberOrNull(formData.valorFechado)
+
+  /** O que vale para o financeiro: o valor fechado, quando houver. */
+  const subtotal = valorFechado ?? subtotalItens
+
+  /** Quanto a negociação afastou o pedido do somatório (0 quando não há valor fechado). */
+  const diferencaNegociacao = valorFechado == null ? 0 : valorFechado - subtotalItens
 
   const headerTitle = useMemo(() => {
     if (isCreate) return "Criar Pedido de Compra"
@@ -714,6 +725,7 @@ export default function PedidoCompraForm({
         fornecedor_id: formData.fornecedorId ? Number(formData.fornecedorId) : null,
         descricao: formData.descricao?.trim() || null,
         valor_orcado: initialData?.valor_orcado ?? null,
+        valor_fechado: asNumberOrNull(formData.valorFechado),
         frete: asNumberOrNull(formData.frete) ?? 0,
         observacoes: formData.observacoes?.trim() || null,
 
@@ -1192,8 +1204,36 @@ export default function PedidoCompraForm({
                 <div className="space-y-2">
                   <Label className={labelClass}>Valor do pedido</Label>
                   <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
-                    {formatMoney(subtotal)}
+                    {formatMoney(subtotalItens)}
                   </div>
+                  <p className="text-xs text-muted-foreground">Soma dos itens mais o frete.</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="valorFechado" className={labelClass}>
+                    Valor fechado
+                  </Label>
+                  <Input
+                    id="valorFechado"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.valorFechado}
+                    onChange={(event) => setFormData((previous) => ({ ...previous, valorFechado: event.target.value }))}
+                    placeholder={formatMoney(subtotalItens)}
+                    className={compactControlClass}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {valorFechado == null ? (
+                      "Vazio: vale a soma dos itens. Preencha quando o fornecedor fechar em outro valor."
+                    ) : (
+                      <>
+                        Vai para o financeiro no lugar da soma dos itens (
+                        {diferencaNegociacao >= 0 ? "+" : "−"}
+                        {formatMoney(Math.abs(diferencaNegociacao))}).
+                      </>
+                    )}
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1294,6 +1334,12 @@ export default function PedidoCompraForm({
             {isView ? (
               <div className={sectionGridClass}>
                 <ReadOnlyField label="Valor do pedido" value={formatMoney(subtotal)} highlight />
+                {valorFechado != null ? (
+                  <ReadOnlyField
+                    label="Soma dos itens"
+                    value={`${formatMoney(subtotalItens)} (${diferencaNegociacao >= 0 ? "+" : "−"}${formatMoney(Math.abs(diferencaNegociacao))} na negociação)`}
+                  />
+                ) : null}
                 <ReadOnlyField label="Valor realizado" value={formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : undefined} highlight />
                 <ReadOnlyField label="Frete" value={formData.frete ? formatMoney(Number(formData.frete)) : undefined} />
                 <ReadOnlyField label="Data de entrega" value={formData.dataEntrega ? formatDateOnlyLongPtBr(formData.dataEntrega) : undefined} />
@@ -1416,9 +1462,14 @@ export default function PedidoCompraForm({
                 <div className="flex justify-end">
                   <div className={cn(listSubtlePanelClass, "px-4 py-3")}>
                     <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                      Valor do pedido (itens + frete)
+                      {valorFechado == null ? "Valor do pedido (itens + frete)" : "Valor fechado com o fornecedor"}
                     </div>
                     <div className="mt-1 text-lg font-semibold text-[#2c201b]">{formatMoney(subtotal)}</div>
+                    {valorFechado == null ? null : (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        Itens + frete: {formatMoney(subtotalItens)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1590,9 +1641,14 @@ export default function PedidoCompraForm({
                 <div className="flex justify-end">
                   <div className={cn(listSubtlePanelClass, "px-4 py-3")}>
                     <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                      Valor do pedido (itens + frete)
+                      {valorFechado == null ? "Valor do pedido (itens + frete)" : "Valor fechado com o fornecedor"}
                     </div>
                     <div className="mt-1 text-lg font-semibold text-[#2c201b]">{formatMoney(subtotal)}</div>
+                    {valorFechado == null ? null : (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        Itens + frete: {formatMoney(subtotalItens)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

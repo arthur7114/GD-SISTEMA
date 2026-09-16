@@ -16,6 +16,7 @@ import {
     ArrowUpRight,
     Copy,
     ChevronsUpDown,
+    Pencil,
 } from "lucide-react"
 
 import DadosPessoaisCard from "./DadosPessoaisCard"
@@ -39,6 +40,7 @@ import {
     messageForOrcamentoFailure,
     parseExistente,
 } from "@/lib/orcamento/save-errors"
+import { sincronizarPrecosMadeira } from "@/lib/orcamento/madeira-price-sync"
 
 import ClienteModal from "@/components/modals/ClienteModal"
 import type { UpdateOrcamentoInput } from "@/actions/edit-orcamento-db/edit-orcamento-db"
@@ -121,6 +123,8 @@ export type Material = {
     fornecedorId?: number | null
     fornecedorNome?: string | null
     proposta?: boolean
+    /** madeira: preço digitado à mão; a sincronização com o catálogo não mexe nele */
+    precoManual?: boolean
 }
 
 type Categoria = "madeiras" | "materiaisGerais" | "telhas"
@@ -269,6 +273,7 @@ type SalvarPayload = {
             preco: number
             tamanho?: number | string | null | undefined
             frete?: number | null | undefined
+            precoManual?: boolean
         }[]
         materiaisGerais: { nome: string; quantidade: number; preco: number }[]
         telhas: { nome: string; quantidade: number; preco: number; frete?: number | null | undefined }[]
@@ -280,6 +285,11 @@ type SalvarPayload = {
     observacoes?: string | null
     fornecedorId?: number | null // NEW
     cor_stain?: string | null
+}
+
+/** Lista nomes para toast, truncando quando são muitos. */
+function listar(nomes: string[], max = 8) {
+    return nomes.slice(0, max).join(", ") + (nomes.length > max ? "…" : "")
 }
 
 async function postJSON<T>(url: string, data: unknown): Promise<T> {
@@ -835,40 +845,31 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         if (!catalogoMadeiras.length) return
         if (!materiais.madeiras.length) return
 
-        const mapa = new Map(catalogoMadeiras.map(o => [o.nome, o.preco]))
+        const { itens: atualizadas, atualizados, preservados, ausentes } =
+            sincronizarPrecosMadeira(materiais.madeiras, catalogoMadeiras)
 
-        let changed = 0
-        const missing: string[] = []
-        let newEditPrice: number | undefined
-
-        const atualizadas = materiais.madeiras.map(m => {
-            const novoPreco = mapa.get(m.nome)
-            if (novoPreco == null) {
-                missing.push((m.nome ?? "").trim())
-                return m
-            }
-            if (Number(novoPreco) !== Number(m.preco)) {
-                changed++
-                if (edit?.cat === "madeiras" && edit.id === m.id) {
-                    newEditPrice = novoPreco
-                }
-                return { ...m, preco: novoPreco }
-            }
-            return m
-        })
-
-        if (changed > 0) {
+        if (atualizados > 0) {
             setMateriais(prev => ({ ...prev, madeiras: atualizadas }))
-            if (newEditPrice !== undefined) {
-                setEditData(d => ({ ...d, preco: newEditPrice! }))
+
+            // só mexe no input aberto se a própria linha em edição mudou de preço,
+            // para não apagar o que o usuário está digitando
+            if (edit?.cat === "madeiras") {
+                const antes = materiais.madeiras.find(m => m.id === edit.id)
+                const depois = atualizadas.find(m => m.id === edit.id)
+                if (antes && depois && antes.preco !== depois.preco) {
+                    setEditData(d => ({ ...d, preco: depois.preco }))
+                }
             }
-            toast.success(`Preços de madeiras atualizados (${changed})`)
+
+            toast.success(`Preços de madeiras atualizados (${atualizados})`)
         }
 
-        const unicos = Array.from(new Set(missing.filter(Boolean)))
-        if (unicos.length) {
-            const lista = unicos.slice(0, 8).join(", ") + (unicos.length > 8 ? "…" : "")
-            toast.warning(`Itens não encontrados no fornecedor selecionado: ${lista}`)
+        if (preservados.length) {
+            toast.info(`Preço manual mantido (não atualizado pela tabela): ${listar(preservados)}`)
+        }
+
+        if (ausentes.length) {
+            toast.warning(`Itens não encontrados no fornecedor selecionado: ${listar(ausentes)}`)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fornecedorSel, catalogoMadeiras])
@@ -1393,6 +1394,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         quantidade: 1,
         preco: 0,
         tamanho: "",
+        precoManual: false,
     })
 
     const startEdit = (c: Categoria, m: Material) => {
@@ -1401,6 +1403,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             ...m,
             tamanho: m.tamanho !== undefined && m.tamanho !== null ? String(m.tamanho) : "",
             frete: m.frete ?? 0,
+            precoManual: m.precoManual === true,
         })
     }
 
@@ -1433,6 +1436,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         quantidade,
                         preco,
                         frete: edit.cat === "telhas" ? frete : undefined,
+                        precoManual: edit.cat === "madeiras" ? editData.precoManual === true : undefined,
                     }
                     : m,
             ),
@@ -1906,6 +1910,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     preco: toPos(m.preco),
                     tamanho: m.tamanho !== undefined && m.tamanho !== null && m.tamanho !== "" ? toPos(m.tamanho) : null,
                     frete: null,
+                    precoManual: m.precoManual === true,
                 })),
                 materiaisGerais: materiais.materiaisGerais.map(m => ({
                     nome: m.nome,
@@ -2365,7 +2370,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                                         items={catalogoMadeiras.map(o => ({ value: o.nome, label: o.nome }))}
                                                                         onSelect={(v) => {
                                                                             const ref = catalogoMadeiras.find(x => x.nome === v)
-                                                                            setEditData(d => ({ ...d, nome: v, preco: ref ? ref.preco : d.preco }))
+                                                                            setEditData(d => ({
+                                                                                ...d,
+                                                                                nome: v,
+                                                                                preco: ref ? ref.preco : d.preco,
+                                                                                // trocar de madeira traz o preço do catálogo → deixa de ser manual
+                                                                                precoManual: ref ? false : d.precoManual,
+                                                                            }))
                                                                         }}
                                                                         showEmptyOption={false}
                                                                     />
@@ -2431,7 +2442,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                                         items={catalogo[cat].map(o => ({ value: o.nome, label: o.nome }))}
                                                                         onSelect={(v) => {
                                                                             const ref = catalogo[cat].find(x => x.nome === v)
-                                                                            setEditData(d => ({ ...d, nome: v, preco: ref ? ref.preco : d.preco }))
+                                                                            setEditData(d => ({
+                                                                                ...d,
+                                                                                nome: v,
+                                                                                preco: ref ? ref.preco : d.preco,
+                                                                                precoManual: ref ? false : d.precoManual,
+                                                                            }))
                                                                         }}
                                                                         showEmptyOption={false}
                                                                     />
@@ -2473,10 +2489,18 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                                 value={editData.preco}
                                                                 onChange={e => {
                                                                     const v = Math.max(0, Number(e.target.value))
-                                                                    setEditData(d => ({ ...d, preco: Number.isFinite(v) ? v : 0 }))
+                                                                    setEditData(d => ({ ...d, preco: Number.isFinite(v) ? v : 0, precoManual: true }))
                                                                 }}
                                                                 className="h-8 text-right"
                                                             />
+                                                        ) : cat === "madeiras" && m.precoManual ? (
+                                                            <span
+                                                                className="inline-flex items-center gap-1"
+                                                                title="Preço digitado à mão — não é atualizado pela tabela do fornecedor"
+                                                            >
+                                                                {formatBR(m.preco)}
+                                                                <Pencil className="size-3 text-muted-foreground" />
+                                                            </span>
                                                         ) : (
                                                             formatBR(m.preco)
                                                         )}

@@ -183,10 +183,21 @@ function formatDecimal(value: Prisma.Decimal | number | string | null | undefine
   return asDecimal(value).toFixed(2)
 }
 
+/**
+ * Valor do pedido para o financeiro.
+ *
+ * O somatório dos itens é qtd × tamanho × preço unitário e raramente bate com o
+ * valor redondo que o fornecedor fecha. Quando `valor_fechado` está preenchido,
+ * é ele que vale — antes a única saída era inflar o frete ou garimpar centavos
+ * no preço unitário até o total fechar.
+ */
 export function calculatePedidoAmount(pedido: {
   frete?: Prisma.Decimal | number | string | null
+  valor_fechado?: Prisma.Decimal | number | string | null
   itens?: Array<{ total: Prisma.Decimal | number | string | null }>
 }) {
+  if (pedido.valor_fechado != null) return asDecimal(pedido.valor_fechado)
+
   const itensTotal = (pedido.itens ?? []).reduce(
     (sum, item) => sum.plus(asDecimal(item.total)),
     new Prisma.Decimal(0)
@@ -302,6 +313,7 @@ async function buildPedidoIntegrationSnapshot(tx: Tx, pedidoId: number) {
       descricao: true,
       valor_orcado: true,
       valor_realizado: true,
+      valor_fechado: true,
       frete: true,
       data_entrega: true,
       fornecedor_id: true,

@@ -196,6 +196,7 @@ model orcamento_material {
   fornecedor_id  Int?
   fornecedor     fornecedores? @relation("FornecedorOrcamentoMaterial", fields: [fornecedor_id], references: [id], onDelete: SetNull)
   proposta       Boolean       @default(true)
+  preco_manual   Boolean       @default(false)
   orcamento      orcamento     @relation(fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([orcamento_id, id], map: "idx_orc_mat_orcamento_id_id")
@@ -425,6 +426,8 @@ model pedido_compra {
 
   valor_orcado    Decimal? @db.Decimal(10, 2)
   valor_realizado Decimal? @db.Decimal(10, 2)
+  /// Valor negociado com o fornecedor; quando preenchido substitui itens + frete.
+  valor_fechado   Decimal? @db.Decimal(10, 2)
   frete           Decimal? @db.Decimal(10, 2)
 
   descricao   String? @db.VarChar(500)

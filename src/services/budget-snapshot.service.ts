@@ -95,10 +95,14 @@ function calculateMaterialAmount(material: {
     return base.plus(asDecimal(material.frete))
 }
 
+/** Espelha `calculatePedidoAmount` da integração financeira: valor fechado manda. */
 function calculatePedidoAmount(pedido: {
     frete?: Decimalish
+    valor_fechado?: Decimalish
     itens?: Array<{ total: Decimalish }>
 }) {
+    if (pedido.valor_fechado != null) return asDecimal(pedido.valor_fechado)
+
     const itensTotal = (pedido.itens ?? []).reduce(
         (sum, item) => sum.plus(asDecimal(item.total)),
         new Prisma.Decimal(0)
@@ -418,6 +422,7 @@ export const BudgetSnapshotService = {
             select: {
                 categoria: true,
                 frete: true,
+                valor_fechado: true,
                 itens: {
                     select: {
                         total: true,

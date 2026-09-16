@@ -17,6 +17,8 @@ export type UIMaterial = {
   fornecedorId?: number | null
   fornecedorNome?: string | null
   proposta?: boolean
+  /** madeira: preço foi digitado à mão e não deve ser sobrescrito pelo catálogo */
+  precoManual?: boolean
 }
 
 export type GetOrcamentoResult = {
@@ -104,6 +106,7 @@ export type UpdateOrcamentoInput = {
       quantidade: number | string
       preco: number | string
       tamanho?: number | string | null
+      precoManual?: boolean
     }>
     materiaisGerais: Array<{
       id?: UIInteger
@@ -269,6 +272,7 @@ export async function getOrcamentoById(id: number): Promise<GetOrcamentoResult> 
           ...base,
           tamanho: toNumber(m.tamanho) ?? null,
           frete: 0,
+          precoManual: (m as any).preco_manual === true,
         })
       } else if (m.tipo === "geral") {
         gerais.push({
@@ -499,6 +503,7 @@ export async function updateOrcamento(id: number, input: UpdateOrcamentoInput): 
         /** NOVO — telhas: fornecedor selecionado para a proposta */
         fornecedor_id: number | null
         proposta: boolean
+        preco_manual: boolean
       }> = []
 
       for (const m of input.materiais.madeiras ?? []) {
@@ -518,6 +523,7 @@ export async function updateOrcamento(id: number, input: UpdateOrcamentoInput): 
           total,
           fornecedor_id: null,
           proposta: true,
+          preco_manual: m.precoManual === true,
         })
       }
 
@@ -537,6 +543,7 @@ export async function updateOrcamento(id: number, input: UpdateOrcamentoInput): 
           total,
           fornecedor_id: null,
           proposta: true,
+          preco_manual: false,
         })
       }
 
@@ -557,6 +564,7 @@ export async function updateOrcamento(id: number, input: UpdateOrcamentoInput): 
           total,
           fornecedor_id: (m as any).fornecedorId ?? null,
           proposta: (m as any).proposta !== false,
+          preco_manual: false,
         })
       }
 

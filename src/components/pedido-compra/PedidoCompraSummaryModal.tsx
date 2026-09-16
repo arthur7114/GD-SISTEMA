@@ -105,6 +105,8 @@ function calculateDisplayPedidoValue(
   if (data?.valorPedido != null) return data.valorPedido
   if (!details) return data?.valorOrcado ?? null
 
+  if (details.valor_fechado != null) return details.valor_fechado
+
   const itensTotal = (details.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), 0)
   return itensTotal + Number(details.frete ?? 0)
 }

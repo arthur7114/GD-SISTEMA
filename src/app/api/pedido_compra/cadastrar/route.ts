@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
 
       valor_orcado: body.valor_orcado ?? null,
       valor_realizado: body.valor_realizado ?? null,
+      valor_fechado: body.valor_fechado ?? null,
       frete: body.frete ?? null,
 
       descricao: body.descricao ?? null,

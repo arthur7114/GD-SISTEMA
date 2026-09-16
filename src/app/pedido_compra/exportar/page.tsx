@@ -87,9 +87,12 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
               mapsUrl: pedido.link_maps || pedido.obra?.maps_url || null,
               observacoes: pedido.observacoes ?? null,
               frete: Number(pedido.frete ?? 0),
+              // O documento do fornecedor mostra o valor efetivamente combinado.
               valorPedido:
-                (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), 0) +
-                Number(pedido.frete ?? 0),
+                pedido.valor_fechado != null
+                  ? Number(pedido.valor_fechado)
+                  : (pedido.itens ?? []).reduce((acc, item) => acc + Number(item.total ?? 0), 0) +
+                    Number(pedido.frete ?? 0),
               itens: (pedido.itens ?? []).map((item) => ({
                 id: item.id,
                 quantidade: item.quantidade?.toString?.() ?? null,

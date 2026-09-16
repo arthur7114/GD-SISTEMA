@@ -178,6 +178,8 @@ export interface PedidoFormData {
     descricao: string
     valorOrcado: string
     valorRealizado: string
+    /** valor negociado com o fornecedor; vazio = usar o somatório dos itens */
+    valorFechado: string
     dataEntrega: string
     status: PedidoStatus
     frete: string
@@ -226,6 +228,7 @@ export interface PedidoCompraDetalhadoSnake {
     valor_orcado: string | null
     valor_pedido: string | number | null
     valor_realizado: string | null
+    valor_fechado: string | number | null
     frete: string | null
     descricao: string | null
     observacoes: string | null

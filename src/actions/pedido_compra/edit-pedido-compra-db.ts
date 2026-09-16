@@ -86,6 +86,8 @@ export type EditarPedidoCompraInput = {
 
   valor_orcado?: Decimalish | null
   valor_realizado?: Decimalish | null
+  /** Valor negociado com o fornecedor; quando presente substitui itens + frete. */
+  valor_fechado?: Decimalish | null
   frete?: Decimalish | null
 
   descricao?: string | null
@@ -128,6 +130,15 @@ export async function editarPedidoCompraComItens(
   const categoria = mapCategoria(input?.categoria as any)
   if (!categoria) {
     throw new PedidoCompraEditError("PAYLOAD_INVALIDO", "categoria inválida.", "validate", { field: "categoria" })
+  }
+
+  if (input?.valor_fechado != null && !(Number(input.valor_fechado) > 0)) {
+    throw new PedidoCompraEditError(
+      "PAYLOAD_INVALIDO",
+      "Valor fechado deve ser maior que zero. Deixe vazio para usar a soma dos itens.",
+      "validate",
+      { field: "valor_fechado" }
+    )
   }
 
   const itens = Array.isArray(input?.itens) ? input.itens : []
@@ -229,6 +240,9 @@ export async function editarPedidoCompraComItens(
             // Derivado do ledger (ADR-001): a edição do pedido nunca escreve aqui.
             // Antes, salvar com o campo vazio zerava o valor calculado.
             ...(input.valor_realizado != null ? { valor_realizado: d(input.valor_realizado) } : {}),
+            // Diferente de valor_realizado: aqui o campo vazio é uma escolha
+            // ("volta a valer o somatório dos itens"), então null é gravado.
+            valor_fechado: input.valor_fechado != null ? d(input.valor_fechado) : null,
             frete: input.frete != null ? d(input.frete) : null,
 
             descricao: (input.descricao ?? "") || null,
@@ -283,7 +297,13 @@ export async function editarPedidoCompraComItens(
       if (contaParaSincronizar) {
         const pedidoAtualizado = await tx.pedido_compra.findUniqueOrThrow({
           where: { id: existing.id },
-          select: { frete: true, data_entrega: true, fornecedor_id: true, itens: { select: { total: true } } },
+          select: {
+            frete: true,
+            valor_fechado: true,
+            data_entrega: true,
+            fornecedor_id: true,
+            itens: { select: { total: true } },
+          },
         })
         const novoValor = calculatePedidoAmount(pedidoAtualizado)
 
