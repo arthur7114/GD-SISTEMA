@@ -727,7 +727,9 @@ export default function CalendarioPage() {
           </TooltipTrigger>
           <TooltipContent
             side="top"
-            className="w-64 p-0 bg-card border border-border shadow-md rounded-lg overflow-hidden"
+            sideOffset={6}
+            // O TooltipContent do projeto é escuro com texto claro; aqui ele vira um cartão.
+            className="w-64 p-0 bg-card text-foreground text-left border border-border shadow-md rounded-lg overflow-hidden [&_.fill-primary]:!fill-card [&_.fill-primary]:!bg-card"
           >
             <div className="h-1.5 w-full" style={{ backgroundColor: barColor(segmento) }} />
             <div className="p-3 space-y-2">
@@ -859,7 +861,7 @@ export default function CalendarioPage() {
               {canEdit && (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   className="h-8 gap-1.5 text-xs"
                   onClick={() => {
                     const hoje = new Date()
@@ -972,7 +974,7 @@ export default function CalendarioPage() {
                       <AlertTriangle aria-hidden className="w-7 h-7 mx-auto text-rose-600" />
                       <p className="text-sm font-medium">Não foi possível carregar as obras</p>
                       <p className="text-xs text-muted-foreground">Verifique a conexão e tente de novo.</p>
-                      <Button size="sm" variant="outline" onClick={() => loadObrasSemAgenda(true)}>
+                      <Button size="sm" variant="secondary" onClick={() => loadObrasSemAgenda(true)}>
                         Tentar de novo
                       </Button>
                     </div>
@@ -1072,7 +1074,7 @@ export default function CalendarioPage() {
 
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+                    <Button variant="secondary" size="sm" className="h-9 gap-1.5 text-xs">
                       <SlidersHorizontal aria-hidden className="w-3.5 h-3.5" />
                       Filtros
                       {filtrosAtivos > 0 && (
@@ -1206,7 +1208,7 @@ export default function CalendarioPage() {
       </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className={showEditor ? "sm:max-w-2xl" : "sm:max-w-md"}>
+        <DialogContent className={`grid-cols-[minmax(0,1fr)] ${showEditor ? "sm:max-w-2xl" : "sm:max-w-md"}`}>
           {/* Ver um agendamento */}
           {modalMode === "details" && selectedSegmento && (
             <>
@@ -1227,7 +1229,7 @@ export default function CalendarioPage() {
               </DialogHeader>
               <SegmentoResumo segmento={selectedSegmento} />
               <DialogFooter className="gap-2 sm:gap-2">
-                <Button variant="outline" asChild>
+                <Button variant="secondary" asChild>
                   <Link href={`/obras/${selectedSegmento.obra.id}`} target="_blank">
                     Abrir obra
                     <ExternalLink aria-hidden className="w-3.5 h-3.5" />
@@ -1245,16 +1247,25 @@ export default function CalendarioPage() {
           {/* Agendar uma obra: formulário rápido */}
           {modalMode === "create" && !advancedMode && (
             <>
-              <DialogHeader>
+              <DialogHeader className="pr-8">
                 <DialogTitle>Agendar obra</DialogTitle>
-                <DialogDescription>
-                  {formObra
-                    ? `${formObra.titulo || `Obra #${formObra.id}`}${formObra.cliente?.nome ? ` · ${formObra.cliente.nome}` : ""}`
-                    : "Escolha a obra, o período e a equipe."}
-                </DialogDescription>
+                {formObra ? (
+                  <DialogDescription asChild>
+                    <div className="space-y-0.5 pt-1">
+                      <p className="text-sm font-medium text-foreground leading-snug line-clamp-2">
+                        {formObra.titulo || `Obra #${formObra.id}`}
+                      </p>
+                      {formObra.cliente?.nome && (
+                        <p className="text-xs text-muted-foreground truncate">{formObra.cliente.nome}</p>
+                      )}
+                    </div>
+                  </DialogDescription>
+                ) : (
+                  <DialogDescription>Escolha a obra, a equipe e o período.</DialogDescription>
+                )}
               </DialogHeader>
 
-              <div className="space-y-5 py-1">
+              <div className="space-y-5 min-w-0">
                 {!formObraId && (
                   <div className="space-y-1.5">
                     <Label>Obra</Label>
@@ -1273,35 +1284,43 @@ export default function CalendarioPage() {
                   </div>
                 )}
 
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Qual equipe vai executar?</legend>
+                <div className="space-y-2">
+                  <p id="agendar-equipe" className="text-sm font-medium">Equipe</p>
                   {equipes.length === 0 ? (
                     <p className="text-xs text-muted-foreground">Nenhuma equipe cadastrada.</p>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="agendar-equipe"
+                      className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2"
+                    >
                       {equipes.map((eq) => {
                         const ativa = formEquipeId === eq.id
                         return (
-                          <Button
+                          <button
                             key={eq.id}
                             type="button"
-                            variant="outline"
-                            aria-pressed={ativa}
+                            role="radio"
+                            aria-checked={ativa}
                             onClick={() => setFormEquipeId(eq.id)}
-                            className={`h-11 justify-start gap-2 ${ativa ? "border-2 border-foreground bg-accent font-semibold" : ""}`}
+                            className={`flex min-w-0 items-center gap-2 rounded-lg border bg-white px-3 h-10 text-sm text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${ativa
+                              ? "border-marromEscuro ring-1 ring-marromEscuro font-semibold text-marromEscuro"
+                              : "border-border text-foreground hover:border-marromEscuro/40"
+                              }`}
                           >
-                            <span aria-hidden className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: eq.cor || SEM_COR }} />
-                            <span className="truncate">{eq.nome}</span>
-                          </Button>
+                            <span aria-hidden className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: eq.cor || SEM_COR }} />
+                            <span className="truncate flex-1">{eq.nome}</span>
+                            {ativa && <CheckCircle2 aria-hidden className="w-4 h-4 flex-shrink-0" />}
+                          </button>
                         )
                       })}
                     </div>
                   )}
-                </fieldset>
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="agendar-inicio">Começa em</Label>
+                  <div className="space-y-1.5 min-w-0">
+                    <Label htmlFor="agendar-inicio">Início</Label>
                     <Input
                       id="agendar-inicio"
                       type="date"
@@ -1313,8 +1332,8 @@ export default function CalendarioPage() {
                       }}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="agendar-fim">Termina em</Label>
+                  <div className="space-y-1.5 min-w-0">
+                    <Label htmlFor="agendar-fim">Término</Label>
                     <Input
                       id="agendar-fim"
                       type="date"
@@ -1324,36 +1343,32 @@ export default function CalendarioPage() {
                     />
                   </div>
                 </div>
-                {formInicio && formFim && formFim < formInicio && (
-                  <p className="text-xs text-rose-700 -mt-3">O término precisa ser no mesmo dia ou depois do início.</p>
-                )}
 
-                {existingAgenda.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Esta obra já tem {existingAgenda.length === 1 ? "1 período agendado" : `${existingAgenda.length} períodos agendados`}; este será adicionado.
-                  </p>
-                )}
-              </div>
+                <p className={`text-xs -mt-2 ${formInicio && formFim && formFim < formInicio ? "text-rose-700" : "text-muted-foreground"}`}>
+                  {formInicio && formFim && formFim < formInicio
+                    ? "O término precisa ser no mesmo dia ou depois do início."
+                    : quickDatesValid
+                      ? `${pluralDias(Math.round((new Date(formFim).getTime() - new Date(formInicio).getTime()) / 86400000) + 1)} de obra`
+                      : "Escolha as datas."}
+                  {existingAgenda.length > 0 && ` · a obra já tem ${existingAgenda.length === 1 ? "1 período" : `${existingAgenda.length} períodos`}, este será somado`}
+                </p>
 
-              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between sm:gap-2">
-                <Button
-                  variant="link"
-                  className="px-0 h-auto text-xs text-muted-foreground"
+                <button
+                  type="button"
                   disabled={!formObraId}
                   onClick={() => setAdvancedMode(true)}
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50 disabled:no-underline"
                 >
-                  Vários períodos ou pausas? Abrir editor completo
+                  Precisa de vários períodos ou pausas? Use o editor completo
+                </button>
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+                <Button onClick={handleQuickSave} disabled={!quickReady || savingAgenda || isFetchingAgenda}>
+                  {savingAgenda ? "Agendando..." : formEquipeId ? "Agendar" : "Escolha a equipe"}
                 </Button>
-                <div className="flex gap-2 justify-end">
-                  <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
-                  <Button onClick={handleQuickSave} disabled={!quickReady || savingAgenda || isFetchingAgenda}>
-                    {savingAgenda ? "Agendando..." : "Agendar"}
-                  </Button>
-                </div>
               </DialogFooter>
-              {!formEquipeId && formObraId && (
-                <p className="text-xs text-muted-foreground text-right -mt-2">Escolha a equipe para agendar.</p>
-              )}
             </>
           )}
 
