@@ -80,6 +80,7 @@ import {
   normalizeStatus as normalizeStatusUtil,
 } from "@/lib/pedido-compra-utils"
 import { cn } from "@/lib/utils"
+import { composeEnderecoObra } from "@/app/obras/lib/endereco-obra"
 import type {
   DeliveryAddress,
   FornecedorItem,
@@ -318,6 +319,8 @@ export default function PedidoCompraForm({
         telefoneReceptor: initialData.telefone_receptor ?? null,
         enderecoEntrega: initialData.endereco_entrega ?? null,
         linkMaps: initialData.link_maps ?? null,
+        bairro: initialData.obra?.bairro ?? null,
+        cidade: initialData.obra?.cidade ?? null,
       } as ObraSearchItem | null,
     }
   }, [initialData, mode])
@@ -591,7 +594,11 @@ export default function PedidoCompraForm({
     setDeliveryAddress({
       nomeReceptor: (obra.nomeReceptor ?? "").trim(),
       telefoneReceptor: (obra.telefoneReceptor ?? "").trim(),
-      enderecoEntrega: (obra.enderecoEntrega ?? "").trim(),
+      enderecoEntrega: composeEnderecoObra({
+        logradouro: obra.enderecoEntrega,
+        bairro: obra.bairro,
+        cidade: obra.cidade,
+      }),
       linkMaps: (obra.linkMaps ?? "").trim(),
     })
 
@@ -906,7 +913,11 @@ export default function PedidoCompraForm({
     const text = [
       deliveryAddress.nomeReceptor,
       deliveryAddress.telefoneReceptor,
-      deliveryAddress.enderecoEntrega,
+      composeEnderecoObra({
+        logradouro: deliveryAddress.enderecoEntrega,
+        bairro: obraSelected?.bairro,
+        cidade: obraSelected?.cidade,
+      }),
       deliveryAddress.linkMaps,
     ]
       .filter(Boolean)

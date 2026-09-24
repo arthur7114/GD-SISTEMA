@@ -34,7 +34,7 @@ export type PedidoCompraItemDTO = {
 export type PedidoCompraDetalhadoDTO = {
   id: number
   obra_id: number
-  obra: { titulo: string | null }
+  obra: { titulo: string | null; bairro: string | null; cidade: string | null }
 
   categoria: any
   status: any
@@ -79,7 +79,12 @@ export async function getPedidoCompraDetalhado(pedidoCompraId: number): Promise<
     const pedido = await prisma.pedido_compra.findUnique({
       where: { id: Number(pedidoCompraId) },
       include: {
-        obra: { select: { titulo: true } },
+        obra: {
+          select: {
+            titulo: true,
+            cliente: { select: { bairro: true, cidades: { select: { nome: true } } } },
+          },
+        },
         fornecedor: { select: { id: true, nome: true, tipo: true } },
         contas_pagar: {
           orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -117,6 +122,11 @@ export async function getPedidoCompraDetalhado(pedidoCompraId: number): Promise<
 
     return {
       ...(pedido as any),
+      obra: {
+        titulo: pedido.obra?.titulo ?? null,
+        bairro: pedido.obra?.cliente?.bairro ?? null,
+        cidade: pedido.obra?.cliente?.cidades?.nome ?? null,
+      },
       // Valor fechado com o fornecedor manda sobre o somatório dos itens.
       valor_pedido:
         pedido.valor_fechado != null

@@ -715,7 +715,11 @@ export default function ObrasPage({
   async function onCopyClienteData() {
     const nome = String(vm?.cliente?.nome ?? "").trim()
     const telefone = String(vm?.cliente?.telefone ?? "").trim()
-    const endereco = String(vm?.endereco?.logradouro ?? "").trim()
+    const endereco = composeEnderecoObra({
+      logradouro: vm?.endereco?.logradouro,
+      bairro: vm?.endereco?.bairro,
+      cidade: vm?.endereco?.cidade,
+    })
     const maps = String(vm?.endereco?.mapsUrl ?? "").trim()
 
     if (!nome || !telefone || !endereco || !maps) {

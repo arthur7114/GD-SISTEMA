@@ -65,6 +65,8 @@ export interface ObraSearchItem {
     telefoneReceptor: string | null
     enderecoEntrega: string | null
     linkMaps: string | null
+    bairro?: string | null
+    cidade?: string | null
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -222,7 +224,7 @@ export const emptyMateriaisByTipo: MateriaisByTipo = {
 export interface PedidoCompraDetalhadoSnake {
     id: number
     obra_id: number
-    obra?: { titulo: string | null } | null
+    obra?: { titulo: string | null; bairro?: string | null; cidade?: string | null } | null
     categoria: PedidoCategoria
     status: PedidoStatus
     valor_orcado: string | null

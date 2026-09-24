@@ -39,6 +39,7 @@ import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { useState } from "react"
+import { composeEnderecoObra } from "../lib/endereco-obra"
 
 type Option = { value: string; label: string }
 
@@ -144,7 +145,11 @@ export default function InfosGerais({
     const text = [
       value.cliente?.nome,
       value.cliente?.telefone,
-      value.endereco?.logradouro,
+      composeEnderecoObra({
+        logradouro: value.endereco?.logradouro,
+        bairro: value.endereco?.bairro,
+        cidade: value.endereco?.cidade,
+      }),
       value.endereco?.mapsUrl
     ].filter(Boolean).join("\n")
 

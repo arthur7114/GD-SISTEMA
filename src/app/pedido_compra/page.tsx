@@ -62,6 +62,8 @@ export default async function Page() {
         telefoneReceptor: record.telefoneReceptor == null ? null : String(record.telefoneReceptor),
         enderecoEntrega: record.enderecoEntrega == null ? null : String(record.enderecoEntrega),
         linkMaps: record.linkMaps == null ? null : String(record.linkMaps),
+        bairro: record.bairro == null ? null : String(record.bairro),
+        cidade: record.cidade == null ? null : String(record.cidade),
       }
 
       return Number.isFinite(obra.id) && obra.id > 0 ? obra : null
