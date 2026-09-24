@@ -3,11 +3,14 @@ import { useSession } from "next-auth/react"
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react"
 import Link from "next/link"
+import { formatDistanceToNow } from "date-fns"
+import { ptBR } from "date-fns/locale"
 import { PageLayout } from "@/components/ui/pageLayout"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -24,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Tooltip,
   TooltipContent,
@@ -37,6 +41,7 @@ import { getLastAgendaUpdate } from "@/actions/calendar-stats"
 import { addDaysToDateOnly, parseDateOnlyInput, subtractDaysFromDateOnly } from "@/lib/date-only"
 import {
   Calendar,
+  CalendarPlus,
   CheckCircle2,
   Clock,
   Loader2,
@@ -46,6 +51,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Wrench,
+  SlidersHorizontal,
+  Search,
+  AlertTriangle,
+  ExternalLink,
 } from "lucide-react"
 
 // FullCalendar imports
@@ -98,6 +107,34 @@ type EquipeDTO = {
   cor: string | null
 }
 
+type LoadState = "loading" | "error" | "ready"
+
+// Cor usada quando a equipe ou a cidade não tem cor cadastrada.
+const SEM_COR = "#6B7280"
+
+// Obras esperando mais do que isso vão para o grupo de atrasadas na lateral.
+const DIAS_ALERTA = 7
+
+// Um único mapa de status da obra: rótulo do selo, cor do selo e opção do filtro.
+const OBRA_STATUS: Record<string, { label: string; badge: string }> = {
+  ASSINATURA_DE_CONTRATO: { label: "Assinatura de contrato", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  AGUARDANDO_VALIDACAO_TECNICA: { label: "Aguardando validação técnica", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  COMPRAS: { label: "Compras", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  A_INICIAR: { label: "A iniciar", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  EXECUCAO: { label: "Execução", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  AGUARDANDO_PAGAMENTO: { label: "Aguardando pagamento", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  PENDENCIA: { label: "Pendência", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  FINALIZADO: { label: "Finalizado", badge: "bg-green-50 text-green-700 border-green-200" },
+}
+
+function obraStatusLabel(status: string) {
+  return OBRA_STATUS[status]?.label ?? status
+}
+
+function obraStatusBadge(status: string) {
+  return OBRA_STATUS[status]?.badge ?? "bg-gray-50 text-gray-600 border-gray-200"
+}
+
 // Cache for API responses
 const apiCache = new Map<string, { data: any; timestamp: number }>()
 const CACHE_TTL = 30000 // 30 seconds
@@ -142,6 +179,20 @@ async function saveAgendaSegments(obraId: number, segments: AgendaSegmentInput[]
   return { success: payload?.success === true, error: payload?.error as string | undefined }
 }
 
+async function patchSegmento(id: number, body: { inicio?: string; fim?: string }) {
+  const res = await fetch(`/api/segmentos/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const json = await res.json().catch(() => null)
+  return {
+    ok: res.ok,
+    warning: (json?.warning as string | undefined) ?? null,
+    error: (json?.error as string | undefined) ?? null,
+  }
+}
+
 // Calculate days since a date (uses contract date if available, otherwise creation date)
 function calcDaysSinceDate(dataCriacao: string | null, dataContrato: string | null): { days: number, source: 'assinatura' | 'criação' } {
   const refDate = dataContrato || dataCriacao
@@ -155,19 +206,54 @@ function calcDaysSinceDate(dataCriacao: string | null, dataContrato: string | nu
   }
 }
 
+function pluralDias(n: number) {
+  return n === 1 ? "1 dia" : `${n} dias`
+}
+
+// "setembro de 2026" -> "Setembro de 2026" (o CSS capitalize deixava "De" maiúsculo)
+function capitalizeFirst(text: string) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text
+}
+
+// Format date as "Qui (06/02)"
+function formatDateShort(dateStr: string) {
+  const date = parseDateOnlyInput(dateStr) || new Date(dateStr + "T12:00:00")
+  const days = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+  const day = days[date.getDay()]
+  const dd = String(date.getDate()).padStart(2, "0")
+  const mm = String(date.getMonth() + 1).padStart(2, "0")
+  return `${day} (${dd}/${mm})`
+}
+
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(true)
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1024px)")
+    const update = () => setIsDesktop(mql.matches)
+    update()
+    mql.addEventListener("change", update)
+    return () => mql.removeEventListener("change", update)
+  }, [])
+  return isDesktop
+}
+
 
 export default function CalendarioPage() {
   const calendarRef = useRef<FullCalendar>(null)
   const draggableContainerRef = useRef<HTMLDivElement>(null)
+  const isDesktop = useIsDesktop()
 
   // State
   const [segmentos, setSegmentos] = useState<SegmentoDTO[]>([])
   const [obrasSemAgenda, setObrasSemAgenda] = useState<ObraSemAgenda[]>([])
+  const [obrasTotal, setObrasTotal] = useState(0)
+  const [obrasLoad, setObrasLoad] = useState<LoadState>("loading")
+  const [obrasBusca, setObrasBusca] = useState("")
   const [equipes, setEquipes] = useState<EquipeDTO[]>([])
   const [loading, setLoading] = useState(false)
   const [calendarTitle, setCalendarTitle] = useState("")
-  const [calendarView, setCalendarView] = useState<"dayGridMonth" | "dayGridWeek">("dayGridMonth")
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [highlightObraId, setHighlightObraId] = useState<number | null>(null)
 
   // Date range for calendar view
   const [currentRange, setCurrentRange] = useState({ from: "", to: "" })
@@ -175,18 +261,22 @@ export default function CalendarioPage() {
   // Filters
   const [filterEquipe, setFilterEquipe] = useState<string>("ALL")
   const [filterStatus, setFilterStatus] = useState<string>("ALL")
+  const filtrosAtivos = (filterEquipe !== "ALL" ? 1 : 0) + (filterStatus !== "ALL" ? 1 : 0)
 
   // Modal state
+  // create: agendar uma obra (formulário rápido, com editor completo opcional)
+  // details: ver um agendamento existente
+  // manage: editar todos os períodos de uma obra
   const [modalOpen, setModalOpen] = useState(false)
-  const [modalMode, setModalMode] = useState<"create" | "manage">("create") // Simplified modes
+  const [modalMode, setModalMode] = useState<"create" | "details" | "manage">("create")
   const [selectedSegmento, setSelectedSegmento] = useState<SegmentoDTO | null>(null)
+  const [advancedMode, setAdvancedMode] = useState(false)
 
   // Color Mode
   const [colorMode, setColorMode] = useState<"equipe" | "cidade">("equipe")
-  const [cidadesLegend, setCidadesLegend] = useState<{ nome: string, cor: string }[]>([])
 
   // Editor state
-  const [agendaForEditor, setAgendaForEditor] = useState<AgendaSegmentInput[]>([])
+  const [existingAgenda, setExistingAgenda] = useState<AgendaSegmentInput[]>([])
   const [editorObraStatus, setEditorObraStatus] = useState<string>("")
   const [isFetchingAgenda, setIsFetchingAgenda] = useState(false)
 
@@ -198,13 +288,13 @@ export default function CalendarioPage() {
 
   // Form state
   const [formObraId, setFormObraId] = useState<string>("")
-  const [formEquipeId, setFormEquipeId] = useState<string>("NONE")
+  const [formEquipeId, setFormEquipeId] = useState<number | null>(null)
   const [formInicio, setFormInicio] = useState("")
   const [formFim, setFormFim] = useState("")
-  const [formSplitDate, setFormSplitDate] = useState("")
 
-  // Sidebar collapsed state
+  // Sidebar collapsed state (só existe em telas largas; no celular a lista fica sempre aberta)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const collapsed = sidebarCollapsed && isDesktop
 
   // Permissions logic
   const { data: session } = useSession()
@@ -214,17 +304,9 @@ export default function CalendarioPage() {
     return userRoles.some((r: string) => ["ADMIN", "GERENTE"].includes(r.toUpperCase()))
   }, [session])
 
-  useEffect(() => {
-    if (session) {
-      console.log("CURRENT SESSION:", session)
-      console.log("ROLES IN SESSION:", (session.user as any)?.roles)
-      console.log("CAN EDIT?", canEdit)
-    }
-  }, [session, canEdit])
-
   // Initialize external draggable - stable initialization
   useEffect(() => {
-    if (sidebarCollapsed || !draggableContainerRef.current) {
+    if (collapsed || !canEdit || !draggableContainerRef.current) {
       return
     }
 
@@ -241,7 +323,7 @@ export default function CalendarioPage() {
     })
 
     return () => draggable.destroy()
-  }, [sidebarCollapsed]) // Only recreate when sidebar collapses/expands
+  }, [collapsed, canEdit])
 
   // Load equipes (cached)
   const loadEquipes = useCallback(async () => {
@@ -256,6 +338,7 @@ export default function CalendarioPage() {
   // Load obras sem agenda (cached)
   const loadObrasSemAgenda = useCallback(async (bustCache = false) => {
     try {
+      setObrasLoad((prev) => (prev === "ready" ? "ready" : "loading"))
       // Use server-side filter for better performance
       const json = await fetchWithCache("/api/obras/table-search?status=!FINALIZADO&semAgenda=true&page=1&perPage=100", bustCache)
       // Sort by oldest first (data_contrato if available, else data_criacao)
@@ -265,8 +348,11 @@ export default function CalendarioPage() {
         return dateA - dateB // ascending = oldest first
       })
       setObrasSemAgenda(sorted)
+      setObrasTotal(Number(json.total ?? sorted.length))
+      setObrasLoad("ready")
     } catch (err) {
       console.error("Failed to load obras:", err)
+      setObrasLoad("error")
     }
   }, [])
 
@@ -285,12 +371,16 @@ export default function CalendarioPage() {
 
       setSegmentos(json.segmentos || [])
     } catch (err) {
-      toast.error("Erro ao carregar agenda")
+      toast.error("Não foi possível carregar a agenda. Verifique a conexão e tente de novo.")
       console.error(err)
     } finally {
       setLoading(false)
     }
   }, [filterEquipe, filterStatus])
+
+  const reloadAgenda = useCallback(() => {
+    loadAgenda(currentRange.from, currentRange.to, true)
+  }, [currentRange, loadAgenda])
 
   // Load last update time
   const refreshLastUpdate = useCallback(async () => {
@@ -302,15 +392,17 @@ export default function CalendarioPage() {
     refreshLastUpdate()
   }, [refreshLastUpdate])
 
-  // Extract unique cities for legend
-  useEffect(() => {
+  // Unique cities for legend
+  const cidadesLegend = useMemo(() => {
     const uniqueCidades = new Map<string, string>()
     segmentos.forEach(s => {
       if (s.obra.clienteCidade) {
-        uniqueCidades.set(s.obra.clienteCidade, s.obra.clienteCidadeCor || "#6B7280")
+        uniqueCidades.set(s.obra.clienteCidade, s.obra.clienteCidadeCor || SEM_COR)
       }
     })
-    setCidadesLegend(Array.from(uniqueCidades.entries()).map(([nome, cor]) => ({ nome, cor })).sort((a, b) => a.nome.localeCompare(b.nome)))
+    return Array.from(uniqueCidades.entries())
+      .map(([nome, cor]) => ({ nome, cor }))
+      .sort((a, b) => a.nome.localeCompare(b.nome))
   }, [segmentos])
 
   // Initial load
@@ -326,10 +418,60 @@ export default function CalendarioPage() {
     }
   }, [filterEquipe, filterStatus]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // O destaque da barra recém-agendada some sozinho.
+  useEffect(() => {
+    if (highlightObraId == null) return
+    const timer = setTimeout(() => setHighlightObraId(null), 3000)
+    return () => clearTimeout(timer)
+  }, [highlightObraId])
+
+  // Lista lateral: dias de espera calculados uma vez, busca e grupos.
+  const obrasLista = useMemo(() => {
+    const termo = obrasBusca.trim().toLowerCase()
+    return obrasSemAgenda
+      .map((obra) => ({ obra, espera: calcDaysSinceDate(obra.data_criacao, obra.data_contrato) }))
+      .filter(({ obra }) => {
+        if (!termo) return true
+        return [obra.titulo, obra.cliente?.nome, String(obra.id)]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(termo))
+      })
+  }, [obrasSemAgenda, obrasBusca])
+  const obrasAtrasadas = obrasLista.filter((o) => o.espera.days > DIAS_ALERTA)
+  const obrasRecentes = obrasLista.filter((o) => o.espera.days <= DIAS_ALERTA)
+
+  const formObra = useMemo(
+    () => obrasSemAgenda.find((o) => String(o.id) === formObraId) ?? null,
+    [obrasSemAgenda, formObraId]
+  )
+  const formEquipe = equipes.find((e) => e.id === formEquipeId) ?? null
+  const quickDatesValid = Boolean(formInicio && formFim && formFim >= formInicio)
+  const quickReady = Boolean(formObraId && formEquipeId && quickDatesValid)
+
+  const openCreate = (obraId: string, inicio: string, fim: string) => {
+    setModalMode("create")
+    setAdvancedMode(false)
+    setSelectedSegmento(null)
+    setFormObraId(obraId)
+    setFormEquipeId(null)
+    setEditorObraStatus("")
+    setFormInicio(inicio)
+    setFormFim(fim)
+    setModalOpen(true)
+  }
+
+  const afterAgendaSaved = (obraId: number) => {
+    setModalOpen(false)
+    setHighlightObraId(obraId)
+    reloadAgenda()
+    loadObrasSemAgenda(true)
+    refreshLastUpdate()
+  }
+
   const handleSaveAgendaModal = async () => {
     if (!formObraId) return
     if (!draftValid) {
-      toast.error(draftError || "Agenda inválida")
+      toast.error(draftError || "Há períodos que se sobrepõem. Ajuste as datas antes de salvar.")
       return
     }
 
@@ -339,38 +481,96 @@ export default function CalendarioPage() {
       const res = await saveAgendaSegments(obId, draftAgenda)
 
       if (res.success) {
-        toast.success("Agenda salva com sucesso!")
-        setModalOpen(false)
-        loadAgenda(currentRange.from, currentRange.to, true)
-        loadObrasSemAgenda(true)
-        refreshLastUpdate()
+        toast.success("Agenda salva.")
+        afterAgendaSaved(obId)
       } else {
-        toast.error(res.error || "Erro ao salvar")
+        toast.error(`Não foi possível salvar: ${res.error || "erro desconhecido"}`)
       }
     } catch (err: any) {
-      toast.error(err.message || "Erro inesperado")
+      toast.error(`Não foi possível salvar: ${err.message || "erro inesperado"}`)
     } finally {
       setSavingAgenda(false)
     }
   }
 
-  // Convert segmentos to FullCalendar events with inclusive end dates
-  const events = useMemo(() => segmentos.map((s) => ({
-    id: String(s.id),
-    title: s.obra.titulo || `Obra #${s.obra.id}`,
-    start: s.inicio,
-    end: addDay(s.fim), // FullCalendar uses exclusive end, so add 1 day
+  const handleQuickSave = async () => {
+    if (!quickReady || !formEquipeId) return
 
-    backgroundColor: colorMode === "equipe" ? (s.equipe?.cor || "#6B7280") : (s.obra.clienteCidadeCor || "#6B7280"),
-    borderColor: colorMode === "equipe" ? (s.equipe?.cor || "#6B7280") : (s.obra.clienteCidadeCor || "#6B7280"),
-    extendedProps: { segmento: s },
-    classNames: s.tipo === "MANUTENCAO" ? ["maintenance-event"] : [],
-  })), [segmentos, colorMode])
+    try {
+      setSavingAgenda(true)
+      const obId = Number(formObraId)
+      const segments: AgendaSegmentInput[] = [
+        ...existingAgenda,
+        {
+          id: -Date.now(),
+          start: formInicio,
+          end: formFim,
+          equipeId: formEquipeId,
+          tipo: "EXECUCAO",
+          status: "AGENDADO",
+          observacoes: "",
+        },
+      ]
+      const res = await saveAgendaSegments(obId, segments)
+
+      if (res.success) {
+        const periodo = formInicio === formFim
+          ? formatDateShort(formInicio)
+          : `${formatDateShort(formInicio)} a ${formatDateShort(formFim)}`
+        toast.success(`Agendado com ${formEquipe?.nome ?? "a equipe"}: ${periodo}`)
+        afterAgendaSaved(obId)
+      } else {
+        toast.error(`Não foi possível agendar: ${res.error || "erro desconhecido"}`)
+      }
+    } catch (err: any) {
+      toast.error(`Não foi possível agendar: ${err.message || "erro inesperado"}`)
+    } finally {
+      setSavingAgenda(false)
+    }
+  }
+
+  const barColor = useCallback((s: SegmentoDTO) => (
+    colorMode === "equipe" ? (s.equipe?.cor || SEM_COR) : (s.obra.clienteCidadeCor || SEM_COR)
+  ), [colorMode])
+
+  // Convert segmentos to FullCalendar events with inclusive end dates
+  const events = useMemo(() => {
+    const list: any[] = segmentos.map((s) => ({
+      id: String(s.id),
+      title: s.obra.titulo || `Obra #${s.obra.id}`,
+      start: s.inicio,
+      end: addDay(s.fim), // FullCalendar uses exclusive end, so add 1 day
+      backgroundColor: barColor(s),
+      borderColor: barColor(s),
+      extendedProps: { segmento: s },
+      classNames: [
+        ...(s.tipo === "MANUTENCAO" ? ["maintenance-event"] : []),
+        ...(s.obra.id === highlightObraId ? ["ring-2", "ring-offset-1", "ring-amber-500", "transition-shadow"] : []),
+      ],
+    }))
+
+    // Enquanto o agendamento está sendo preenchido, a obra fica marcada no dia escolhido.
+    if (modalOpen && modalMode === "create" && formObraId && quickDatesValid) {
+      list.push({
+        id: "pendente",
+        title: formObra?.titulo || `Obra #${formObraId}`,
+        start: formInicio,
+        end: addDay(formFim),
+        backgroundColor: "transparent",
+        borderColor: formEquipe?.cor || SEM_COR,
+        textColor: "var(--foreground)",
+        editable: false,
+        extendedProps: { pendente: true },
+        classNames: ["!border-2", "!border-dashed"],
+      })
+    }
+
+    return list
+  }, [segmentos, barColor, highlightObraId, modalOpen, modalMode, formObraId, formObra, formInicio, formFim, formEquipe, quickDatesValid])
 
   // Calendar handlers
   const handleDatesSet = useCallback((arg: DatesSetArg) => {
-    setCalendarTitle(arg.view.title)
-    setCalendarView(arg.view.type as "dayGridMonth" | "dayGridWeek")
+    setCalendarTitle(capitalizeFirst(arg.view.title))
 
     const from = arg.startStr.split("T")[0]
     const to = arg.endStr.split("T")[0]
@@ -382,66 +582,91 @@ export default function CalendarioPage() {
   }, [currentRange, loadAgenda])
 
   const handleDateSelect = (arg: DateSelectArg) => {
+    calendarRef.current?.getApi().unselect()
+
     if (!canEdit) {
       toast.error("Você não tem permissão para criar agendamentos")
       return
     }
 
-    const calendarApi = calendarRef.current?.getApi()
-    calendarApi?.unselect()
-
-    setModalMode("create")
-    setSelectedSegmento(null)
-    setFormObraId("")
-    setFormEquipeId("NONE")
-    setEditorObraStatus("") // Reset status
-    setFormInicio(arg.startStr.split("T")[0])
     // Subtract 1 day from end since FullCalendar uses exclusive end
-    setFormFim(subtractDay(arg.endStr))
-    setModalOpen(true)
+    openCreate("", arg.startStr.split("T")[0], subtractDay(arg.endStr))
   }
 
   const handleEventClick = (arg: EventClickArg) => {
-    const segmento = arg.event.extendedProps.segmento as SegmentoDTO
+    const segmento = arg.event.extendedProps.segmento as SegmentoDTO | undefined
+    if (!segmento) return
 
-    if (!canEdit) {
-      toast.info(`${segmento.obra.titulo || "Obra"} - ${segmento.equipe?.nome || "Sem equipe"}`)
-      return
-    }
-
-    setModalMode("manage")
+    setModalMode("details")
     setSelectedSegmento(segmento)
-    setFormObraId(String(segmento.obra.id))
-    setEditorObraStatus(segmento.obra.status || "") // Set status from segment
-    setFormEquipeId(segmento.equipe ? String(segmento.equipe.id) : "NONE")
-    setFormInicio(segmento.inicio)
-    setFormFim(segmento.fim)
     setModalOpen(true)
   }
 
+  const openManage = (segmento: SegmentoDTO) => {
+    setModalMode("manage")
+    setSelectedSegmento(segmento)
+    setFormObraId(String(segmento.obra.id))
+    setEditorObraStatus(segmento.obra.status || "")
+    setFormInicio(segmento.inicio)
+    setFormFim(segmento.fim)
+  }
+
   // Handle external drop (from sidebar)
-  const handleEventReceive = async (info: any) => {
-    const obraId = info.event.extendedProps.obraId
-    const start = info.event.startStr.split("T")[0]
-
-    // Calculate end date (subtract 1 since FullCalendar uses exclusive end)
-    let end = start
-    if (info.event.endStr) {
-      end = subtractDay(info.event.endStr)
-    }
-
-    // Remove the temporary event
+  const handleEventReceive = (info: any) => {
+    // A barra solta é descartada; quem marca o dia é o evento "pendente" até salvar.
     info.event.remove()
 
-    // Open modal to complete creation
-    setModalMode("create")
-    setSelectedSegmento(null)
-    setFormObraId(obraId)
-    setFormEquipeId("NONE")
-    // Note: status will be fetched in useEffect when formObraId changes
-    setFormInicio(start)
-    setFormFim(end)
-    setModalOpen(true)
+    if (!canEdit) {
+      toast.error("Você não tem permissão para agendar")
+      return
+    }
+
+    const obraId = String(info.event.extendedProps.obraId ?? "")
+    const start = info.event.startStr.split("T")[0]
+    // Calculate end date (subtract 1 since FullCalendar uses exclusive end)
+    const end = info.event.endStr ? subtractDay(info.event.endStr) : start
+
+    openCreate(obraId, start, end)
+  }
+
+  // Arrastar e esticar salvam na hora, então o aviso de sucesso oferece desfazer.
+  const commitSegmentoChange = async (
+    segmento: SegmentoDTO,
+    body: { inicio?: string; fim?: string },
+    revert: () => void,
+    verbo: "Reagendado" | "Alterado"
+  ) => {
+    const anterior = { inicio: segmento.inicio, fim: segmento.fim }
+    const res = await patchSegmento(segmento.id, body)
+
+    if (!res.ok) {
+      revert()
+      toast.error(`Não foi possível salvar a mudança: ${res.error || "erro desconhecido"}`)
+      return
+    }
+
+    const desfazer = {
+      label: "Desfazer",
+      onClick: async () => {
+        const back = await patchSegmento(segmento.id, anterior)
+        if (back.ok) {
+          toast.success("Mudança desfeita.")
+        } else {
+          toast.error(`Não foi possível desfazer: ${back.error || "erro desconhecido"}`)
+        }
+        reloadAgenda()
+        refreshLastUpdate()
+      },
+    }
+
+    if (res.warning) {
+      toast.warning(res.warning, { action: desfazer })
+    } else {
+      toast.success(`${verbo}: ${segmento.obra.titulo || `Obra #${segmento.obra.id}`}`, { action: desfazer })
+    }
+
+    reloadAgenda()
+    refreshLastUpdate()
   }
 
   const handleEventDrop = async (arg: EventDropArg) => {
@@ -453,35 +678,10 @@ export default function CalendarioPage() {
 
     const segmento = arg.event.extendedProps.segmento as SegmentoDTO
     const newStart = arg.event.startStr.split("T")[0]
-
     // Calculate new end (subtract 1 from FullCalendar's exclusive end)
-    let newEnd = newStart
-    if (arg.event.endStr) {
-      newEnd = subtractDay(arg.event.endStr)
-    }
+    const newEnd = arg.event.endStr ? subtractDay(arg.event.endStr) : newStart
 
-    try {
-      const res = await fetch(`/api/segmentos/${segmento.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inicio: newStart, fim: newEnd }),
-      })
-
-      if (!res.ok) throw new Error("Falha ao reagendar")
-
-      const json = await res.json()
-      if (json.warning) {
-        toast.warning(json.warning)
-      } else {
-        toast.success("Reagendado!")
-      }
-
-      loadAgenda(currentRange.from, currentRange.to, true)
-      refreshLastUpdate()
-    } catch (err) {
-      arg.revert()
-      toast.error("Erro ao reagendar")
-    }
+    await commitSegmentoChange(segmento, { inicio: newStart, fim: newEnd }, arg.revert, "Reagendado")
   }
 
   const handleEventResize = async (arg: EventResizeDoneArg) => {
@@ -492,39 +692,22 @@ export default function CalendarioPage() {
     }
 
     const segmento = arg.event.extendedProps.segmento as SegmentoDTO
-
     // Calculate new end (subtract 1 from FullCalendar's exclusive end)
-    let newEnd = segmento.fim
-    if (arg.event.endStr) {
-      newEnd = subtractDay(arg.event.endStr)
-    }
+    const newEnd = arg.event.endStr ? subtractDay(arg.event.endStr) : segmento.fim
 
-    try {
-      const res = await fetch(`/api/segmentos/${segmento.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fim: newEnd }),
-      })
-
-      if (!res.ok) throw new Error("Falha ao alterar")
-
-      const json = await res.json()
-      if (json.warning) {
-        toast.warning(json.warning)
-      } else {
-        toast.success("Alterado!")
-      }
-
-      loadAgenda(currentRange.from, currentRange.to, true)
-      refreshLastUpdate()
-    } catch (err) {
-      arg.revert()
-      toast.error("Erro ao alterar")
-    }
+    await commitSegmentoChange(segmento, { fim: newEnd }, arg.revert, "Alterado")
   }
 
   // Custom event content with tooltip and actions
   const renderEventContent = (eventInfo: EventContentArg) => {
+    if (eventInfo.event.extendedProps.pendente) {
+      return (
+        <div className="px-1.5 py-0.5 text-xs font-medium flex items-center gap-1 min-w-0">
+          <span className="truncate">{eventInfo.event.title}</span>
+        </div>
+      )
+    }
+
     const segmento = eventInfo.event.extendedProps.segmento as SegmentoDTO
     if (!segmento) {
       return <div className="px-1.5 py-0.5 text-xs truncate font-medium">{eventInfo.event.title}</div>
@@ -534,89 +717,33 @@ export default function CalendarioPage() {
       <TooltipProvider delayDuration={300}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <div className={`px-1.5 py-0.5 text-xs truncate cursor-pointer w-full font-medium flex items-center gap-1 ${segmento.tipo === 'MANUTENCAO' ? 'italic' : ''}`}>
+            <div className={`px-1.5 py-0.5 text-xs cursor-pointer w-full min-w-0 font-medium flex items-center gap-1 ${segmento.tipo === 'MANUTENCAO' ? 'italic' : ''}`}>
               {segmento.tipo === "MANUTENCAO" && <Wrench className="w-3 h-3 flex-shrink-0" />}
-              {eventInfo.event.title}
+              {/* A equipe vai escrita na barra: a cor sozinha não basta para quem confunde cores */}
+              <span className="font-bold flex-shrink-0">{segmento.equipe?.nome ?? "Sem equipe"}</span>
+              <span aria-hidden className="opacity-70 flex-shrink-0">·</span>
+              <span className="truncate">{eventInfo.event.title}</span>
             </div>
           </TooltipTrigger>
           <TooltipContent
             side="top"
             className="w-64 p-0 bg-card border border-border shadow-md rounded-lg overflow-hidden"
           >
-            {/* Header with equipe color bar */}
-            <div
-              className="h-1.5 w-full"
-              style={{ backgroundColor: colorMode === "equipe" ? (segmento.equipe?.cor || "#9CA3AF") : (segmento.obra.clienteCidadeCor || "#9CA3AF") }}
-            />
-
-            {/* Content */}
+            <div className="h-1.5 w-full" style={{ backgroundColor: barColor(segmento) }} />
             <div className="p-3 space-y-2">
-              <p className="font-semibold text-sm text-foreground leading-tight flex items-center gap-2">
-                {segmento.tipo === "MANUTENCAO" && <Badge variant="secondary" className="h-5 px-1 text-[10px] gap-1"><Wrench className="w-3 h-3" /> Manutenção</Badge>}
+              <p className="font-semibold text-sm text-foreground leading-tight">
                 {`#${segmento.obra.id} · ${segmento.obra.titulo ?? 'Obra'}`}
               </p>
-
-              <div className="space-y-1">
-                {segmento.obra.cliente && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <User className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{segmento.obra.cliente}</span>
-                  </div>
-                )}
-                {(segmento.obra.clienteBairro || segmento.obra.clienteCidade) && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">
-                      {[segmento.obra.clienteBairro, segmento.obra.clienteCidade].filter(Boolean).join(" - ")}
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>{formatDateShort(segmento.inicio)} → {formatDateShort(segmento.fim)}</span>
-                </div>
-              </div>
-
-              {segmento.equipe && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span
-                    className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: segmento.equipe.cor || "#9CA3AF" }}
-                  />
-                  <span className="text-xs font-medium text-foreground">
-                    {segmento.equipe.nome}
-                  </span>
-                </div>
-              )}
-
-              {segmento.obra.dataUltimaAlteracao && (
-                <div className="flex items-center gap-2 pt-1 border-t border-border/50 mt-1">
-                  <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />
-                  <span className="text-[10px] text-muted-foreground">
-                    Atualizado em: {new Date(segmento.obra.dataUltimaAlteracao).toLocaleDateString('pt-BR')}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Action footer */}
-            <div className="border-t border-border bg-muted/40 px-3 py-2">
-              <Link
-                href={`/obras/${segmento.obra.id}`}
-                target="_blank"
-                className="flex items-center justify-center gap-1.5 w-full text-xs py-1.5 px-3 rounded-md bg-background border border-border text-foreground hover:bg-accent hover:text-accent-foreground transition-colors font-medium"
-                onClick={(e) => e.stopPropagation()}
-              >
-                Abrir Obra
-              </Link>
+              <SegmentoResumo segmento={segmento} />
+              <p className="text-xs text-muted-foreground pt-1 border-t border-border/50">
+                Clique na barra para ver as opções
+              </p>
             </div>
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
     )
   }
-
-
 
   // Fetch agenda wrapper - uses API to avoid Prisma in browser
   const fetchAgendaForEditor = async (idOfObra: number) => {
@@ -643,22 +770,9 @@ export default function CalendarioPage() {
         observacoes: s.observacoes
       }))
 
-      // If creating new interaction (selected via range), append a draft segment
-      if (modalMode === "create" && formInicio && formFim) {
-        mapped.push({
-          id: -Date.now(),
-          start: formInicio,
-          end: formFim,
-          equipeId: null,
-          tipo: "EXECUCAO",
-          status: "AGENDADO",
-          observacoes: ""
-        })
-      }
-
-      setAgendaForEditor(mapped)
+      setExistingAgenda(mapped)
     } catch (err) {
-      toast.error("Erro ao carregar agenda da obra")
+      toast.error("Não foi possível carregar a agenda desta obra. Feche e tente de novo.")
       console.error(err)
     } finally {
       setIsFetchingAgenda(false)
@@ -667,220 +781,240 @@ export default function CalendarioPage() {
 
   // Effect to load agenda when obra is selected in modal
   useEffect(() => {
-    if (!modalOpen) return
+    if (!modalOpen || modalMode === "details") return
     const id = Number(formObraId)
     if (id > 0) {
       fetchAgendaForEditor(id)
     } else {
-      setAgendaForEditor([])
+      setExistingAgenda([])
       setEditorObraStatus("") // clear status
     }
-  }, [formObraId, modalOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formObraId, modalOpen, modalMode])
 
+  // No editor completo de um agendamento novo, o período escolhido entra como rascunho.
+  const editorSegments = useMemo<AgendaSegmentInput[]>(() => {
+    if (modalMode !== "create") return existingAgenda
+    if (!formInicio || !formFim) return existingAgenda
+    return [
+      ...existingAgenda,
+      {
+        id: -1,
+        start: formInicio,
+        end: formFim,
+        equipeId: formEquipeId,
+        tipo: "EXECUCAO",
+        status: "AGENDADO",
+        observacoes: "",
+      },
+    ]
+    // O rascunho só é montado ao abrir o editor; depois o próprio editor guarda as edições.
+  }, [existingAgenda, modalMode, advancedMode]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const showEditor = modalMode === "manage" || (modalMode === "create" && advancedMode)
 
-  // Status color helper (for calendar segment status)
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "EXECUCAO": return "bg-emerald-500"
-      case "A_INICIAR": return "bg-blue-500"
-      case "COMPRAS": return "bg-amber-500"
-      case "PENDENCIA": return "bg-rose-500"
-      default: return "bg-gray-400"
-    }
-  }
-
-  // Format date as "Qui (06/02)"
-  const formatDateShort = (dateStr: string) => {
-    const date = parseDateOnlyInput(dateStr) || new Date(dateStr + "T12:00:00")
-    const days = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
-    const day = days[date.getDay()]
-    const dd = String(date.getDate()).padStart(2, "0")
-    const mm = String(date.getMonth() + 1).padStart(2, "0")
-    return `${day} (${dd}/${mm})`
-  }
-
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case "EXECUCAO": return "Execução"
-      case "A_INICIAR": return "À Iniciar"
-      case "COMPRAS": return "Compras"
-      case "PENDENCIA": return "Pendência"
-      default: return status
-    }
-  }
-
-  const getStatusBorderColor = (status: string) => {
-    switch (status) {
-      case "EXECUCAO": return "border-emerald-500"
-      case "A_INICIAR": return "border-blue-500"
-      case "COMPRAS": return "border-amber-500"
-      case "PENDENCIA": return "border-rose-500"
-      default: return "border-gray-400"
-    }
-  }
-
-  // Full obra status helpers (covers all ObraStatus enum values)
-  // Labels match exactly those in ObrasClient.tsx > statusLabel()
-  const getObraStatusLabel = (status: string) => {
-    switch (status) {
-      case "ASSINATURA_DE_CONTRATO":       return "Assinatura de contrato"
-      case "AGUARDANDO_VALIDACAO_TECNICA": return "Aguardando validação técnica"
-      case "COMPRAS":                      return "Compras"
-      case "A_INICIAR":                    return "À iniciar"
-      case "EXECUCAO":                     return "Execução"
-      case "AGUARDANDO_PAGAMENTO":         return "Aguardando pagamento"
-      case "PENDENCIA":                    return "Pendência"
-      case "FINALIZADO":                   return "Finalizado"
-      default:                             return status
-    }
-  }
-
-  const getObraStatusBadgeClass = (status: string) => {
-    switch (status) {
-      case "EXECUCAO":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200"
-      case "A_INICIAR":
-        return "bg-blue-50 text-blue-700 border-blue-200"
-      case "COMPRAS":
-      case "ASSINATURA_DE_CONTRATO":
-      case "AGUARDANDO_VALIDACAO_TECNICA":
-        return "bg-amber-50 text-amber-700 border-amber-200"
-      case "PENDENCIA":
-      case "AGUARDANDO_PAGAMENTO":
-        return "bg-rose-50 text-rose-700 border-rose-200"
-      case "FINALIZADO":
-        return "bg-green-50 text-green-700 border-green-200"
-      default:
-        return "bg-gray-50 text-gray-600 border-gray-200"
-    }
+  const obraCard = (obra: ObraSemAgenda, espera: { days: number; source: string }) => {
+    const atrasada = espera.days > DIAS_ALERTA
+    return (
+      <div
+        key={obra.id}
+        className={`p-3 rounded-lg border border-border bg-card group shadow-sm ${canEdit ? "draggable-obra cursor-grab active:cursor-grabbing hover:bg-accent/50 hover:shadow-md" : ""}`}
+        data-obra-id={obra.id}
+        data-titulo={obra.titulo || `Obra #${obra.id}`}
+      >
+        <div className="flex items-start gap-2">
+          {canEdit && (
+            <GripVertical aria-hidden className="w-4 h-4 text-muted-foreground/50 mt-0.5 group-hover:text-muted-foreground transition-colors flex-shrink-0" />
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-sm truncate leading-tight" title={obra.titulo || undefined}>
+              {obra.titulo || `Obra #${obra.id}`}
+            </p>
+            <span
+              className={`inline-block mt-1.5 px-1.5 py-0.5 rounded border text-xs font-medium leading-tight ${obraStatusBadge(obra.status)}`}
+            >
+              {obraStatusLabel(obra.status)}
+            </span>
+            <div className="flex items-center gap-1.5 mt-1.5">
+              <User aria-hidden className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+              <p className="text-xs text-muted-foreground truncate">
+                {obra.cliente?.nome || "Sem cliente"}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 mt-1">
+              <Clock aria-hidden className={`w-3 h-3 flex-shrink-0 ${atrasada ? "text-red-700" : "text-amber-800"}`} />
+              <span className={`text-xs font-semibold ${atrasada ? "text-red-700" : "text-amber-800"}`}>
+                {pluralDias(espera.days)} esperando
+              </span>
+              <span className="text-xs text-muted-foreground">desde a {espera.source}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-2.5">
+              <Link
+                href={`/obras/${obra.id}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                Ver obra
+                <ExternalLink aria-hidden className="w-3 h-3" />
+              </Link>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => {
+                    const hoje = new Date()
+                    const ymd = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`
+                    openCreate(String(obra.id), ymd, ymd)
+                  }}
+                >
+                  <CalendarPlus aria-hidden className="w-3.5 h-3.5" />
+                  Agendar
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
     <PageLayout pageBackground="bg-bege-pagina">
-      <Toaster position="top-right" duration={5000} closeButton richColors offset={80} />
+      <Toaster position="bottom-right" duration={6000} closeButton richColors />
 
       <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-120px)]">
-        {/* Left Sidebar - Obras Sem Agenda */}
+        {/* Lateral - Obras sem agenda */}
         <div
-          className={`flex-shrink-0 transition-all duration-300 ${sidebarCollapsed ? "w-12" : "w-full lg:w-72"
-            }`}
+          className={`flex-shrink-0 transition-all duration-300 w-full ${collapsed ? "lg:w-12" : "lg:w-80"}`}
         >
-          <Card className="bg-card h-full flex flex-col shadow-sm">
-            {/* Sidebar Header */}
-            <CardHeader className={`border-b py-2 flex-shrink-0 ${sidebarCollapsed ? "px-1" : "px-3"}`}>
+          <Card className="bg-card h-full flex flex-col shadow-sm py-0 gap-0 max-h-[28rem] lg:max-h-none">
+            <CardHeader className={`border-b py-3 flex-shrink-0 ${collapsed ? "px-1" : "px-3"}`}>
               <div className="flex items-center justify-between">
-                {!sidebarCollapsed && (
+                {!collapsed && (
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-sm font-medium">Sem Agenda</CardTitle>
-                    <Badge variant="outline" className="text-xs h-5">
-                      {obrasSemAgenda.length}
-                    </Badge>
+                    <CardTitle className="text-sm font-semibold">Sem agenda</CardTitle>
+                    {obrasLoad === "ready" && (
+                      <Badge variant="outline" className="text-xs h-5">
+                        {obrasTotal}
+                      </Badge>
+                    )}
                   </div>
                 )}
-                <TooltipProvider delayDuration={100}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className={`h-7 w-7 ${sidebarCollapsed ? "mx-auto" : ""}`}
-                        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                      >
-                        {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">
-                      {sidebarCollapsed ? "Expandir obras" : "Recolher"}
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={`hidden lg:inline-flex h-8 w-8 ${collapsed ? "mx-auto" : ""}`}
+                  aria-label={collapsed ? "Mostrar obras sem agenda" : "Recolher lista"}
+                  aria-expanded={!collapsed}
+                  onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                >
+                  {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                </Button>
               </div>
-              {!sidebarCollapsed && (
+              {!collapsed && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Arraste para agendar
+                  {canEdit
+                    ? "Arraste para um dia do calendário ou clique em Agendar"
+                    : "Obras aguardando agendamento"}
                 </p>
+              )}
+              {!collapsed && obrasSemAgenda.length > 5 && (
+                <div className="relative mt-2">
+                  <Search aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    value={obrasBusca}
+                    onChange={(e) => setObrasBusca(e.target.value)}
+                    placeholder="Buscar obra ou cliente"
+                    aria-label="Buscar obra ou cliente"
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
               )}
             </CardHeader>
 
-            {/* Sidebar Content */}
-            {sidebarCollapsed ? (
-              /* Collapsed state - vertical indicator */
+            {collapsed ? (
               <CardContent className="flex-1 flex flex-col items-center py-4 px-1">
-                <TooltipProvider delayDuration={100}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="flex flex-col items-center gap-2 cursor-pointer" onClick={() => setSidebarCollapsed(false)}>
-                        <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
-                          <Clock className="w-4 h-4 text-amber-600" />
-                        </div>
-                        <Badge variant="secondary" className="text-xs font-bold">
-                          {obrasSemAgenda.length}
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground font-medium writing-mode-vertical" style={{ writingMode: "vertical-rl", textOrientation: "mixed" }}>
-                          Sem Agenda
-                        </span>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="max-w-xs">
-                      <p className="font-medium">{obrasSemAgenda.length} obras sem agenda</p>
-                      <p className="text-xs text-muted-foreground">Clique para expandir</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
+                <button
+                  type="button"
+                  className="flex flex-col items-center gap-2 rounded-lg p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setSidebarCollapsed(false)}
+                  aria-label={`Mostrar ${obrasTotal} obras sem agenda`}
+                >
+                  <span className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
+                    <Clock aria-hidden className="w-4 h-4 text-amber-800" />
+                  </span>
+                  <Badge variant="secondary" className="text-xs font-bold">
+                    {obrasTotal}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground font-medium" style={{ writingMode: "vertical-rl", textOrientation: "mixed" }}>
+                    Sem agenda
+                  </span>
+                </button>
               </CardContent>
             ) : (
               <CardContent className="p-2 flex-1 overflow-y-auto">
-                <div ref={draggableContainerRef} className="space-y-2">
-                  {obrasSemAgenda.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <CheckCircle2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                      <p className="text-sm font-medium">Todas agendadas!</p>
-                    </div>
-                  ) : (
-                    obrasSemAgenda.map((obra) => (
-                      <div
-                        key={obra.id}
-                        className={`draggable-obra p-3 rounded-lg border border-l-4 bg-card hover:bg-accent/50 cursor-grab active:cursor-grabbing group shadow-sm hover:shadow-md ${getStatusBorderColor(obra.status)}`}
-                        data-obra-id={obra.id}
-                        data-titulo={obra.titulo || `Obra #${obra.id}`}
-                      >
-                        <div className="flex items-start gap-2">
-                          <GripVertical className="w-4 h-4 text-muted-foreground/50 mt-0.5 group-hover:text-muted-foreground transition-colors flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-sm truncate leading-tight">
-                              <Link 
-                                href={`/obras/${obra.id}`} 
-                                target="_blank" 
-                                className="hover:underline"
-                              >
-                                {obra.titulo || `Obra #${obra.id}`}
-                              </Link>
-                            </p>
-                            <span
-                              className={`inline-block mt-1 px-1.5 py-0.5 rounded border text-[10px] font-medium leading-none ${getObraStatusBadgeClass(obra.status)}`}
-                            >
-                              {getObraStatusLabel(obra.status)}
-                            </span>
-                            <div className="flex items-center gap-1.5 mt-1">
-                              <User className="w-3 h-3 text-muted-foreground" />
-                              <p className="text-xs text-muted-foreground truncate">
-                                {obra.cliente?.nome || "Sem cliente"}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5 mt-1.5">
-                              <Clock className="w-3 h-3 text-amber-600" />
-                              <span className={`text-[10px] font-semibold ${calcDaysSinceDate(obra.data_criacao, obra.data_contrato).days > 7 ? 'text-red-600' : 'text-amber-600'}`}>
-                                {calcDaysSinceDate(obra.data_criacao, obra.data_contrato).days} dias
-                                <span className="text-[9px] font-normal opacity-70 ml-1">
-                                  (desde {calcDaysSinceDate(obra.data_criacao, obra.data_contrato).source})
-                                </span>
-                              </span>
-                            </div>
-                          </div>
+                <div ref={draggableContainerRef} className="space-y-2" aria-live="polite">
+                  {obrasLoad === "loading" && (
+                    <>
+                      <span className="sr-only">Carregando obras sem agenda</span>
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="p-3 rounded-lg border border-border space-y-2">
+                          <Skeleton className="h-4 w-3/4" />
+                          <Skeleton className="h-4 w-1/3" />
+                          <Skeleton className="h-3 w-1/2" />
                         </div>
-                      </div>
-                    ))
+                      ))}
+                    </>
+                  )}
+
+                  {obrasLoad === "error" && (
+                    <div className="text-center py-8 px-2 space-y-3">
+                      <AlertTriangle aria-hidden className="w-7 h-7 mx-auto text-rose-600" />
+                      <p className="text-sm font-medium">Não foi possível carregar as obras</p>
+                      <p className="text-xs text-muted-foreground">Verifique a conexão e tente de novo.</p>
+                      <Button size="sm" variant="outline" onClick={() => loadObrasSemAgenda(true)}>
+                        Tentar de novo
+                      </Button>
+                    </div>
+                  )}
+
+                  {obrasLoad === "ready" && obrasSemAgenda.length === 0 && (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <CheckCircle2 aria-hidden className="w-8 h-8 mx-auto mb-2 text-emerald-600" />
+                      <p className="text-sm font-medium text-foreground">Todas as obras estão agendadas</p>
+                    </div>
+                  )}
+
+                  {obrasLoad === "ready" && obrasSemAgenda.length > 0 && obrasLista.length === 0 && (
+                    <p className="text-center py-6 text-xs text-muted-foreground">
+                      Nenhuma obra encontrada para “{obrasBusca}”.
+                    </p>
+                  )}
+
+                  {obrasLoad === "ready" && obrasAtrasadas.length > 0 && (
+                    <>
+                      <h3 className="px-1 pt-1 text-xs font-semibold text-red-700">
+                        Esperando há mais de {DIAS_ALERTA} dias · {obrasAtrasadas.length}
+                      </h3>
+                      {obrasAtrasadas.map(({ obra, espera }) => obraCard(obra, espera))}
+                    </>
+                  )}
+
+                  {obrasLoad === "ready" && obrasRecentes.length > 0 && (
+                    <>
+                      {obrasAtrasadas.length > 0 && (
+                        <h3 className="px-1 pt-3 text-xs font-semibold text-muted-foreground">
+                          Recentes · {obrasRecentes.length}
+                        </h3>
+                      )}
+                      {obrasRecentes.map(({ obra, espera }) => obraCard(obra, espera))}
+                    </>
+                  )}
+
+                  {obrasLoad === "ready" && obrasTotal > obrasSemAgenda.length && (
+                    <p className="px-1 pt-2 text-xs text-muted-foreground">
+                      Mostrando as {obrasSemAgenda.length} mais antigas de {obrasTotal}.
+                    </p>
                   )}
                 </div>
               </CardContent>
@@ -889,240 +1023,364 @@ export default function CalendarioPage() {
         </div>
 
         {/* Calendário */}
-        <Card className="bg-card flex-1 flex flex-col min-w-0 min-h-0 shadow-sm">
-            <CardHeader className="border-b py-2 px-3 flex-shrink-0">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label="Período anterior"
-                    onClick={() => calendarRef.current?.getApi().prev()}
+        <Card className="bg-card flex-1 flex flex-col min-w-0 min-h-0 shadow-sm py-0 gap-0">
+          <CardHeader className="border-b py-2.5 px-3 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9"
+                  aria-label="Mês anterior"
+                  onClick={() => calendarRef.current?.getApi().prev()}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9"
+                  aria-label="Próximo mês"
+                  onClick={() => calendarRef.current?.getApi().next()}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 text-xs"
+                  onClick={() => calendarRef.current?.getApi().today()}
+                >
+                  Hoje
+                </Button>
+              </div>
+
+              <CardTitle className="text-base font-semibold flex items-center gap-2" aria-live="polite">
+                {calendarTitle}
+                {loading && <Loader2 aria-label="Carregando" className="w-4 h-4 animate-spin text-muted-foreground" />}
+              </CardTitle>
+
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                {lastUpdated && (
+                  <span
+                    className="text-xs text-muted-foreground mr-1"
+                    title={lastUpdated.toLocaleString("pt-BR")}
                   >
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label="Próximo período"
-                    onClick={() => calendarRef.current?.getApi().next()}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() => calendarRef.current?.getApi().today()}
-                  >
-                    Hoje
-                  </Button>
+                    Agenda alterada {formatDistanceToNow(lastUpdated, { addSuffix: true, locale: ptBR })}
+                  </span>
+                )}
+
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+                      <SlidersHorizontal aria-hidden className="w-3.5 h-3.5" />
+                      Filtros
+                      {filtrosAtivos > 0 && (
+                        <Badge className="h-5 min-w-5 px-1.5 text-xs">{filtrosAtivos}</Badge>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64 space-y-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Equipe</Label>
+                      <Select value={filterEquipe} onValueChange={setFilterEquipe}>
+                        <SelectTrigger className="h-9 text-sm w-full">
+                          <SelectValue placeholder="Equipe" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ALL">Todas as equipes</SelectItem>
+                          {equipes.map((eq) => (
+                            <SelectItem key={eq.id} value={String(eq.id)}>
+                              <div className="flex items-center gap-2">
+                                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: eq.cor || SEM_COR }} />
+                                {eq.nome}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Status da obra</Label>
+                      <Select value={filterStatus} onValueChange={setFilterStatus}>
+                        <SelectTrigger className="h-9 text-sm w-full">
+                          <SelectValue placeholder="Status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ALL">Todos os status</SelectItem>
+                          {Object.entries(OBRA_STATUS).map(([value, { label }]) => (
+                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {filtrosAtivos > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full text-xs"
+                        onClick={() => {
+                          setFilterEquipe("ALL")
+                          setFilterStatus("ALL")
+                        }}
+                      >
+                        Limpar filtros
+                      </Button>
+                    )}
+                  </PopoverContent>
+                </Popover>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Cor por</span>
+                  <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
+                    {([
+                      ["equipe", "Equipe", User],
+                      ["cidade", "Cidade", MapPin],
+                    ] as const).map(([mode, label, Icon]) => (
+                      <Button
+                        key={mode}
+                        variant={colorMode === mode ? "secondary" : "ghost"}
+                        size="sm"
+                        className="h-7 px-2.5 gap-1.5 text-xs"
+                        aria-pressed={colorMode === mode}
+                        onClick={() => setColorMode(mode)}
+                      >
+                        <Icon aria-hidden className="w-3.5 h-3.5" />
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
+              </div>
+            </div>
 
-                <CardTitle className="text-base font-semibold capitalize flex items-center gap-2">
-                  {calendarTitle}
-                  {loading && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
-                </CardTitle>
+            {/* Legenda do modo de cor atual */}
+            {colorMode === "cidade" && cidadesLegend.length > 0 && (
+              <ul className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1" aria-label="Legenda: cidades">
+                {cidadesLegend.map((cid) => (
+                  <li key={cid.nome} className="flex items-center gap-1.5">
+                    <span aria-hidden className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cid.cor }} />
+                    <span className="text-xs text-muted-foreground">{cid.nome}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {colorMode === "equipe" && equipes.length > 0 && (
+              <ul className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1" aria-label="Legenda: equipes">
+                {equipes.map((eq) => (
+                  <li key={eq.id} className="flex items-center gap-1.5">
+                    <span aria-hidden className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: eq.cor || SEM_COR }} />
+                    <span className="text-xs text-muted-foreground">{eq.nome}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardHeader>
 
-                <div className="flex flex-wrap items-center gap-2 ml-auto">
-                  {lastUpdated && (
-                    <span className="text-xs text-muted-foreground mr-2">
-                      Atualizado {lastUpdated.toLocaleString("pt-BR")}
+          <CardContent className="p-2 flex-1 overflow-hidden">
+            <FullCalendar
+              ref={calendarRef}
+              plugins={[dayGridPlugin, interactionPlugin]}
+              initialView="dayGridMonth"
+              locale={ptBrLocale}
+              headerToolbar={false}
+              fixedWeekCount={false}
+              events={events}
+              editable={canEdit}
+              selectable={canEdit}
+              droppable={canEdit}
+              selectMirror={true}
+              dayMaxEvents={3}
+              datesSet={handleDatesSet}
+              select={handleDateSelect}
+              eventClick={handleEventClick}
+              eventDrop={handleEventDrop}
+              eventResize={handleEventResize}
+              eventReceive={handleEventReceive}
+              eventContent={renderEventContent}
+              height={isDesktop ? "100%" : "auto"}
+              eventDisplay="block"
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className={showEditor ? "sm:max-w-2xl" : "sm:max-w-md"}>
+          {/* Ver um agendamento */}
+          {modalMode === "details" && selectedSegmento && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="leading-snug">
+                  {selectedSegmento.obra.titulo || `Obra #${selectedSegmento.obra.id}`}
+                </DialogTitle>
+                <DialogDescription asChild>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className={`inline-block px-1.5 py-0.5 rounded border text-xs font-medium ${obraStatusBadge(selectedSegmento.obra.status)}`}>
+                      {obraStatusLabel(selectedSegmento.obra.status)}
                     </span>
-                  )}
+                    {selectedSegmento.tipo === "MANUTENCAO" && (
+                      <Badge variant="secondary" className="gap-1 text-xs"><Wrench className="w-3 h-3" /> Manutenção</Badge>
+                    )}
+                  </div>
+                </DialogDescription>
+              </DialogHeader>
+              <SegmentoResumo segmento={selectedSegmento} />
+              <DialogFooter className="gap-2 sm:gap-2">
+                <Button variant="outline" asChild>
+                  <Link href={`/obras/${selectedSegmento.obra.id}`} target="_blank">
+                    Abrir obra
+                    <ExternalLink aria-hidden className="w-3.5 h-3.5" />
+                  </Link>
+                </Button>
+                {canEdit && (
+                  <Button onClick={() => openManage(selectedSegmento)}>
+                    Editar agendamento
+                  </Button>
+                )}
+              </DialogFooter>
+            </>
+          )}
 
-                    <Select value={filterEquipe} onValueChange={setFilterEquipe}>
-                      <SelectTrigger className="w-[150px] h-8 text-xs">
-                        <SelectValue placeholder="Equipe" />
+          {/* Agendar uma obra: formulário rápido */}
+          {modalMode === "create" && !advancedMode && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Agendar obra</DialogTitle>
+                <DialogDescription>
+                  {formObra
+                    ? `${formObra.titulo || `Obra #${formObra.id}`}${formObra.cliente?.nome ? ` · ${formObra.cliente.nome}` : ""}`
+                    : "Escolha a obra, o período e a equipe."}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-5 py-1">
+                {!formObraId && (
+                  <div className="space-y-1.5">
+                    <Label>Obra</Label>
+                    <Select value={formObraId} onValueChange={setFormObraId}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Selecione uma obra sem agenda" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="ALL">Todas equipes</SelectItem>
-                        {equipes.map((eq) => (
-                          <SelectItem key={eq.id} value={String(eq.id)}>
-                            <div className="flex items-center gap-2">
-                              <div
-                                className="w-2.5 h-2.5 rounded-full"
-                                style={{ backgroundColor: eq.cor || "#6B7280" }}
-                              />
-                              {eq.nome}
-                            </div>
+                        {obrasSemAgenda.map((obra) => (
+                          <SelectItem key={obra.id} value={String(obra.id)}>
+                            {obra.titulo || `Obra #${obra.id}`}{obra.cliente?.nome ? ` · ${obra.cliente.nome}` : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                )}
 
-                    <Select value={filterStatus} onValueChange={setFilterStatus}>
-                      <SelectTrigger className="w-[130px] h-8 text-xs">
-                        <SelectValue placeholder="Status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ALL">Todos status</SelectItem>
-                        <SelectItem value="EXECUCAO">Execução</SelectItem>
-                        <SelectItem value="A_INICIAR">À Iniciar</SelectItem>
-                        <SelectItem value="COMPRAS">Compras</SelectItem>
-                        <SelectItem value="PENDENCIA">Pendência</SelectItem>
-                      </SelectContent>
-                    </Select>
-
-                    <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant={colorMode === "equipe" ? "secondary" : "ghost"}
-                              size="sm"
-                              className="h-6 w-7 p-0"
-                              aria-label="Colorir por equipe"
-                              onClick={() => setColorMode("equipe")}
-                            >
-                              <User className="w-4 h-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Colorir por Equipe</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant={colorMode === "cidade" ? "secondary" : "ghost"}
-                              size="sm"
-                              className="h-6 w-7 p-0"
-                              aria-label="Colorir por cidade"
-                              onClick={() => setColorMode("cidade")}
-                            >
-                              <MapPin className="w-4 h-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Colorir por Cidade</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Qual equipe vai executar?</legend>
+                  {equipes.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Nenhuma equipe cadastrada.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {equipes.map((eq) => {
+                        const ativa = formEquipeId === eq.id
+                        return (
+                          <Button
+                            key={eq.id}
+                            type="button"
+                            variant="outline"
+                            aria-pressed={ativa}
+                            onClick={() => setFormEquipeId(eq.id)}
+                            className={`h-11 justify-start gap-2 ${ativa ? "border-2 border-foreground bg-accent font-semibold" : ""}`}
+                          >
+                            <span aria-hidden className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: eq.cor || SEM_COR }} />
+                            <span className="truncate">{eq.nome}</span>
+                          </Button>
+                        )
+                      })}
                     </div>
+                  )}
+                </fieldset>
 
-                    <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
-                      {([
-                        ["dayGridMonth", "Mês"],
-                        ["dayGridWeek", "Semana"],
-                      ] as const).map(([view, label]) => (
-                        <Button
-                          key={view}
-                          variant={calendarView === view ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-6 px-2.5 text-xs"
-                          aria-pressed={calendarView === view}
-                          onClick={() => calendarRef.current?.getApi().changeView(view)}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="agendar-inicio">Começa em</Label>
+                    <Input
+                      id="agendar-inicio"
+                      type="date"
+                      value={formInicio}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setFormInicio(v)
+                        if (v && (!formFim || formFim < v)) setFormFim(v)
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="agendar-fim">Termina em</Label>
+                    <Input
+                      id="agendar-fim"
+                      type="date"
+                      min={formInicio || undefined}
+                      value={formFim}
+                      onChange={(e) => setFormFim(e.target.value)}
+                    />
+                  </div>
                 </div>
+                {formInicio && formFim && formFim < formInicio && (
+                  <p className="text-xs text-rose-700 -mt-3">O término precisa ser no mesmo dia ou depois do início.</p>
+                )}
+
+                {existingAgenda.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Esta obra já tem {existingAgenda.length === 1 ? "1 período agendado" : `${existingAgenda.length} períodos agendados`}; este será adicionado.
+                  </p>
+                )}
               </div>
 
-              {/* Legend - Only show different items from filter */}
-              {colorMode === "cidade" && cidadesLegend.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1">
-                  {cidadesLegend.map((cid) => (
-                    <div key={cid.nome} className="flex items-center gap-1.5">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cid.cor }} />
-                      <span className="text-xs text-muted-foreground">{cid.nome}</span>
-                    </div>
-                  ))}
+              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between sm:gap-2">
+                <Button
+                  variant="link"
+                  className="px-0 h-auto text-xs text-muted-foreground"
+                  disabled={!formObraId}
+                  onClick={() => setAdvancedMode(true)}
+                >
+                  Vários períodos ou pausas? Abrir editor completo
+                </Button>
+                <div className="flex gap-2 justify-end">
+                  <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+                  <Button onClick={handleQuickSave} disabled={!quickReady || savingAgenda || isFetchingAgenda}>
+                    {savingAgenda ? "Agendando..." : "Agendar"}
+                  </Button>
                 </div>
+              </DialogFooter>
+              {!formEquipeId && formObraId && (
+                <p className="text-xs text-muted-foreground text-right -mt-2">Escolha a equipe para agendar.</p>
               )}
-              {colorMode === "equipe" && equipes.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1">
-                  {equipes.map((eq) => (
-                    <div key={eq.id} className="flex items-center gap-1.5">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: eq.cor || "#6B7280" }} />
-                      <span className="text-xs text-muted-foreground">{eq.nome}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardHeader>
+            </>
+          )}
 
-            <CardContent className="p-2 flex-1 overflow-hidden">
-              <FullCalendar
-                ref={calendarRef}
-                plugins={[dayGridPlugin, interactionPlugin]}
-                initialView="dayGridMonth"
-                locale={ptBrLocale}
-                headerToolbar={false}
-                events={events}
-                editable={canEdit}
-                selectable={canEdit}
-                droppable={true}
-                selectMirror={true}
-                dayMaxEvents={3}
-                datesSet={handleDatesSet}
-                select={handleDateSelect}
-                eventClick={handleEventClick}
-                eventDrop={handleEventDrop}
-                eventResize={handleEventResize}
-                eventReceive={handleEventReceive}
-                eventContent={renderEventContent}
-                height="100%"
-                eventDisplay="block"
-              />
-            </CardContent>
-        </Card>
-      </div>
+          {/* Editor completo de períodos */}
+          {showEditor && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {modalMode === "manage" && selectedSegmento
+                    ? selectedSegmento.obra.titulo || `Obra #${selectedSegmento.obra.id}`
+                    : formObra?.titulo || "Agenda da obra"}
+                </DialogTitle>
+                <DialogDescription>
+                  Ajuste os períodos, adicione pausas ou troque a equipe. Nada é salvo até você clicar em Salvar.
+                </DialogDescription>
+              </DialogHeader>
 
-      {/* Create/Edit/Split Modal */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {modalMode === "create" && !formObraId ? "Selecionar Obra" : "Gerenciar Agenda"}
-            </DialogTitle>
-            <DialogDescription>
-              {modalMode === "create" && !formObraId
-                ? "Escolha a obra para adicionar o agendamento"
-                : "Edite os trechos, adicione pausas ou altere equipes"}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-2">
-            {/* Step 1: Select Obra (Create Mode only) */}
-            {!formObraId && (
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label>Obra</Label>
-                  <Select value={formObraId} onValueChange={setFormObraId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione uma obra" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {obrasSemAgenda.map((obra) => (
-                        <SelectItem key={obra.id} value={String(obra.id)}>
-                          {obra.titulo || `Obra #${obra.id}`} - {obra.cliente?.nome || ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="text-center text-sm text-muted-foreground">
-                  ou selecione no menu lateral
-                </div>
-              </div>
-            )}
-
-            {/* Step 2: Editor */}
-            {formObraId && (
-              <div className="mt-2">
+              <div className="py-2">
                 {isFetchingAgenda ? (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+                    <Loader2 aria-label="Carregando agenda" className="w-8 h-8 animate-spin text-muted-foreground" />
                   </div>
                 ) : (
                   <AgendaEditor
-                    key={formObraId} // Force remount on obra change
+                    key={`${formObraId}-${modalMode}`} // Force remount on obra change
                     obraId={Number(formObraId)}
-                    initialSegments={agendaForEditor}
+                    initialSegments={editorSegments}
                     equipes={equipes}
                     obraStatus={editorObraStatus}
                     onChange={setDraftAgenda}
@@ -1133,18 +1391,60 @@ export default function CalendarioPage() {
                   />
                 )}
               </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
-            {formObraId && (
-              <Button onClick={handleSaveAgendaModal} disabled={savingAgenda}>
-                {savingAgenda ? "Salvando..." : "Salvar Alterações"}
-              </Button>
-            )}
-          </DialogFooter>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+                <Button onClick={handleSaveAgendaModal} disabled={savingAgenda || isFetchingAgenda}>
+                  {savingAgenda ? "Salvando..." : "Salvar"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
-    </PageLayout >
+    </PageLayout>
+  )
+}
+
+function SegmentoResumo({ segmento }: { segmento: SegmentoDTO }) {
+  const local = [segmento.obra.clienteBairro, segmento.obra.clienteCidade].filter(Boolean).join(" - ")
+  return (
+    <div className="space-y-1.5 text-sm">
+      <p className="flex items-center gap-2">
+        <Calendar aria-hidden className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+        <span className="sr-only">Período:</span>
+        {segmento.inicio === segmento.fim
+          ? formatDateShort(segmento.inicio)
+          : `${formatDateShort(segmento.inicio)} → ${formatDateShort(segmento.fim)}`}
+      </p>
+      <p className="flex items-center gap-2 font-medium">
+        <span
+          aria-hidden
+          className="w-3 h-3 mx-0.5 rounded-full flex-shrink-0"
+          style={{ backgroundColor: segmento.equipe?.cor || SEM_COR }}
+        />
+        <span className="sr-only">Equipe:</span>
+        {segmento.equipe?.nome ?? "Sem equipe definida"}
+      </p>
+      {segmento.obra.cliente && (
+        <p className="flex items-center gap-2 text-muted-foreground min-w-0">
+          <User aria-hidden className="w-4 h-4 flex-shrink-0" />
+          <span className="sr-only">Cliente:</span>
+          <span className="truncate">{segmento.obra.cliente}</span>
+        </p>
+      )}
+      {local && (
+        <p className="flex items-center gap-2 text-muted-foreground min-w-0">
+          <MapPin aria-hidden className="w-4 h-4 flex-shrink-0" />
+          <span className="sr-only">Local:</span>
+          <span className="truncate">{local}</span>
+        </p>
+      )}
+      {segmento.obra.dataUltimaAlteracao && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+          <Clock aria-hidden className="w-3.5 h-3.5 flex-shrink-0" />
+          Obra alterada em {new Date(segmento.obra.dataUltimaAlteracao).toLocaleDateString("pt-BR")}
+        </p>
+      )}
+    </div>
   )
 }
