@@ -32,6 +32,10 @@ type Props = {
   title?: string
 }
 
+// Default estável: um `[]` literal no destructuring é um array novo a cada render,
+// e o efeito que copia `fornecedores` para o estado entraria em loop (React #185).
+const SEM_FORNECEDORES: FornecedorOption[] = []
+
 function formatBRL(value: number | null | undefined) {
   return Number(value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 }
@@ -62,7 +66,7 @@ export function FinanceIntegrationDialog({
   open,
   onOpenChange,
   onConfirm,
-  fornecedores = [],
+  fornecedores = SEM_FORNECEDORES,
   defaultFornecedorId,
   defaultDataVencimento,
   pedidoCount = 1,
