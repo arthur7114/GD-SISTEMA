@@ -37,28 +37,22 @@ import { getLastAgendaUpdate } from "@/actions/calendar-stats"
 import { addDaysToDateOnly, parseDateOnlyInput, subtractDaysFromDateOnly } from "@/lib/date-only"
 import {
   Calendar,
-  AlertTriangle,
   CheckCircle2,
   Clock,
   Loader2,
-  Scissors,
   GripVertical,
   MapPin,
   User,
-  Trash2,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Wrench,
-  Palette,
-  LayoutGrid,
 } from "lucide-react"
 
 // FullCalendar imports
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin, { Draggable } from "@fullcalendar/interaction"
-import type { EventClickArg, DateSelectArg, EventDropArg, EventContentArg } from "@fullcalendar/core"
+import type { EventClickArg, DateSelectArg, EventDropArg, EventContentArg, DatesSetArg } from "@fullcalendar/core"
 import type { EventResizeDoneArg } from "@fullcalendar/interaction"
 import ptBrLocale from "@fullcalendar/core/locales/pt-br"
 
@@ -88,11 +82,6 @@ type SegmentoDTO = {
   } | null
 }
 
-type KPIs = {
-  faltandoAgendar: number
-  agendadas: number
-  emAtraso: number
-}
 
 type ObraSemAgenda = {
   id: number
@@ -173,11 +162,11 @@ export default function CalendarioPage() {
 
   // State
   const [segmentos, setSegmentos] = useState<SegmentoDTO[]>([])
-  const [kpis, setKpis] = useState<KPIs>({ faltandoAgendar: 0, agendadas: 0, emAtraso: 0 })
   const [obrasSemAgenda, setObrasSemAgenda] = useState<ObraSemAgenda[]>([])
   const [equipes, setEquipes] = useState<EquipeDTO[]>([])
   const [loading, setLoading] = useState(false)
-  const [processing, setProcessing] = useState(false)
+  const [calendarTitle, setCalendarTitle] = useState("")
+  const [calendarView, setCalendarView] = useState<"dayGridMonth" | "dayGridWeek">("dayGridMonth")
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   // Date range for calendar view
@@ -295,7 +284,6 @@ export default function CalendarioPage() {
       const json = await fetchWithCache(url, bustCache)
 
       setSegmentos(json.segmentos || [])
-      setKpis(json.kpis || { faltandoAgendar: 0, agendadas: 0, emAtraso: 0 })
     } catch (err) {
       toast.error("Erro ao carregar agenda")
       console.error(err)
@@ -380,7 +368,10 @@ export default function CalendarioPage() {
   })), [segmentos, colorMode])
 
   // Calendar handlers
-  const handleDatesSet = useCallback((arg: { startStr: string; endStr: string }) => {
+  const handleDatesSet = useCallback((arg: DatesSetArg) => {
+    setCalendarTitle(arg.view.title)
+    setCalendarView(arg.view.type as "dayGridMonth" | "dayGridWeek")
+
     const from = arg.startStr.split("T")[0]
     const to = arg.endStr.split("T")[0]
 
@@ -398,9 +389,6 @@ export default function CalendarioPage() {
 
     const calendarApi = calendarRef.current?.getApi()
     calendarApi?.unselect()
-
-    const calendarApi2 = calendarRef.current?.getApi()
-    calendarApi2?.unselect()
 
     setModalMode("create")
     setSelectedSegmento(null)
@@ -900,74 +888,51 @@ export default function CalendarioPage() {
           </Card>
         </div>
 
-        {/* Main Content */}
-        <div className="flex-1 flex flex-col min-w-0 gap-3">
-          {/* KPIs Row */}
-          <div className="grid grid-cols-3 gap-3 flex-shrink-0">
-            <Card className="bg-card shadow-sm">
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-amber-50">
-                    <Clock className="w-4 h-4 text-amber-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Sem Agenda</p>
-                    <p className="text-2xl font-bold text-amber-600 tabular-nums">{kpis.faltandoAgendar}</p>
-                  </div>
+        {/* Calendário */}
+        <Card className="bg-card flex-1 flex flex-col min-w-0 min-h-0 shadow-sm">
+            <CardHeader className="border-b py-2 px-3 flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label="Período anterior"
+                    onClick={() => calendarRef.current?.getApi().prev()}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label="Próximo período"
+                    onClick={() => calendarRef.current?.getApi().next()}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => calendarRef.current?.getApi().today()}
+                  >
+                    Hoje
+                  </Button>
                 </div>
-              </CardContent>
-            </Card>
 
-            <Card className="bg-card shadow-sm">
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-emerald-50">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Agendadas</p>
-                    <p className="text-2xl font-bold text-emerald-600 tabular-nums">{kpis.agendadas}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card shadow-sm">
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-rose-50">
-                    <AlertTriangle className="w-4 h-4 text-rose-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Em Atraso</p>
-                    <p className="text-2xl font-bold text-rose-600 tabular-nums">{kpis.emAtraso}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Calendar Card */}
-          <Card className="bg-card flex-1 flex flex-col min-h-0 shadow-sm">
-            <CardHeader className="border-b py-2 px-4 flex-shrink-0">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Calendar className="w-4 h-4" />
-                  Calendário
+                <CardTitle className="text-base font-semibold capitalize flex items-center gap-2">
+                  {calendarTitle}
                   {loading && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
                 </CardTitle>
 
-                <div className="flex flex-wrap items-center gap-4">
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
                   {lastUpdated && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 px-2.5 py-1 rounded-md border border-border/50">
-                      <Clock className="w-3.5 h-3.5 text-amber-600/70" />
-                      <span>
-                        Atualizado: <span className="font-medium text-foreground">{lastUpdated.toLocaleString('pt-BR')}</span>
-                      </span>
-                    </div>
+                    <span className="text-xs text-muted-foreground mr-2">
+                      Atualizado {lastUpdated.toLocaleString("pt-BR")}
+                    </span>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2">
                     <Select value={filterEquipe} onValueChange={setFilterEquipe}>
                       <SelectTrigger className="w-[150px] h-8 text-xs">
                         <SelectValue placeholder="Equipe" />
@@ -1008,7 +973,8 @@ export default function CalendarioPage() {
                             <Button
                               variant={colorMode === "equipe" ? "secondary" : "ghost"}
                               size="sm"
-                              className="h-7 w-7 p-0"
+                              className="h-6 w-7 p-0"
+                              aria-label="Colorir por equipe"
                               onClick={() => setColorMode("equipe")}
                             >
                               <User className="w-4 h-4" />
@@ -1024,7 +990,8 @@ export default function CalendarioPage() {
                             <Button
                               variant={colorMode === "cidade" ? "secondary" : "ghost"}
                               size="sm"
-                              className="h-7 w-7 p-0"
+                              className="h-6 w-7 p-0"
+                              aria-label="Colorir por cidade"
                               onClick={() => setColorMode("cidade")}
                             >
                               <MapPin className="w-4 h-4" />
@@ -1034,13 +1001,30 @@ export default function CalendarioPage() {
                         </Tooltip>
                       </TooltipProvider>
                     </div>
-                  </div>
+
+                    <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
+                      {([
+                        ["dayGridMonth", "Mês"],
+                        ["dayGridWeek", "Semana"],
+                      ] as const).map(([view, label]) => (
+                        <Button
+                          key={view}
+                          variant={calendarView === view ? "secondary" : "ghost"}
+                          size="sm"
+                          className="h-6 px-2.5 text-xs"
+                          aria-pressed={calendarView === view}
+                          onClick={() => calendarRef.current?.getApi().changeView(view)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                 </div>
               </div>
 
               {/* Legend - Only show different items from filter */}
               {colorMode === "cidade" && cidadesLegend.length > 0 && (
-                <div className="flex flex-wrap gap-3 mt-3 px-1 pt-2 border-t border-border/50">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1">
                   {cidadesLegend.map((cid) => (
                     <div key={cid.nome} className="flex items-center gap-1.5">
                       <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cid.cor }} />
@@ -1050,7 +1034,7 @@ export default function CalendarioPage() {
                 </div>
               )}
               {colorMode === "equipe" && equipes.length > 0 && (
-                <div className="flex flex-wrap gap-3 mt-3 px-1 pt-2 border-t border-border/50">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 px-1">
                   {equipes.map((eq) => (
                     <div key={eq.id} className="flex items-center gap-1.5">
                       <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: eq.cor || "#6B7280" }} />
@@ -1061,17 +1045,13 @@ export default function CalendarioPage() {
               )}
             </CardHeader>
 
-            <CardContent className="p-3 flex-1 overflow-hidden">
+            <CardContent className="p-2 flex-1 overflow-hidden">
               <FullCalendar
                 ref={calendarRef}
                 plugins={[dayGridPlugin, interactionPlugin]}
                 initialView="dayGridMonth"
                 locale={ptBrLocale}
-                headerToolbar={{
-                  left: "prev,next today",
-                  center: "title",
-                  right: "dayGridMonth,dayGridWeek",
-                }}
+                headerToolbar={false}
                 events={events}
                 editable={canEdit}
                 selectable={canEdit}
@@ -1089,8 +1069,7 @@ export default function CalendarioPage() {
                 eventDisplay="block"
               />
             </CardContent>
-          </Card>
-        </div>
+        </Card>
       </div>
 
       {/* Create/Edit/Split Modal */}
