@@ -208,7 +208,11 @@ export async function detalharObraDB(obraId: number): Promise<ObraDetalheDTO> {
         createdAt: iso(i.created_at || i.data_criacao),
         updatedAt: iso(i.updated_at || i.data_ultima_alteracao),
       }))
-      const valorPedido = itens.reduce((acc: number, item: any) => acc + Number(item.total ?? 0), Number(p.frete ?? 0))
+      // Mesma regra da lista de pedidos e da conta a pagar: o valor fechado com
+      // o fornecedor manda; soma dos itens + frete só quando ele não existe.
+      const valorPedido = p.valor_fechado != null
+        ? Number(p.valor_fechado)
+        : itens.reduce((acc: number, item: any) => acc + Number(item.total ?? 0), Number(p.frete ?? 0))
 
       return {
         id: p.id,
