@@ -30,6 +30,7 @@ import Financeiro, { type FinanceiroVM } from "./_sections/Financeiro"
 
 import { PedidoCompraCardSection } from "@/components/obras/pedido-compra/PedidoCompraCardSection"
 import type { PedidoCompraVM } from "@/components/obras/pedido-compra/types"
+import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
 import type { ObraInfosVM, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
 import { createObra, updateObra } from "./lib/api"
@@ -100,6 +101,7 @@ type PedidoCompraDTO = {
   }>
   descricao?: string | null
   observacoes?: string | null
+  financeiroIntegracaoStatus?: PedidoFinanceIntegrationStatus | null
 }
 
 type Props = {
@@ -416,6 +418,8 @@ function dtoToPedidoVM(p: PedidoCompraDTO): PedidoCompraVM {
     valorRealizado: p.valores?.realizado ?? null,
     frete: p.valores?.frete ?? null,
     dataEntrega: p.entrega?.data ?? null,
+    // Sem isso o card da obra mostrava "Não integrado" para pedido já integrado.
+    financeiroIntegracaoStatus: p.financeiroIntegracaoStatus ?? null,
     itens,
   }
 }
