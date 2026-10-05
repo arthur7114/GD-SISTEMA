@@ -2,7 +2,7 @@ import { Prisma, StatusFinanceiro, TipoCategoria } from "@prisma/client"
 import { getTodayDateOnlyDate } from "@/lib/date-only"
 
 type Tx = Prisma.TransactionClient
-type ObraPayableOrigin = "MAO_DE_OBRA" | "COMISSAO"
+type ObraPayableOrigin = "MAO_DE_OBRA" | "COMISSAO" | "ARTHUR"
 
 function toNumber(value: Prisma.Decimal | number | string | null | undefined) {
     const numberValue = Number(value ?? 0)
@@ -30,6 +30,14 @@ type PayablePlanItem = {
 /** Nome do beneficiário da comissão; casa com o cadastro em `fornecedores`. */
 const COMISSAO_FORNECEDOR = "Josué de Castro Barbosa Neto"
 
+/**
+ * Toda obra a partir de 01/09/2026 paga R$ 100 ao Arthur, lançado em Folha de Pagamento.
+ * Obras anteriores ficam de fora mesmo quando editadas.
+ */
+const ARTHUR_FORNECEDOR = "Arthur"
+const ARTHUR_VALOR = 100
+const ARTHUR_INICIO = new Date(2026, 8, 1)
+
 /** Resolve (ou cria) a categoria "Comissão" filha de "Custos diretos" (DESPESA). */
 export async function getComissaoCategoryId(tx: Tx) {
     const parent = await getCustosDiretosParentId(tx)
@@ -50,6 +58,37 @@ export async function getComissaoCategoryId(tx: Tx) {
 export async function getComissaoFornecedorId(tx: Tx) {
     const fornecedor = await tx.fornecedores.findUnique({
         where: { nome: COMISSAO_FORNECEDOR },
+        select: { id: true },
+    })
+    return fornecedor?.id ?? null
+}
+
+/** Resolve (ou cria) a categoria "Folha de Pagamento" filha de "Despesas operacionais" (DESPESA). */
+export async function getFolhaPagamentoCategoryId(tx: Tx) {
+    const parent = await tx.categoria.findFirst({
+        where: { nome: "Despesas operacionais", categoria_pai_id: null },
+        select: { id: true },
+    }) ?? await tx.categoria.create({
+        data: { nome: "Despesas operacionais", tipo: TipoCategoria.DESPESA, ativo: true },
+        select: { id: true },
+    })
+
+    const existente = await tx.categoria.findFirst({
+        where: { nome: "Folha de Pagamento", categoria_pai_id: parent.id },
+        select: { id: true },
+    })
+    if (existente) return existente.id
+
+    return (await tx.categoria.create({
+        data: { nome: "Folha de Pagamento", tipo: TipoCategoria.DESPESA, categoria_pai_id: parent.id, ativo: true },
+        select: { id: true },
+    })).id
+}
+
+/** Fornecedor "Arthur". Null quando ainda não cadastrado. */
+export async function getArthurFornecedorId(tx: Tx) {
+    const fornecedor = await tx.fornecedores.findUnique({
+        where: { nome: ARTHUR_FORNECEDOR },
         select: { id: true },
     })
     return fornecedor?.id ?? null
@@ -144,6 +183,16 @@ export function buildObraPayablePlan(obra: {
         })
     }
 
+    if (baseDate >= ARTHUR_INICIO) {
+        plan.push({
+            origem: "ARTHUR",
+            parcela: 1,
+            totalParcelas: 1,
+            valor: ARTHUR_VALOR,
+            vencimento: baseDate,
+        })
+    }
+
     return plan
 }
 
@@ -182,6 +231,8 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
     const categoriaId = await getMaoDeObraCategoryId(tx)
     const comissaoCategoriaId = await getComissaoCategoryId(tx)
     const comissaoFornecedorId = await getComissaoFornecedorId(tx)
+    const folhaCategoriaId = await getFolhaPagamentoCategoryId(tx)
+    const arthurFornecedorId = await getArthurFornecedorId(tx)
     const plan = buildObraPayablePlan(obra)
     const plannedKeys = new Set(plan.map(planKey))
     const editableStatuses: StatusFinanceiro[] = [StatusFinanceiro.PENDENTE, StatusFinanceiro.ATRASADO]
@@ -211,13 +262,16 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
 
         const tituloObra = obra.titulo || `Obra #${obra.id}`
         const isComissao = item.origem === "COMISSAO"
-        const descricao = isComissao
-            ? `Comissão - ${tituloObra}`
-            : equipeNome
-                ? `Mão de obra - ${tituloObra} (equipe ${equipeNome})`
-                : `Mão de obra - ${tituloObra}`
-        const itemFornecedorId = isComissao ? comissaoFornecedorId : fornecedorId
-        const itemCategoriaId = isComissao ? comissaoCategoriaId : categoriaId
+        const isArthur = item.origem === "ARTHUR"
+        const descricao = isArthur
+            ? `Arthur - ${tituloObra}`
+            : isComissao
+                ? `Comissão - ${tituloObra}`
+                : equipeNome
+                    ? `Mão de obra - ${tituloObra} (equipe ${equipeNome})`
+                    : `Mão de obra - ${tituloObra}`
+        const itemFornecedorId = isArthur ? arthurFornecedorId : isComissao ? comissaoFornecedorId : fornecedorId
+        const itemCategoriaId = isArthur ? folhaCategoriaId : isComissao ? comissaoCategoriaId : categoriaId
 
         if (current) {
             if (!editableStatuses.includes(current.status) || toNumber(current.valor_pago) > 0) continue

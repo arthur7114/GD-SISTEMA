@@ -15,7 +15,7 @@ assert.deepEqual(
         valor_mao_de_obra: 1500 as never,
         budget_snapshot: { comissao_previsto: 300 as never },
     })),
-    ["MAO_DE_OBRA:1500", "COMISSAO:300"],
+    ["MAO_DE_OBRA:1500", "COMISSAO:300", "ARTHUR:100"],
 )
 
 // Obra sem comissão no orçamento: não gera a conta (21 obras estão assim).
@@ -25,7 +25,7 @@ assert.deepEqual(
         valor_mao_de_obra: 1500 as never,
         budget_snapshot: { comissao_previsto: 0 as never },
     })),
-    ["MAO_DE_OBRA:1500"],
+    ["MAO_DE_OBRA:1500", "ARTHUR:100"],
 )
 
 // Comissão fora do padrão é respeitada, não forçada para 300.
@@ -35,13 +35,13 @@ assert.deepEqual(
         valor_mao_de_obra: 2400 as never,
         budget_snapshot: { comissao_previsto: 600 as never },
     })),
-    ["MAO_DE_OBRA:2400", "COMISSAO:600"],
+    ["MAO_DE_OBRA:2400", "COMISSAO:600", "ARTHUR:100"],
 )
 
 // Obra antiga sem snapshot de orçamento: só mão de obra, sem quebrar.
 assert.deepEqual(
     origens(buildObraPayablePlan({ ...base, valor_mao_de_obra: 1000 as never, budget_snapshot: null })),
-    ["MAO_DE_OBRA:1000"],
+    ["MAO_DE_OBRA:1000", "ARTHUR:100"],
 )
 
 // Sem mão de obra mas com comissão: gera só a comissão.
@@ -51,16 +51,27 @@ assert.deepEqual(
         valor_mao_de_obra: 0 as never,
         budget_snapshot: { comissao_previsto: 300 as never },
     })),
-    ["COMISSAO:300"],
+    ["COMISSAO:300", "ARTHUR:100"],
 )
 
-// Vencimento das duas contas é a data do contrato.
+// Obra de antes de 01/09/2026 não gera a conta do Arthur, nem quando editada.
+assert.deepEqual(
+    origens(buildObraPayablePlan({
+        data_contrato: new Date("2026-08-31T12:00:00Z"),
+        data_criacao: null,
+        valor_mao_de_obra: 1500 as never,
+        budget_snapshot: { comissao_previsto: 300 as never },
+    })),
+    ["MAO_DE_OBRA:1500", "COMISSAO:300"],
+)
+
+// Vencimento de todas as contas é a data do contrato.
 const plan = buildObraPayablePlan({
     ...base,
     valor_mao_de_obra: 1500 as never,
     budget_snapshot: { comissao_previsto: 300 as never },
 })
-assert.equal(plan.length, 2)
+assert.equal(plan.length, 3)
 for (const item of plan) assert.equal(item.vencimento.getDate(), 1)
 
 console.log("obra payables plan: ok")
