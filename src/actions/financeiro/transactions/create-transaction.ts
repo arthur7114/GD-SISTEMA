@@ -61,7 +61,6 @@ export async function createTransaction(input: TransactionInput, userId?: number
                 origemDescricao: lancamento.descricao,
                 valor: cardFee,
                 dataLancamento: lancamento.data_lancamento,
-                dataCompetencia: lancamento.data_competencia,
                 contaBancariaId: transactionInput.conta_bancaria_id,
                 centroCustoId: transactionInput.centro_custo_id ?? null,
                 userId,

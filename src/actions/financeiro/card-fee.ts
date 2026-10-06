@@ -60,6 +60,11 @@ export async function getCardFeeCategoryId(tx: Tx) {
     })).id
 }
 
+/**
+ * A taxa de cartão é cobrada no dia em que o cartão é passado, então a
+ * competência é a data do pagamento, e não o vencimento da conta de origem.
+ * Com o vencimento, a taxa caía num período futuro e sumia dos relatórios.
+ */
 export async function createCardFeeTransaction(
     tx: Tx,
     input: {
@@ -67,7 +72,6 @@ export async function createCardFeeTransaction(
         origemDescricao: string
         valor: number
         dataLancamento: Date
-        dataCompetencia: Date
         contaBancariaId: number
         centroCustoId: number | null
         userId?: number
@@ -82,7 +86,7 @@ export async function createCardFeeTransaction(
             descricao: `Taxa de cartao: ${input.origemDescricao}`.slice(0, 255),
             valor: input.valor,
             data_lancamento: input.dataLancamento,
-            data_competencia: input.dataCompetencia,
+            data_competencia: input.dataLancamento,
             conta_bancaria_id: input.contaBancariaId,
             categoria_id: categoriaId,
             centro_custo_id: input.centroCustoId,
