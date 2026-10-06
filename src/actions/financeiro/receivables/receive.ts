@@ -124,7 +124,6 @@ export async function receiveBill(input: ReceiveBillInput, userId?: number) {
                     origemDescricao: bill.descricao,
                     valor: cardFee,
                     dataLancamento: input.data_recebimento,
-                    dataCompetencia: bill.data_vencimento,
                     contaBancariaId: input.conta_bancaria_id,
                     centroCustoId: bill.centro_custo_id,
                     userId,

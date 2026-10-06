@@ -136,7 +136,6 @@ export async function payBill(input: PayBillInput, userId?: number) {
                     origemDescricao: bill.descricao,
                     valor: cardFee,
                     dataLancamento: input.data_pagamento,
-                    dataCompetencia: bill.data_vencimento,
                     contaBancariaId: input.conta_bancaria_id,
                     centroCustoId: bill.centro_custo_id,
                     userId,
