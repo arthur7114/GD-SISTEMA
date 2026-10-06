@@ -6,7 +6,7 @@ import { syncFixedFinancialCategoryTaxonomy } from "./sync-fixed-taxonomy"
 export async function createCategory(input: CreateCategoryInput) {
   const data = createCategorySchema.parse(input)
 
-  await syncFixedFinancialCategoryTaxonomy()
+  await syncFixedFinancialCategoryTaxonomy({ force: true })
 
   if (!data.categoria_pai_id) {
     throw new Error("A categoria deve ser vinculada a um grupo fixo")

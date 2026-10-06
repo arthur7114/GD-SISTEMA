@@ -1,7 +1,23 @@
 import { getFixedFinancialGroups } from "@/lib/financial/fixed-category-taxonomy"
 import { prisma } from "@/lib/prisma"
 
-export async function syncFixedFinancialCategoryTaxonomy() {
+// A taxonomia fixa vem do código e só muda com deploy. Antes ela rodava ~30 queries
+// sequenciais (com UPDATEs) em toda leitura de categorias, segurando Contas a Pagar
+// e Lançamentos em ~500 ms. Agora roda uma vez por processo; criar/editar categoria
+// passa `force` para corrigir na hora qualquer desvio que a edição tenha causado.
+let synced: Promise<void> | null = null
+
+export function syncFixedFinancialCategoryTaxonomy(options: { force?: boolean } = {}) {
+  if (options.force || !synced) {
+    synced = runSync().catch((error) => {
+      synced = null
+      throw error
+    })
+  }
+  return synced
+}
+
+async function runSync() {
   const groups = getFixedFinancialGroups()
 
   for (const group of groups) {

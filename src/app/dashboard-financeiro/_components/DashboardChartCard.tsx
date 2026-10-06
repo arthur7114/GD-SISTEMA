@@ -136,6 +136,14 @@ export function DashboardChartCard({ data, filters, onSelectPoint }: DashboardCh
     const filtersQuery = useMemo(() => buildDashboardSearchParams(filters).toString(), [filters])
 
     useEffect(() => {
+        // A janela padrão já veio do servidor junto com o resto do dashboard;
+        // buscar de novo só repetia a mesma consulta (~650 ms) na abertura.
+        if (chartWindow === (data.window_preset ?? "3m")) {
+            setChartData(data)
+            setLoading(false)
+            return
+        }
+
         let ignore = false
 
         async function load() {
