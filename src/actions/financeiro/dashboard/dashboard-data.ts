@@ -97,6 +97,16 @@ function parseFilterDate(value: string, end = false) {
     return end ? endOfDay(parsed) : startOfDay(parsed)
 }
 
+/**
+ * Colunas @db.Date chegam do Postgres como meia-noite UTC. O app roda em
+ * America/Sao_Paulo (next.config.ts), então startOfDay(01/10) vira 01/10 03:00 UTC
+ * e a comparação `data >= início` deixava o primeiro dia do período de fora.
+ * Toda comparação com coluna de data passa por aqui: mesmo dia local, meia-noite UTC.
+ */
+function dbDay(value: Date) {
+    return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()))
+}
+
 function getPeriodRange(filters: DashboardAppliedFilters) {
     return {
         start: parseFilterDate(filters.period_start),
@@ -355,8 +365,8 @@ async function getRealizedTotals(range: { start: Date; end: Date }, accountIds: 
             l.tipo,
             COALESCE(SUM(l.valor), 0)::float AS total
         FROM lancamentos l
-        WHERE l.data_competencia >= ${range.start}
-          AND l.data_competencia <= ${range.end}
+        WHERE l.data_competencia >= ${dbDay(range.start)}
+          AND l.data_competencia <= ${dbDay(range.end)}
           ${getAccountFilterClause(accountIds)}
           ${getExcludedExpenseCategoryClause("l")}
         GROUP BY l.tipo
@@ -375,7 +385,7 @@ async function getForecastTotals(range: { start: Date; end: Date }) {
         prisma.contaReceber.aggregate({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: range.start, lte: range.end },
+                data_vencimento: { gte: dbDay(range.start), lte: dbDay(range.end) },
             },
             _sum: {
                 valor_total: true,
@@ -385,7 +395,7 @@ async function getForecastTotals(range: { start: Date; end: Date }) {
         prisma.contaPagar.aggregate({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: range.start, lte: range.end },
+                data_vencimento: { gte: dbDay(range.start), lte: dbDay(range.end) },
             },
             _sum: {
                 valor_total: true,
@@ -437,8 +447,8 @@ async function getRealizedMovementRows(
             l.tipo,
             COALESCE(SUM(l.valor), 0)::float AS total
         FROM lancamentos l
-        WHERE l.data_competencia >= ${range.start}
-          AND l.data_competencia <= ${range.end}
+        WHERE l.data_competencia >= ${dbDay(range.start)}
+          AND l.data_competencia <= ${dbDay(range.end)}
           ${getAccountFilterClause(accountIds)}
           ${getExcludedExpenseCategoryClause("l")}
         GROUP BY bucket, l.tipo
@@ -465,8 +475,8 @@ async function getForecastMovementRows(range: { start: Date; end: Date }, resolu
                 COALESCE(SUM(cr.valor_total - cr.valor_recebido), 0)::float AS total
             FROM contas_receber cr
             WHERE cr.status IN (${ACTIVE_STATUSES_SQL})
-              AND cr.data_vencimento >= ${range.start}
-              AND cr.data_vencimento <= ${range.end}
+              AND cr.data_vencimento >= ${dbDay(range.start)}
+              AND cr.data_vencimento <= ${dbDay(range.end)}
             GROUP BY bucket
             ORDER BY bucket ASC
         `),
@@ -477,8 +487,8 @@ async function getForecastMovementRows(range: { start: Date; end: Date }, resolu
                 COALESCE(SUM(cp.valor_total - cp.valor_pago), 0)::float AS total
             FROM contas_pagar cp
             WHERE cp.status IN (${ACTIVE_STATUSES_SQL})
-              AND cp.data_vencimento >= ${range.start}
-              AND cp.data_vencimento <= ${range.end}
+              AND cp.data_vencimento >= ${dbDay(range.start)}
+              AND cp.data_vencimento <= ${dbDay(range.end)}
             GROUP BY bucket
             ORDER BY bucket ASC
         `),
@@ -594,8 +604,8 @@ async function getRealizedExpenseCategories(
         FROM lancamentos l
         JOIN categorias c ON c.id = l.categoria_id
         WHERE l.tipo = 'Despesa'
-          AND l.data_competencia >= ${range.start}
-          AND l.data_competencia <= ${range.end}
+          AND l.data_competencia >= ${dbDay(range.start)}
+          AND l.data_competencia <= ${dbDay(range.end)}
           ${getAccountFilterClause(accountIds)}
           ${getExpenseScopeClause(scope)}
           ${getExcludedExpenseCategoryClause("l")}
@@ -649,19 +659,19 @@ async function getSummaryAlerts() {
             prisma.contaPagar.count({
                 where: {
                     status: { in: ACTIVE_STATUSES },
-                    data_vencimento: { lt: next7Start },
+                    data_vencimento: { lt: dbDay(next7Start) },
                 },
             }),
             prisma.contaPagar.count({
                 where: {
                     status: { in: ACTIVE_STATUSES },
-                    data_vencimento: { gte: next7Start, lte: endOfDay(next7Start) },
+                    data_vencimento: { gte: dbDay(next7Start), lte: dbDay(endOfDay(next7Start)) },
                 },
             }),
             prisma.contaReceber.count({
                 where: {
                     status: { in: ACTIVE_STATUSES },
-                    data_vencimento: { gte: next7Start, lte: next7End },
+                    data_vencimento: { gte: dbDay(next7Start), lte: dbDay(next7End) },
                 },
             }),
             getTotalsByStatus(filters, getPreviousRange(filters)),
@@ -751,7 +761,7 @@ async function getUpcomingPayables() {
     const end = endOfDay(addDays(startOfDay(new Date()), 7))
     const where = {
         status: { in: ACTIVE_STATUSES },
-        data_vencimento: { lte: end },
+        data_vencimento: { lte: dbDay(end) },
     } satisfies Prisma.ContaPagarWhereInput
     const [count, rows] = await Promise.all([
         prisma.contaPagar.count({ where }),
@@ -782,7 +792,7 @@ async function getUpcomingReceivables() {
     const end = endOfDay(addDays(start, 7))
     const where = {
         status: { in: ACTIVE_STATUSES },
-        data_vencimento: { gte: start, lte: end },
+        data_vencimento: { gte: dbDay(start), lte: dbDay(end) },
     } satisfies Prisma.ContaReceberWhereInput
     const [count, rows] = await Promise.all([
         prisma.contaReceber.count({ where }),
@@ -893,7 +903,7 @@ function mapDetailItem(item: {
 async function getRealizedDetailItems(filters: DashboardAppliedFilters, range: { start: Date; end: Date }, limit: number) {
     const rows = await prisma.lancamento.findMany({
         where: {
-            data_competencia: { gte: range.start, lte: range.end },
+            data_competencia: { gte: dbDay(range.start), lte: dbDay(range.end) },
             ...(filters.account_ids.length > 0 ? { conta_bancaria_id: { in: filters.account_ids } } : {}),
             NOT: {
                 OR: [
@@ -943,7 +953,7 @@ async function getForecastDetailItems(range: { start: Date; end: Date }, limit: 
         prisma.contaPagar.findMany({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: range.start, lte: range.end },
+                data_vencimento: { gte: dbDay(range.start), lte: dbDay(range.end) },
             },
             select: {
                 id: true,
@@ -960,7 +970,7 @@ async function getForecastDetailItems(range: { start: Date; end: Date }, limit: 
         prisma.contaReceber.findMany({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: range.start, lte: range.end },
+                data_vencimento: { gte: dbDay(range.start), lte: dbDay(range.end) },
             },
             select: {
                 id: true,
@@ -1043,8 +1053,8 @@ async function getCategorySupplierBreakdown(
         LEFT JOIN fornecedores f ON f.id = cp.fornecedor_id
         WHERE l.tipo = 'Despesa'
           AND l.categoria_id = ${categoriaId}
-          AND l.data_competencia >= ${range.start}
-          AND l.data_competencia <= ${range.end}
+          AND l.data_competencia >= ${dbDay(range.start)}
+          AND l.data_competencia <= ${dbDay(range.end)}
           ${getAccountFilterClause(filters.account_ids)}
           ${getExpenseScopeClause(scope)}
           ${getExcludedExpenseCategoryClause("l")}
@@ -1090,7 +1100,7 @@ async function getCategoryLatestItems(
             where: {
                 categoria_id: categoriaId,
                 tipo: TipoLancamento.DESPESA,
-                data_competencia: { gte: range.start, lte: range.end },
+                data_competencia: { gte: dbDay(range.start), lte: dbDay(range.end) },
                 OR: [
                     { categoria: { categoria_pai: { nome: { in: groupNames } } } },
                     { categoria: { nome: { in: categoryNames } } },
@@ -1144,7 +1154,7 @@ async function getCategoryLatestItems(
             where: {
                 categoria_id: categoriaId,
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: range.start, lte: range.end },
+                data_vencimento: { gte: dbDay(range.start), lte: dbDay(range.end) },
             },
             select: {
                 id: true,
@@ -1232,7 +1242,7 @@ export async function getDashboardSummaryData(filters: DashboardAppliedFilters):
         prisma.contaReceber.aggregate({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: next30Range.start, lte: next30Range.end },
+                data_vencimento: { gte: dbDay(next30Range.start), lte: dbDay(next30Range.end) },
             },
             _sum: {
                 valor_total: true,
@@ -1242,7 +1252,7 @@ export async function getDashboardSummaryData(filters: DashboardAppliedFilters):
         prisma.contaPagar.aggregate({
             where: {
                 status: { in: ACTIVE_STATUSES },
-                data_vencimento: { gte: next30Range.start, lte: next30Range.end },
+                data_vencimento: { gte: dbDay(next30Range.start), lte: dbDay(next30Range.end) },
             },
             _sum: {
                 valor_total: true,
