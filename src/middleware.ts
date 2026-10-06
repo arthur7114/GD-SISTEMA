@@ -50,10 +50,6 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl
   const method = req.method?.toUpperCase()
 
-  if (req.headers.get("x-internal-ssr") === "1") {
-    return NextResponse.next()
-  }
-
   if (isPublicAsset(pathname)) return NextResponse.next()
 
   if (pathname.startsWith("/api/auth")) return NextResponse.next()
