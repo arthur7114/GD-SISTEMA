@@ -23,7 +23,7 @@ const categoryInclude = {
 export async function updateCategory(input: UpdateCategoryInput) {
   const { id, categoria_pai_id, nome, tipo, ...data } = updateCategorySchema.parse(input)
 
-  await syncFixedFinancialCategoryTaxonomy()
+  await syncFixedFinancialCategoryTaxonomy({ force: true })
 
   const existing = await prisma.categoria.findUnique({
     where: { id },
@@ -92,7 +92,7 @@ export async function updateCategory(input: UpdateCategoryInput) {
 }
 
 export async function deleteCategory(id: number) {
-  await syncFixedFinancialCategoryTaxonomy()
+  await syncFixedFinancialCategoryTaxonomy({ force: true })
 
   const category = await prisma.categoria.findUnique({
     where: { id },
