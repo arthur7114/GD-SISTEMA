@@ -15,6 +15,12 @@ function startOfDate(value: Date) {
     return date
 }
 
+function addDays(value: Date, days: number) {
+    const date = new Date(value)
+    date.setDate(date.getDate() + days)
+    return date
+}
+
 type PayablePlanItem = {
     origem: ObraPayableOrigin
     parcela: number
@@ -36,6 +42,8 @@ const COMISSAO_FORNECEDOR = "Josué de Castro Barbosa Neto"
  */
 const ARTHUR_FORNECEDOR = "Arthur"
 const ARTHUR_VALOR = 100
+/** O repasse ao Arthur vence 3 dias depois da data-base da obra. */
+const ARTHUR_PRAZO_DIAS = 3
 const ARTHUR_INICIO = new Date(2026, 8, 1)
 
 /** Resolve (ou cria) a categoria "Comissão" filha de "Custos diretos" (DESPESA). */
@@ -189,7 +197,7 @@ export function buildObraPayablePlan(obra: {
             parcela: 1,
             totalParcelas: 1,
             valor: ARTHUR_VALOR,
-            vencimento: baseDate,
+            vencimento: addDays(baseDate, ARTHUR_PRAZO_DIAS),
         })
     }
 

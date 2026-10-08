@@ -65,13 +65,15 @@ assert.deepEqual(
     ["MAO_DE_OBRA:1500", "COMISSAO:300"],
 )
 
-// Vencimento de todas as contas é a data do contrato.
+// Mão de obra e comissão vencem na data do contrato; o repasse ao Arthur, 3 dias depois.
 const plan = buildObraPayablePlan({
     ...base,
     valor_mao_de_obra: 1500 as never,
     budget_snapshot: { comissao_previsto: 300 as never },
 })
 assert.equal(plan.length, 3)
-for (const item of plan) assert.equal(item.vencimento.getDate(), 1)
+for (const item of plan) {
+    assert.equal(item.vencimento.getDate(), item.origem === "ARTHUR" ? 4 : 1)
+}
 
 console.log("obra payables plan: ok")
