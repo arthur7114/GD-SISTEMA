@@ -252,11 +252,18 @@ export default function Anexos({
           titles.ordemServico ?? DEFAULT_FIXED_LINK_LABELS.ordemServico,
         orcamento: titles.orcamento ?? DEFAULT_FIXED_LINK_LABELS.orcamento,
       })
-      router.refresh()
     } catch (error) {
       console.error("Erro ao carregar documentos:", error)
     }
-  }, [mode, obraId, router])
+  }, [mode, obraId])
+
+  // Só depois de gravar algo: o refresh refaz no servidor todas as consultas da
+  // obra e re-renderiza a página inteira. Chamado ao abrir a tela, disparava o
+  // loop de re-render dos tooltips (React #185) e a tela branca.
+  const handleDocumentoSalvo = useCallback(async () => {
+    await loadDocumentos()
+    router.refresh()
+  }, [loadDocumentos, router])
 
   useEffect(() => {
     loadDocumentos()
@@ -462,7 +469,7 @@ export default function Anexos({
           }
         }}
         obraId={obraId}
-        onSuccess={loadDocumentos}
+        onSuccess={handleDocumentoSalvo}
         documento={editDoc}
         fixedLinkKey={fixedEditKey}
         fixedLinkLabel={fixedEditLabel}
