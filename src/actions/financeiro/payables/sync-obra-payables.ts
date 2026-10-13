@@ -46,6 +46,14 @@ const ARTHUR_VALOR = 100
 const ARTHUR_PRAZO_DIAS = 3
 const ARTHUR_INICIO = new Date(2026, 8, 1)
 
+/** Quanto a obra paga ao Arthur, pela data-base (contrato, ou criação). */
+export function getArthurValorPrevisto(obra: { data_contrato: Date | null; data_criacao: Date | null } | Date) {
+    const baseDate = obra instanceof Date
+        ? startOfDate(obra)
+        : startOfDate(obra.data_contrato ?? obra.data_criacao ?? new Date())
+    return baseDate >= ARTHUR_INICIO ? ARTHUR_VALOR : 0
+}
+
 /** Resolve (ou cria) a categoria "Comissão" filha de "Custos diretos" (DESPESA). */
 export async function getComissaoCategoryId(tx: Tx) {
     const parent = await getCustosDiretosParentId(tx)
@@ -191,12 +199,13 @@ export function buildObraPayablePlan(obra: {
         })
     }
 
-    if (baseDate >= ARTHUR_INICIO) {
+    const arthur = getArthurValorPrevisto(baseDate)
+    if (arthur > 0) {
         plan.push({
             origem: "ARTHUR",
             parcela: 1,
             totalParcelas: 1,
-            valor: ARTHUR_VALOR,
+            valor: arthur,
             vencimento: addDays(baseDate, ARTHUR_PRAZO_DIAS),
         })
     }

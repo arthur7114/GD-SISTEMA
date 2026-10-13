@@ -50,7 +50,7 @@ export class PedidoCompraStrategy implements RealizedCostStrategy {
         byCategory.MADEIRAS = sumByCat("MADEIRA")
         byCategory.TELHAS = sumByCat("TELHA")
         byCategory.MATERIAIS_GERAIS = sumByCat("MATERIAIS")
-        byCategory.OUTROS = sumByCat("ANDAIMES")
+        byCategory.ANDAIMES = sumByCat("ANDAIMES")
 
         return {
             byCategory,

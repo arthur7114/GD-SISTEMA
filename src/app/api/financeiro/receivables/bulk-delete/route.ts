@@ -56,8 +56,17 @@ export async function DELETE(req: Request) {
             )
         }
 
-        const result = await prisma.contaReceber.deleteMany({
-            where: { id: { in: input.conta_ids } },
+        const result = await prisma.$transaction(async (tx) => {
+            const contas = await tx.contaReceber.findMany({ where: { id: { in: input.conta_ids } } })
+            await tx.auditLog.create({
+                data: {
+                    action: "CONTA_RECEBER_BULK_DELETE",
+                    entity: "conta_receber",
+                    user_id: Number(session.user.id) || null,
+                    detail: JSON.parse(JSON.stringify({ contas })),
+                },
+            })
+            return tx.contaReceber.deleteMany({ where: { id: { in: input.conta_ids } } })
         })
 
         return NextResponse.json({ success: true, processedCount: result.count })
