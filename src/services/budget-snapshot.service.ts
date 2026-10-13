@@ -440,7 +440,7 @@ export const BudgetSnapshotService = {
             MADEIRAS: sumByCategory(PedidoCategoria.MADEIRA),
             TELHAS: sumByCategory(PedidoCategoria.TELHA),
             MATERIAIS_GERAIS: sumByCategory(PedidoCategoria.MATERIAIS),
-            OUTROS: sumByCategory(PedidoCategoria.ANDAIMES),
+            ANDAIMES: sumByCategory(PedidoCategoria.ANDAIMES),
         }
     },
 }

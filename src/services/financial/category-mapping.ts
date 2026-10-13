@@ -7,6 +7,8 @@ export type ReportCategoryKey =
     | "EMPRESA_GD"
     | "TELHAS"
     | "TAXA_CARTAO"
+    | "ANDAIMES"
+    | "FOLHA_PAGAMENTO"
     | "OUTROS"
 
 export type ReportBudgetField =
@@ -35,7 +37,11 @@ export const REPORT_CATEGORIES: ReportCategoryDefinition[] = [
     { key: "EMPRESA_GD", label: "Empresa GD", budgetField: "empresa_gd_previsto" },
     { key: "TELHAS", label: "Telhas", budgetField: "telha_previsto" },
     { key: "TAXA_CARTAO", label: "Taxa de Cartão", budgetField: "taxa_cartao_previsto" },
-    { key: "OUTROS", label: "Outros", budgetField: "andaime_previsto" },
+    { key: "ANDAIMES", label: "Andaimes", budgetField: "andaime_previsto" },
+    // Os R$ 100 do Arthur por obra. O previsto não está no snapshot: sai da mesma regra
+    // que gera a conta a pagar (OrcadoRealizadoService).
+    { key: "FOLHA_PAGAMENTO", label: "Folha de Pagamento", budgetField: null },
+    { key: "OUTROS", label: "Outros", budgetField: null },
 ]
 
 export const REPORT_CATEGORY_KEYS = REPORT_CATEGORIES.map((category) => category.key)
@@ -56,6 +62,8 @@ export const CategoryMapping = {
         if (lower.includes("madeira")) return "MADEIRAS"
         if (lower.includes("telha")) return "TELHAS"
         if (lower.includes("comissao")) return "COMISSAO"
+        if (lower.includes("andaime")) return "ANDAIMES"
+        if (lower.includes("folha de pagamento")) return "FOLHA_PAGAMENTO"
         if (lower.includes("frete")) return "FRETE"
         if (lower.includes("empresa ps") || lower.includes("mao de obra") || lower.includes("pedreiro")) return "EMPRESA_PS"
         if (lower.includes("empresa gd") || lower.includes("margem")) return "EMPRESA_GD"

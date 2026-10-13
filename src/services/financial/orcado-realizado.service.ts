@@ -1,3 +1,4 @@
+import { getArthurValorPrevisto } from "@/actions/financeiro/payables/sync-obra-payables"
 import { prisma } from "@/lib/prisma"
 import { BudgetSnapshotService } from "@/services/budget-snapshot.service"
 import { REPORT_CATEGORIES, type ReportCategoryKey } from "@/services/financial/category-mapping"
@@ -63,7 +64,7 @@ export const OrcadoRealizadoService = {
     async getReport(obraId: number): Promise<OrcadoRealizadoDTO> {
         const obra = await prisma.obras.findUniqueOrThrow({
             where: { id: obraId },
-            select: { titulo: true },
+            select: { titulo: true, data_contrato: true, data_criacao: true },
         })
 
         const snapshot = await BudgetSnapshotService.getOrGenerateBaseline(obraId)
@@ -81,11 +82,14 @@ export const OrcadoRealizadoService = {
             : 0
 
         const snapshotValues = snapshot as unknown as Record<string, unknown>
+        const previstoForaDoSnapshot: Partial<Record<ReportCategoryKey, number>> = {
+            FOLHA_PAGAMENTO: getArthurValorPrevisto(obra),
+        }
         const rows = REPORT_CATEGORIES.map((category) =>
             buildComparison(
                 category.key,
                 category.label,
-                category.budgetField ? snapshotValues[category.budgetField] : 0,
+                category.budgetField ? snapshotValues[category.budgetField] : previstoForaDoSnapshot[category.key] ?? 0,
                 extras[category.key as keyof typeof extras] ?? 0,
                 realizedData.byCategory[category.key] ?? 0,
             ),
