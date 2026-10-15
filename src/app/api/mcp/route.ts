@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { loadMcpContext } from "@/lib/mcp/context"
 import { createGdMcpServer } from "@/lib/mcp/server"
 import {
+  baseUrl,
   bearerFrom,
   CORS_HEADERS,
   corsPreflight,
@@ -40,7 +41,7 @@ async function handle(req: Request) {
   if (!ctx) return unauthorized(req, "Usuário inativo.")
 
   // Sem sessão no servidor: cada requisição monta o servidor e responde em JSON.
-  const server = createGdMcpServer(ctx)
+  const server = createGdMcpServer(ctx, baseUrl(req))
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   await server.connect(transport)
 
