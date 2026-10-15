@@ -74,7 +74,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Se
               Vale só para os módulos que você já acessa. Tudo fica registrado no seu nome, e toda gravação pede
               confirmação antes. Dá para revogar quando quiser em{" "}
               <Link href="/conexoes" className="underline underline-offset-2">
-                Conexões com o Claude
+                Conexões de IA
               </Link>
               .
             </p>

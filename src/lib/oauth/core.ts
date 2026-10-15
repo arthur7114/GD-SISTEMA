@@ -1,5 +1,5 @@
 // Servidor de autorização OAuth 2.1 do próprio sistema, usado pelo conector MCP.
-// Clientes públicos com PKCE (S256) e registro dinâmico, como o Claude exige.
+// Clientes públicos com PKCE (S256) e registro dinâmico, como os clientes MCP (Claude, ChatGPT) exigem.
 // Tokens são opacos: o banco guarda só o sha256, nunca o valor.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"

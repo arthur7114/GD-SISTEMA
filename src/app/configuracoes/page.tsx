@@ -115,8 +115,8 @@ const CONFIGURATION_MODULES: ConfigModule[] = [
   {
     href: "/conexoes",
     badge: "Conector",
-    title: "Conexões com o Claude",
-    description: "Veja quem conectou o Claude ao sistema e revogue o acesso quando precisar.",
+    title: "Conexões de IA",
+    description: "Veja quem conectou Claude, ChatGPT ou outro assistente ao sistema e revogue o acesso quando precisar.",
     helper: "Ver conexões",
     icon: Plug,
   },

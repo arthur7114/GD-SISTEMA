@@ -57,8 +57,8 @@ const pasta = (tipo: TipoConta): "contas-pagar" | "contas-receber" => (tipo === 
 const rotulo = (tipo: TipoConta, id: number) => `${tipo === "pagar" ? "Conta a pagar" : "Conta a receber"} #${id}`
 
 /** Observação acrescentada com data e autor, sem apagar o que já havia. */
-function appendObservacao(atual: string | null, texto: string, autor: string) {
-  const linha = `[${getTodayDateOnly()} · ${autor} via Claude] ${texto.trim()}`
+function appendObservacao(atual: string | null, texto: string, autor: string, origem: string) {
+  const linha = `[${getTodayDateOnly()} · ${autor} via ${origem}] ${texto.trim()}`
   return atual?.trim() ? `${atual.trim()}\n${linha}` : linha
 }
 
@@ -571,7 +571,7 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
             )
           }
           const observacoes = a.observacao
-            ? appendObservacao(depois.observacoes, `Baixa de ${brl(a.valor)} em ${a.data}: ${a.observacao}`, ctx.userName)
+            ? appendObservacao(depois.observacoes, `Baixa de ${brl(a.valor)} em ${a.data}: ${a.observacao}`, ctx.userName, ctx.clientName)
             : undefined
           if (a.comprovante || observacoes !== undefined) await salvarAnexos(a.tipo, a.id, anexos, observacoes)
           resultado.comprovante = a.comprovante ? "anexado" : "nenhum"
@@ -642,7 +642,7 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
       const anexo = await enviarAnexo({
         pasta: pasta(a.tipo), contaId: a.id, arquivo: a.arquivo as ArquivoEntrada, userId: ctx.userId, observacao: a.observacao,
       })
-      const observacoes = a.observacao ? appendObservacao(conta.observacoes, a.observacao, ctx.userName) : undefined
+      const observacoes = a.observacao ? appendObservacao(conta.observacoes, a.observacao, ctx.userName, ctx.clientName) : undefined
       await salvarAnexos(a.tipo, a.id, [...parseAnexos(conta.anexos), anexo], observacoes)
       return { conta: rotulo(a.tipo, a.id), anexado: anexo.nome, tamanho_bytes: anexo.tamanho }
     }

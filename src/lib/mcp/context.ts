@@ -9,12 +9,15 @@ import { prisma } from "@/lib/prisma"
 export type McpContext = {
   userId: number
   userName: string
+  /** Nome do aplicativo conectado (Claude, ChatGPT...), como ele se registrou. */
+  clientName: string
   roles: string[]
   modules: string[]
   isAdmin: boolean
 }
 
-export async function loadMcpContext(userId: number): Promise<McpContext | null> {
+export async function loadMcpContext(userId: number, clientId: string): Promise<McpContext | null> {
+  const client = await prisma.oAuthClient.findUnique({ where: { id: clientId }, select: { nome: true } })
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, name: true, is_active: true, roles: { select: { role: { select: { name: true } } } } },
@@ -25,6 +28,7 @@ export async function loadMcpContext(userId: number): Promise<McpContext | null>
   return {
     userId: user.id,
     userName: user.name,
+    clientName: client?.nome?.trim() || "IA",
     roles,
     modules: await resolveEffectiveModuleKeys(user.id, roles),
     isAdmin: roles.some((role) => (ADMIN_ROLE_NAMES as readonly string[]).includes(role)),

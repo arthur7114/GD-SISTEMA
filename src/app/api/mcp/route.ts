@@ -36,7 +36,7 @@ async function handle(req: Request) {
   const token = await verifyAccessToken(bearerFrom(req))
   if (!token) return unauthorized(req, "Token ausente, inválido ou expirado.")
 
-  const ctx = await loadMcpContext(token.userId)
+  const ctx = await loadMcpContext(token.userId, token.clientId)
   if (!ctx) return unauthorized(req, "Usuário inativo.")
 
   // Sem sessão no servidor: cada requisição monta o servidor e responde em JSON.

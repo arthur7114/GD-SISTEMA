@@ -33,15 +33,15 @@ export default async function ConexoesPage() {
   const urlConector = mcpResourceUrl()
 
   return (
-    <PageLayout title="Conexões com o Claude">
+    <PageLayout title="Conexões de IA">
       <div className="space-y-6">
         <ConfigurationPageIntro
           eyebrow="Conector MCP"
-          title="Conexões com o Claude"
+          title="Conexões de IA"
           description={
             isAdmin
-              ? "Aplicativos autorizados a operar o sistema em nome de cada usuário. Revogar corta o acesso na hora."
-              : "Aplicativos que você autorizou a operar o sistema em seu nome. Revogar corta o acesso na hora."
+              ? "Assistentes de IA autorizados a operar o sistema em nome de cada usuário. Revogar corta o acesso na hora."
+              : "Assistentes de IA que você autorizou a operar o sistema em seu nome. Revogar corta o acesso na hora."
           }
         />
 
@@ -95,8 +95,9 @@ export default async function ConexoesPage() {
           </CardHeader>
           <CardContent className="space-y-3 p-6 text-sm text-[#2C201B]/80">
             <p>
-              No Claude, abra <strong>Configurações → Conectores → Adicionar conector personalizado</strong> e cole o
-              endereço abaixo. O Claude abre o login do sistema e pede a sua autorização.
+              No Claude, no ChatGPT ou em outro assistente com suporte a MCP, adicione um{" "}
+              <strong>conector personalizado</strong> com o endereço abaixo. O assistente abre o login do sistema e
+              pede a sua autorização.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <code className="min-w-0 flex-1 truncate rounded-lg border border-[#2C201B]/10 bg-white px-3 py-2 text-[#2C201B]">

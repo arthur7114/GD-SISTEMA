@@ -233,7 +233,7 @@ export const SIDEBAR_NAVIGATION: SidebarNavigationItem[] = [
         roles: ["ADMIN", "DEV"],
       },
       {
-        label: "Conexões com o Claude",
+        label: "Conexões de IA",
         href: "/conexoes",
         icon: Plug,
       },

@@ -21,7 +21,7 @@ function formatSize(bytes?: number) {
     return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
-/** Anexos de uma conta (comprovantes enviados pelo Claude ou pelo sistema). */
+/** Anexos de uma conta (comprovantes enviados pelo conector de IA ou pelo sistema). */
 export function ContaAnexos({ anexos }: { anexos?: string | null }) {
     const lista = parse(anexos)
     const [abrindo, setAbrindo] = useState<string | null>(null)
