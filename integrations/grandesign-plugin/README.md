@@ -20,4 +20,8 @@ integrations/grandesign-plugin/build.sh
 
 Sai em `integrations/grandesign-plugin/dist/grandesign-plugin-<versão>.zip`, com `plugin.json` na raiz do arquivo. Suba esse zip em **Novo plugin** no ChatGPT. A cada mudança, aumente `version` no `plugin.json`.
 
+## Skills também na web
+
+O ChatGPT só carrega plugin com skills no app de desktop. Para o método chegar também a quem usa só o conector (ChatGPT web, Claude), o MCP tem a ferramenta `guia`, que serve o texto destas mesmas skills a partir de `src/lib/mcp/guias.generated.ts`. Esse arquivo é gerado por `sync-guias.mjs`, que o `build.sh` já roda. Depois de editar um `SKILL.md`, rode o build e commite os dois arquivos.
+
 O zip não leva segredo nenhum. Cada pessoa autoriza com o próprio login do sistema na primeira vez que usar o conector.

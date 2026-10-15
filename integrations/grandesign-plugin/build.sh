@@ -18,6 +18,9 @@ for dir in skills/*/; do
   if grep -q $'\r' "$arquivo"; then echo "$arquivo com CRLF" >&2; exit 1; fi
 done
 
+# A ferramenta `guia` do MCP serve o mesmo texto das skills.
+node sync-guias.mjs >/dev/null
+
 python3 -m json.tool plugin.json >/dev/null
 python3 -m json.tool mcp.json >/dev/null
 

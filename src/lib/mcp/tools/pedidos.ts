@@ -142,7 +142,7 @@ export function registerPedidos({ ctx, read, write }: Toolkit) {
     "criar_pedido",
     {
       title: "Criar pedido de compra",
-      description: "Cria um pedido de compra numa obra. Status padrão RASCUNHO; para já mandar a pagamento, crie e depois use mudar_status_pedido.",
+      description: "Cria um pedido de compra numa obra. Status padrão RASCUNHO; para já mandar a pagamento, crie e depois use mudar_status_pedido. Antes, consulte guia com assunto \"pedidos-de-compra\".",
       module: modulo,
       input: {
         obra_id: z.number().int().positive(),
