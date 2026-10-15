@@ -209,7 +209,7 @@ export function registerExtrato({ ctx, read, write }: Toolkit) {
     {
       title: "Conferir extrato bancário",
       description:
-        "Confere um extrato contra os lançamentos de uma conta bancária. Mande as transações (lidas de PDF, CSV ou print: valor negativo = saída) ou o texto bruto de um OFX. Casa por valor exato e data próxima e devolve: o que bateu, o que está só no extrato, o que está só no sistema e a diferença de saldo. Não grava nada; para marcar como conferido use marcar_conferidos.",
+        "Confere um extrato contra os lançamentos de uma conta bancária. Mande as transações (lidas de PDF, CSV ou print: valor negativo = saída) ou o texto bruto de um OFX. Casa por valor exato e data próxima e devolve: o que bateu, o que está só no extrato, o que está só no sistema e a diferença de saldo. Não grava nada; para marcar como conferido use marcar_conferidos. Antes, consulte guia com assunto \"conciliar-extrato\".",
       module: modulo,
       input: {
         conta_bancaria_id: z.number().int().positive(),

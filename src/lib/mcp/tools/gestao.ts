@@ -101,7 +101,7 @@ export function registerGestao({ ctx, read }: Toolkit) {
     {
       title: "Listar obras fechadas (vendas)",
       description:
-        "Obras fechadas num período, com preço de contrato, cliente, cidade, tipo, status e datas (fechamento, início, prazo, conclusão), mais os dias do primeiro orçamento do cliente e do orçamento final até fechar. Devolve totais: quantidade, valor contratado, ticket médio e quebra por tipo, cidade e status. Fechamento = data em que o orçamento foi lançado como obra. Não filtre por status para contar venda: obra não é cancelada, só anda até FINALIZADO.",
+        "Obras fechadas num período, com preço de contrato, cliente, cidade, tipo, status e datas (fechamento, início, prazo, conclusão), mais os dias do primeiro orçamento do cliente e do orçamento final até fechar. Devolve totais: quantidade, valor contratado, ticket médio e quebra por tipo, cidade e status. Fechamento = data em que o orçamento foi lançado como obra. Não filtre por status para contar venda: obra não é cancelada, só anda até FINALIZADO. Antes, consulte guia com assunto \"relatorio-gerencial\".",
       module: MODULO_OBRAS,
       input: {
         fechadas_de: zData.optional(),
@@ -277,7 +277,7 @@ export function registerGestao({ ctx, read }: Toolkit) {
     {
       title: "Resultado por obra",
       description:
-        "Preço, recebido, a receber, custo realizado por categoria, custo comprometido (pedidos não integrados e contas a pagar em aberto), comissão orçada x paga e margem bruta de uma obra ou de uma lista de obras. Margem bruta não desconta despesas da empresa. Traz alertas de vínculo suspeito (custo acima do preço, obra finalizada sem custo) e, para listas, a margem ponderada só das obras finalizadas.",
+        "Preço, recebido, a receber, custo realizado por categoria, custo comprometido (pedidos não integrados e contas a pagar em aberto), comissão orçada x paga e margem bruta de uma obra ou de uma lista de obras. Margem bruta não desconta despesas da empresa. Traz alertas de vínculo suspeito (custo acima do preço, obra finalizada sem custo) e, para listas, a margem ponderada só das obras finalizadas. Antes, consulte guia com assunto \"margem-por-obra\".",
       module: MODULO_FINANCEIRO,
       input: {
         obra_id: z.number().int().positive().optional(),
@@ -461,7 +461,7 @@ export function registerGestao({ ctx, read }: Toolkit) {
     {
       title: "Resumo financeiro mensal",
       description:
-        "Por mês: receita, custo direto, despesa, retirada, geração de caixa (antes da retirada), saldo bancário inicial e final, contas a receber e a pagar em aberto e vencidas no fim do mês, quebra por grupo de categoria e o percentual do custo direto vinculado a obra (confiabilidade da margem por obra). Transferências entre contas ficam fora. Em competência, os saldos continuam sendo de caixa.",
+        "Por mês: receita, custo direto, despesa, retirada, geração de caixa (antes da retirada), saldo bancário inicial e final, contas a receber e a pagar em aberto e vencidas no fim do mês, quebra por grupo de categoria e o percentual do custo direto vinculado a obra (confiabilidade da margem por obra). Transferências entre contas ficam fora. Em competência, os saldos continuam sendo de caixa. Antes, consulte guia com assunto \"relatorio-de-caixa\".",
       module: MODULO_FINANCEIRO,
       input: {
         de_mes: zMes,

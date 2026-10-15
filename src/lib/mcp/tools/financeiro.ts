@@ -339,7 +339,7 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
     "lancar_conta",
     {
       title: "Lançar conta a pagar ou a receber",
-      description: "Cria uma conta (ou várias parcelas mensais). Use buscar_cadastro para achar categoria, fornecedor/cliente e centro de custo.",
+      description: "Cria uma conta (ou várias parcelas mensais). Use buscar_cadastro para achar categoria, fornecedor/cliente e centro de custo. Antes, consulte guia com assunto \"lancar-contas\".",
       module: modulo,
       input: lancarInput,
     },
@@ -499,7 +499,7 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
     {
       title: "Dar baixa (pagar ou receber)",
       description:
-        "Registra o pagamento de uma conta a pagar ou o recebimento de uma conta a receber, na conta bancária informada, com juros/descontos. Opcionalmente anexa o comprovante e acrescenta uma observação. Baixa parcial é aceita.",
+        "Registra o pagamento de uma conta a pagar ou o recebimento de uma conta a receber, na conta bancária informada, com juros/descontos. Opcionalmente anexa o comprovante e acrescenta uma observação. Baixa parcial é aceita. Antes, consulte guia com assunto \"baixa-com-comprovante\".",
       module: modulo,
       input: {
         tipo: zTipo,
