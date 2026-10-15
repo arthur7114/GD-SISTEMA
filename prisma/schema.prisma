@@ -355,6 +355,31 @@ model AuditLog {
   @@map("audit_log")
 }
 
+/// Trilha completa de alterações, gravada por trigger em todas as tabelas
+/// (inclusive SQL cru e mexida direto no banco). Não escrever pelo app.
+/// user_id vem de `app.user_id`, que o client do Prisma define por transação.
+/// Em UPDATE, old_data/new_data guardam só os campos alterados.
+model AuditTrail {
+  id             BigInt   @id @default(autoincrement())
+  occurred_at    DateTime @default(now()) @db.Timestamptz(6)
+  table_name     String
+  operation      String
+  row_id         String?
+  user_id        Int?
+  db_user        String   @default(dbgenerated("CURRENT_USER"))
+  app_name       String?
+  client_addr    String?  @db.Inet
+  txid           BigInt   @default(dbgenerated("txid_current()"))
+  old_data       Json?
+  new_data       Json?
+  changed_fields String[]
+
+  @@index([table_name, row_id, occurred_at])
+  @@index([user_id, occurred_at])
+  @@index([occurred_at])
+  @@map("audit_trail")
+}
+
 model ordem_servico {
   id                  Int      @id @default(autoincrement())
   equipe_id           Int
