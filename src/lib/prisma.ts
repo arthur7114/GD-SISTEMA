@@ -26,8 +26,16 @@ const WRITE_OPERATIONS = new Set([
 const RAW_QUERY_OPERATIONS = new Set(["$queryRaw", "$queryRawUnsafe"])
 const WRITE_SQL = /\b(insert|update|delete|merge|truncate)\b/i
 
+// Contextos únicos no processo: o Next pode avaliar este módulo mais de uma vez
+// (rotas, server actions, HMR) e o client fica em globalThis. Contexto criado por
+// outra cópia do módulo não seria visto pelo client e o usuário se perderia.
+const auditGlobals = globalThis as unknown as {
+  __gdAuditScope?: AsyncLocalStorage<true>
+  __gdAuditUser?: AsyncLocalStorage<number>
+}
+
 /** Dentro de uma transação já preparada: as escritas não precisam de outra. */
-const auditScope = new AsyncLocalStorage<true>()
+const auditScope = (auditGlobals.__gdAuditScope ??= new AsyncLocalStorage<true>())
 
 function rawSqlText(args: unknown): string {
   if (typeof args === "string") return args
@@ -44,7 +52,7 @@ function isWrite(operation: string, args: unknown) {
 }
 
 /** Usuário explícito para escritas fora de requisição (script, cron, teste). */
-const auditUser = new AsyncLocalStorage<number>()
+const auditUser = (auditGlobals.__gdAuditUser ??= new AsyncLocalStorage<number>())
 
 export function withAuditUser<T>(userId: number, fn: () => Promise<T>): Promise<T> {
   return auditUser.run(userId, fn)

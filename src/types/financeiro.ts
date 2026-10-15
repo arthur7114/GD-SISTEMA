@@ -43,6 +43,8 @@ export interface PayableListItem {
     status: StatusFinanceiro
     numero_documento: string | null
     observacoes: string | null
+    /** JSON com os anexos (comprovantes); texto solto no formato antigo. */
+    anexos?: string | null
     parcela_atual: number
     total_parcelas: number
     recorrente: boolean
@@ -69,6 +71,8 @@ export interface ReceivableListItem {
     status: StatusFinanceiro
     numero_documento: string | null
     observacoes: string | null
+    /** JSON com os anexos (comprovantes); texto solto no formato antigo. */
+    anexos?: string | null
     parcela_atual: number
     total_parcelas: number
     recorrente: boolean
