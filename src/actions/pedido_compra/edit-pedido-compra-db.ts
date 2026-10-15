@@ -175,6 +175,11 @@ export async function editarPedidoCompraComItens(
 
   return await prisma.$transaction(
     async (tx) => {
+      // Serializa com a integração financeira: sem a trava, salvar o valor fechado
+      // em paralelo à troca de status lia o pedido ainda "não integrado" e a conta
+      // recém-criada ficava com o valor antigo.
+      await tx.$queryRaw`SELECT id FROM pedido_compra WHERE id = ${Number(input.pedidoCompraId)} FOR UPDATE`
+
       const existing = await tx.pedido_compra.findUnique({
         where: { id: Number(input.pedidoCompraId) },
         select: { id: true, financeiro_integracao_status: true },

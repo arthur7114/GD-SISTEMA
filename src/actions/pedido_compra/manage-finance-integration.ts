@@ -464,6 +464,9 @@ export async function integrarPedidoCompraAoFinanceiroInTransaction(
   input?: PedidoCompraFinanceiroInput
 ): Promise<PedidoCompraFinanceiroResult> {
   const financeiro = normalizePedidoCompraFinanceiroInput(input)
+  // Espera uma edição em andamento terminar: o valor da conta sai do pedido já
+  // gravado (valor fechado incluso), não de uma leitura anterior à edição.
+  await tx.$queryRaw`SELECT id FROM pedido_compra WHERE id = ${pedidoId} FOR UPDATE`
   const pedido = await buildPedidoIntegrationSnapshot(tx, pedidoId)
   if (!pedido) {
     throw new PedidoCompraFinanceiroError("PEDIDO_NAO_ENCONTRADO", "Pedido de compra não encontrado.", "load-pedido", {
