@@ -7,6 +7,7 @@ import { ChevronDown, Loader2, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { revertPayable } from "@/actions/financeiro/payables/revert"
+import { ContaAnexos } from "@/components/financeiro/ContaAnexos"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -610,6 +611,13 @@ export default function PayableEditorDialog({
                                     disabled={!safeEditable || submitting}
                                 />
                             </div>
+
+                            {item?.anexos ? (
+                                <div className="space-y-1.5 md:col-span-2">
+                                    <Label className={labelClassName}>Anexos</Label>
+                                    <ContaAnexos anexos={item.anexos} />
+                                </div>
+                            ) : null}
                         </div>
                     </div>
 

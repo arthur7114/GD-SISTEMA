@@ -53,6 +53,14 @@ export async function middleware(req: NextRequest) {
   if (isPublicAsset(pathname)) return NextResponse.next()
 
   if (pathname.startsWith("/api/auth")) return NextResponse.next()
+  // Conector MCP: a autenticação é o token OAuth, validado na própria rota.
+  if (
+    pathname.startsWith("/.well-known/") ||
+    pathname.startsWith("/api/oauth/") ||
+    pathname === "/api/mcp"
+  ) {
+    return NextResponse.next()
+  }
 
   if (pathname === "/api/users" && method === "POST") return NextResponse.next()
 

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server"
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
+import { getServerSession } from "next-auth"
+
+import { authOptions } from "@/lib/auth"
 
 export const runtime = "nodejs"
 
@@ -14,7 +17,7 @@ function sanitizeKey(k: string): string {
   const key = (k ?? "").trim().replace(/^\/+/, "")
   if (!key) throw new Error("Missing key")
   if (key.includes("..")) throw new Error("Invalid key")
-  if (!key.startsWith("obras/")) throw new Error("Key not allowed")
+  if (!key.startsWith("obras/") && !key.startsWith("financeiro/")) throw new Error("Key not allowed")
   return key
 }
 
@@ -23,6 +26,15 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url)
     const keyRaw = searchParams.get("key") ?? ""
     const key = sanitizeKey(keyRaw)
+
+    // Comprovantes financeiros só para quem acessa o módulo Financeiro.
+    if (key.startsWith("financeiro/")) {
+      const session = await getServerSession(authOptions)
+      const user = session?.user as { roles?: string[]; modules?: string[] } | undefined
+      const roles = (user?.roles ?? []).map((r) => String(r).toUpperCase())
+      const allowed = roles.includes("ADMIN") || roles.includes("DEV") || (user?.modules ?? []).includes("financeiro")
+      if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    }
 
     const region = mustEnv("S3_REGION")
     const bucket = mustEnv("S3_BUCKET")
