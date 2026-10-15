@@ -141,7 +141,7 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
     {
       title: "Listar contas a pagar ou a receber",
       description:
-        "Lista contas com filtros de status, vencimento, fornecedor/cliente, categoria e texto (descrição ou #id). Traz o valor em aberto de cada uma e o total do filtro.",
+        "Lista contas com filtros de status, vencimento, emissão, data do último pagamento/recebimento, fornecedor/cliente, categoria (ou grupo), centro de custo, obra e texto (descrição ou #id). Traz o valor em aberto de cada uma e o total do filtro. Para o que de fato entrou e saiu no caixa num período, use listar_lancamentos.",
       module: modulo,
       input: {
         tipo: zTipo,
@@ -149,10 +149,15 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
           .describe("Padrão: só as em aberto (PENDENTE, PARCIAL, ATRASADO)"),
         vencimento_de: zData.optional(),
         vencimento_ate: zData.optional(),
+        emissao_de: zData.optional(),
+        emissao_ate: zData.optional(),
+        pagamento_de: zData.optional().describe("Data do último pagamento/recebimento"),
+        pagamento_ate: zData.optional(),
         fornecedor_id: z.number().int().positive().optional(),
         cliente_id: z.number().int().positive().optional(),
-        categoria_id: z.number().int().positive().optional(),
-        obra_id: z.number().int().positive().optional(),
+        categoria_id: z.number().int().positive().optional().describe("Categoria ou grupo (categoria pai)"),
+        centro_custo_id: z.number().int().positive().optional(),
+        obra_id: z.number().int().positive().optional().describe("Conta vinculada à obra ou ao centro de custo da obra"),
         busca: z.string().optional(),
         limite: z.number().int().min(1).max(200).optional().default(50),
         pagina: z.number().int().min(1).optional().default(1),
@@ -160,24 +165,36 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
     },
     async (a) => {
       const status = (a.status ?? STATUS_ABERTOS) as StatusFinanceiro[]
-      const vencimento =
-        a.vencimento_de || a.vencimento_ate
+      const intervalo = (de?: string, ate?: string) =>
+        de || ate
           ? {
-              ...(a.vencimento_de ? { gte: new Date(`${a.vencimento_de}T00:00:00Z`) } : {}),
-              ...(a.vencimento_ate ? { lte: new Date(`${a.vencimento_ate}T00:00:00Z`) } : {}),
+              ...(de ? { gte: new Date(`${de}T00:00:00Z`) } : {}),
+              ...(ate ? { lte: new Date(`${ate}T00:00:00Z`) } : {}),
             }
           : undefined
-      const base = {
-        status: { in: status },
-        ...(vencimento ? { data_vencimento: vencimento } : {}),
-        ...(a.categoria_id ? { categoria_id: a.categoria_id } : {}),
-        ...(a.obra_id ? { obra_id: a.obra_id } : {}),
-        ...(a.busca?.trim() ? buildSearchWhere(a.busca) : {}),
-      }
+      const vencimento = intervalo(a.vencimento_de, a.vencimento_ate)
+      const emissao = intervalo(a.emissao_de, a.emissao_ate)
+      const pagamento = intervalo(a.pagamento_de, a.pagamento_ate)
+      // AND explícito: busca e obra usam OR cada uma e não podem se sobrescrever.
+      const filtros = [
+        { status: { in: status } },
+        ...(vencimento ? [{ data_vencimento: vencimento }] : []),
+        ...(emissao ? [{ data_emissao: emissao }] : []),
+        ...(a.categoria_id ? [{ OR: [{ categoria_id: a.categoria_id }, { categoria: { categoria_pai_id: a.categoria_id } }] }] : []),
+        ...(a.centro_custo_id ? [{ centro_custo_id: a.centro_custo_id }] : []),
+        ...(a.obra_id ? [{ OR: [{ obra_id: a.obra_id }, { centro_custo: { obra_id: a.obra_id } }] }] : []),
+        ...(a.busca?.trim() ? [buildSearchWhere(a.busca)] : []),
+      ]
       const skip = (a.pagina - 1) * a.limite
 
       if (a.tipo === "pagar") {
-        const where: Prisma.ContaPagarWhereInput = { ...base, ...(a.fornecedor_id ? { fornecedor_id: a.fornecedor_id } : {}) }
+        const where: Prisma.ContaPagarWhereInput = {
+          AND: [
+            ...filtros,
+            ...(pagamento ? [{ data_pagamento: pagamento }] : []),
+            ...(a.fornecedor_id ? [{ fornecedor_id: a.fornecedor_id }] : []),
+          ] as Prisma.ContaPagarWhereInput[],
+        }
         const [rows, total, soma] = await Promise.all([
           prisma.contaPagar.findMany({
             where,
@@ -185,9 +202,10 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
             skip,
             take: a.limite,
             select: {
-              id: true, descricao: true, valor_total: true, valor_pago: true, data_vencimento: true, status: true,
-              parcela_atual: true, total_parcelas: true, pedido_compra_id: true, obra_id: true,
+              id: true, descricao: true, valor_total: true, valor_pago: true, data_emissao: true, data_vencimento: true,
+              data_pagamento: true, status: true, parcela_atual: true, total_parcelas: true, pedido_compra_id: true, obra_id: true,
               fornecedor: { select: { nome: true } }, categoria: { select: { nome: true } },
+              centro_custo: { select: { nome: true, obra_id: true } },
             },
           }),
           prisma.contaPagar.count({ where }),
@@ -200,14 +218,22 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
           soma_em_aberto: Number(soma._sum.valor_total ?? 0) - Number(soma._sum.valor_pago ?? 0),
           contas: rows.map((r) => ({
             ...r,
+            obra_id: r.obra_id ?? r.centro_custo?.obra_id ?? null,
             fornecedor: r.fornecedor?.nome ?? null,
             categoria: r.categoria.nome,
+            centro_custo: r.centro_custo?.nome ?? null,
             em_aberto: Number(r.valor_total) - Number(r.valor_pago),
           })),
         }
       }
 
-      const where: Prisma.ContaReceberWhereInput = { ...base, ...(a.cliente_id ? { cliente_id: a.cliente_id } : {}) }
+      const where: Prisma.ContaReceberWhereInput = {
+        AND: [
+          ...filtros,
+          ...(pagamento ? [{ data_recebimento: pagamento }] : []),
+          ...(a.cliente_id ? [{ cliente_id: a.cliente_id }] : []),
+        ] as Prisma.ContaReceberWhereInput[],
+      }
       const [rows, total, soma] = await Promise.all([
         prisma.contaReceber.findMany({
           where,
@@ -215,9 +241,10 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
           skip,
           take: a.limite,
           select: {
-            id: true, descricao: true, valor_total: true, valor_recebido: true, data_vencimento: true, status: true,
-            parcela_atual: true, total_parcelas: true, obra_id: true,
+            id: true, descricao: true, valor_total: true, valor_recebido: true, data_emissao: true, data_vencimento: true,
+            data_recebimento: true, status: true, parcela_atual: true, total_parcelas: true, obra_id: true,
             cliente: { select: { nome: true } }, categoria: { select: { nome: true } },
+            centro_custo: { select: { nome: true, obra_id: true } },
           },
         }),
         prisma.contaReceber.count({ where }),
@@ -230,8 +257,10 @@ export function registerFinanceiro({ ctx, read, write, direct }: Toolkit) {
         soma_em_aberto: Number(soma._sum.valor_total ?? 0) - Number(soma._sum.valor_recebido ?? 0),
         contas: rows.map((r) => ({
           ...r,
+          obra_id: r.obra_id ?? r.centro_custo?.obra_id ?? null,
           cliente: r.cliente?.nome ?? null,
           categoria: r.categoria.nome,
+          centro_custo: r.centro_custo?.nome ?? null,
           em_aberto: Number(r.valor_total) - Number(r.valor_recebido),
         })),
       }
