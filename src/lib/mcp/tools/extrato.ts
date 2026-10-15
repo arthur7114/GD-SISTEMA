@@ -1,14 +1,16 @@
-import { StatusConferencia } from "@prisma/client"
+import { Prisma, StatusConferencia } from "@prisma/client"
 import { z } from "zod"
 
 import { bulkConfirmTransactions } from "@/actions/financeiro/transactions/manage-transactions"
 import { fromDateOnlyDb } from "@/lib/date-only"
+import { type Balde, BALDES, baldeDoLancamento, grupoDaCategoria, round2 } from "@/lib/mcp/classificacao"
 import { brl, McpToolError } from "@/lib/mcp/context"
 import { MODULO_FINANCEIRO, type Toolkit } from "@/lib/mcp/toolkit"
 import { prisma } from "@/lib/prisma"
 
 const zData = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use AAAA-MM-DD")
 const MAX_ITENS_POR_LISTA = 300
+const MAX_LANCAMENTOS = 5000
 
 type TransacaoExtrato = { data: string; valor: number; descricao: string; id_banco?: string }
 
@@ -57,51 +59,147 @@ export function registerExtrato({ ctx, read, write }: Toolkit) {
   read(
     "listar_lancamentos",
     {
-      title: "Listar lançamentos de uma conta bancária",
-      description: "Movimentos de uma conta bancária num período, com saldo antes, saldo após cada lançamento e status de conferência.",
+      title: "Listar lançamentos (razão financeiro)",
+      description:
+        "Movimentos de caixa num período, de uma conta bancária ou de todas. Cada lançamento vem classificado no balde gerencial (receita, custo_direto, despesa, retirada, transferencia), com categoria, grupo, centro de custo, obra, fornecedor/cliente e data de competência. Traz os totais por balde e a geração de caixa do filtro inteiro. Com uma conta bancária só e sem outros filtros, traz também o saldo antes e o saldo corrido.",
       module: modulo,
       input: {
-        conta_bancaria_id: z.number().int().positive(),
         de: zData,
         ate: zData,
+        conta_bancaria_id: z.number().int().positive().optional().describe("Omitir para todas as contas"),
+        data_base: z.enum(["caixa", "competencia"]).optional().default("caixa")
+          .describe("caixa = data em que o dinheiro andou; competencia = data a que o lançamento se refere (DRE)"),
+        tipo: z.enum(["RECEITA", "DESPESA"]).optional(),
+        balde: z.enum(BALDES as [Balde, ...Balde[]]).optional(),
+        categoria_id: z.number().int().positive().optional().describe("Categoria ou grupo (categoria pai)"),
+        obra_id: z.number().int().positive().optional().describe("Pelo centro de custo da obra ou pela conta vinculada à obra"),
+        fornecedor_id: z.number().int().positive().optional(),
+        cliente_id: z.number().int().positive().optional(),
         status_conferencia: z.enum(["PENDENTE", "CONFERIDO", "PENDENCIA"]).optional(),
+        limite: z.number().int().min(1).max(2000).optional().default(500),
+        pagina: z.number().int().min(1).optional().default(1),
       },
     },
     async (a) => {
-      const banco = await prisma.contasBancaria.findUnique({ where: { id: a.conta_bancaria_id } })
-      if (!banco) throw new McpToolError("Conta bancária não encontrada.")
+      const banco = a.conta_bancaria_id ? await prisma.contasBancaria.findUnique({ where: { id: a.conta_bancaria_id } }) : null
+      if (a.conta_bancaria_id && !banco) throw new McpToolError("Conta bancária não encontrada.")
       const inicio = new Date(`${a.de}T00:00:00Z`)
       const fim = new Date(`${a.ate}T00:00:00Z`)
+      const campoData = a.data_base === "competencia" ? "data_competencia" : "data_lancamento"
 
-      const anteriores = await prisma.lancamento.groupBy({
-        by: ["tipo"],
-        where: { conta_bancaria_id: banco.id, data_lancamento: { lt: inicio } },
-        _sum: { valor: true },
-      })
-      const saldoAntes =
-        Number(banco.saldo_inicial) +
-        Number(anteriores.find((s) => s.tipo === "RECEITA")?._sum.valor ?? 0) -
-        Number(anteriores.find((s) => s.tipo === "DESPESA")?._sum.valor ?? 0)
+      const filtros: Prisma.LancamentoWhereInput[] = [{ [campoData]: { gte: inicio, lte: fim } }]
+      if (banco) filtros.push({ conta_bancaria_id: banco.id })
+      if (a.tipo) filtros.push({ tipo: a.tipo })
+      if (a.status_conferencia) filtros.push({ status_conferencia: a.status_conferencia })
+      if (a.categoria_id) filtros.push({ OR: [{ categoria_id: a.categoria_id }, { categoria: { categoria_pai_id: a.categoria_id } }] })
+      if (a.obra_id) {
+        filtros.push({
+          OR: [
+            { centro_custo: { obra_id: a.obra_id } },
+            { conta_pagar: { obra_id: a.obra_id } },
+            { conta_receber: { obra_id: a.obra_id } },
+          ],
+        })
+      }
+      if (a.fornecedor_id) filtros.push({ conta_pagar: { fornecedor_id: a.fornecedor_id } })
+      if (a.cliente_id) filtros.push({ conta_receber: { cliente_id: a.cliente_id } })
+      const where: Prisma.LancamentoWhereInput = { AND: filtros }
+
+      const total = await prisma.lancamento.count({ where })
+      if (total > MAX_LANCAMENTOS) {
+        throw new McpToolError(`${total} lançamentos no filtro; o máximo por consulta é ${MAX_LANCAMENTOS}. Reduza o período ou filtre mais.`)
+      }
 
       const rows = await prisma.lancamento.findMany({
-        where: { conta_bancaria_id: banco.id, data_lancamento: { gte: inicio, lte: fim } },
-        orderBy: [{ data_lancamento: "asc" }, { id: "asc" }],
+        where,
+        orderBy: [{ [campoData]: "asc" }, { id: "asc" }],
         select: {
-          id: true, tipo: true, descricao: true, valor: true, data_lancamento: true, status_conferencia: true,
-          conta_pagar_id: true, conta_receber_id: true, transferencia_id: true, categoria: { select: { nome: true } },
+          id: true, tipo: true, descricao: true, valor: true, valor_juros: true, valor_desconto: true,
+          data_lancamento: true, data_competencia: true, status_conferencia: true, transferencia_id: true,
+          conta_pagar_id: true, conta_receber_id: true,
+          conta_bancaria: { select: { nome: true } },
+          categoria: { select: { nome: true, categoria_pai: { select: { nome: true } } } },
+          centro_custo: { select: { nome: true, obra_id: true } },
+          conta_pagar: { select: { obra_id: true, fornecedor: { select: { nome: true } } } },
+          conta_receber: { select: { obra_id: true, cliente: { select: { nome: true } } } },
         },
       })
 
-      let saldo = saldoAntes
-      const lancamentos = rows.map((r) => {
-        saldo += r.tipo === "RECEITA" ? Number(r.valor) : -Number(r.valor)
-        return { ...r, categoria: r.categoria.nome, saldo_apos: Number(saldo.toFixed(2)) }
+      // Saldo corrido só faz sentido no extrato puro de uma conta, por data de caixa.
+      const comSaldo =
+        Boolean(banco) && a.data_base === "caixa" && !a.tipo && !a.balde && !a.categoria_id && !a.obra_id && !a.fornecedor_id && !a.cliente_id && !a.status_conferencia
+      let saldo = 0
+      let saldoAntes: number | null = null
+      if (comSaldo && banco) {
+        const anteriores = await prisma.lancamento.groupBy({
+          by: ["tipo"],
+          where: { conta_bancaria_id: banco.id, data_lancamento: { lt: inicio } },
+          _sum: { valor: true },
+        })
+        saldoAntes =
+          Number(banco.saldo_inicial) +
+          Number(anteriores.find((s) => s.tipo === "RECEITA")?._sum.valor ?? 0) -
+          Number(anteriores.find((s) => s.tipo === "DESPESA")?._sum.valor ?? 0)
+        saldo = saldoAntes
+      }
+
+      const totais = { receita: 0, custo_direto: 0, despesa: 0, retirada: 0, transferencia_entrada: 0, transferencia_saida: 0 }
+      const todos = rows.map((r) => {
+        const valor = Number(r.valor)
+        const grupo = grupoDaCategoria(r.categoria)
+        const balde = baldeDoLancamento(grupo, r.tipo, r.transferencia_id)
+        if (balde === "transferencia") {
+          if (r.tipo === "RECEITA") totais.transferencia_entrada += valor
+          else totais.transferencia_saida += valor
+        } else if (balde === "receita") {
+          // Estorno lançado como despesa em grupo de receita reduz a receita.
+          totais.receita += r.tipo === "RECEITA" ? valor : -valor
+        } else {
+          totais[balde] += r.tipo === "DESPESA" ? valor : -valor
+        }
+        if (comSaldo) saldo += r.tipo === "RECEITA" ? valor : -valor
+        return {
+          id: r.id,
+          data: fromDateOnlyDb(r.data_lancamento),
+          competencia: fromDateOnlyDb(r.data_competencia),
+          tipo: r.tipo,
+          valor,
+          juros: Number(r.valor_juros),
+          desconto: Number(r.valor_desconto),
+          descricao: r.descricao,
+          balde,
+          grupo,
+          categoria: r.categoria.nome,
+          conta_bancaria: r.conta_bancaria?.nome ?? null,
+          centro_custo: r.centro_custo?.nome ?? null,
+          obra_id: r.centro_custo?.obra_id ?? r.conta_pagar?.obra_id ?? r.conta_receber?.obra_id ?? null,
+          fornecedor: r.conta_pagar?.fornecedor?.nome ?? null,
+          cliente: r.conta_receber?.cliente?.nome ?? null,
+          conta_pagar_id: r.conta_pagar_id,
+          conta_receber_id: r.conta_receber_id,
+          transferencia_id: r.transferencia_id,
+          status_conferencia: r.status_conferencia,
+          ...(comSaldo ? { saldo_apos: round2(saldo) } : {}),
+        }
       })
+
+      const filtrados = a.balde ? todos.filter((l) => l.balde === a.balde) : todos
+      const skip = (a.pagina - 1) * a.limite
+      const geracao = totais.receita - totais.custo_direto - totais.despesa
+
       return {
-        conta_bancaria: banco.nome,
-        saldo_antes: Number(saldoAntes.toFixed(2)),
-        saldo_no_fim: Number(saldo.toFixed(2)),
-        lancamentos: a.status_conferencia ? lancamentos.filter((l) => l.status_conferencia === a.status_conferencia) : lancamentos,
+        periodo: { de: a.de, ate: a.ate, data_base: a.data_base },
+        conta_bancaria: banco?.nome ?? "todas",
+        ...(comSaldo ? { saldo_antes: round2(saldoAntes ?? 0), saldo_no_fim: round2(saldo) } : {}),
+        totais: {
+          ...Object.fromEntries(Object.entries(totais).map(([k, v]) => [k, round2(v)])),
+          geracao_de_caixa: round2(geracao),
+          variacao_apos_retirada: round2(geracao - totais.retirada),
+        },
+        observacao_totais: a.balde ? "Os totais consideram o filtro sem o balde; a lista mostra só o balde pedido." : undefined,
+        total_registros: filtrados.length,
+        pagina: a.pagina,
+        lancamentos: filtrados.slice(skip, skip + a.limite),
       }
     }
   )

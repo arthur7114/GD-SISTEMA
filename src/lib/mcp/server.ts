@@ -5,6 +5,7 @@ import { createToolkit } from "@/lib/mcp/toolkit"
 import { registerCadastros } from "@/lib/mcp/tools/cadastros"
 import { registerExtrato } from "@/lib/mcp/tools/extrato"
 import { registerFinanceiro } from "@/lib/mcp/tools/financeiro"
+import { registerGestao } from "@/lib/mcp/tools/gestao"
 import { registerPedidos } from "@/lib/mcp/tools/pedidos"
 
 const INSTRUCOES = `Sistema de gestão da Grand Design (obras de telhado/estrutura de madeira).
@@ -12,7 +13,8 @@ Valores em reais; datas em AAAA-MM-DD. Pedidos de compra aparecem na tela como P
 Antes de lançar ou filtrar, use buscar_cadastro para achar ids de fornecedor, cliente, categoria, centro de custo, conta bancária ou obra; não invente ids.
 Toda gravação tem duas etapas: a primeira chamada devolve uma prévia e um código; mostre a prévia ao usuário em linguagem simples, peça o ok e só então chame de novo com o código em confirmacao.
 Para conferir extrato: conciliar_extrato (não grava) e depois, se o usuário quiser, marcar_conferidos.
-Para dar baixa com comprovante: baixar_conta com o campo comprovante. Para só anexar: anexar_arquivo.`
+Para dar baixa com comprovante: baixar_conta com o campo comprovante. Para só anexar: anexar_arquivo.
+Para relatórios: resumo_financeiro_mensal (caixa e resultado por mês), listar_obras (vendas), funil_orcamentos (orçamentos e conversão), resultado_obras (margem por obra). Prefira esses resumos a somar lançamentos um por um.`
 
 export function createGdMcpServer(ctx: McpContext) {
   const server = new McpServer(
@@ -25,6 +27,7 @@ export function createGdMcpServer(ctx: McpContext) {
   registerFinanceiro(kit)
   registerExtrato(kit)
   registerPedidos(kit)
+  registerGestao(kit)
 
   return server
 }
