@@ -18,9 +18,15 @@ Para conferir extrato: conciliar_extrato (não grava) e depois, se o usuário qu
 Para dar baixa com comprovante: baixar_conta com o campo comprovante. Para só anexar: anexar_arquivo.
 Para relatórios: resumo_financeiro_mensal (caixa e resultado por mês), listar_obras (vendas), funil_orcamentos (orçamentos e conversão), resultado_obras (margem por obra). Prefira esses resumos a somar lançamentos um por um.`
 
-export function createGdMcpServer(ctx: McpContext) {
+export function createGdMcpServer(ctx: McpContext, origem: string) {
   const server = new McpServer(
-    { name: "grandesign", title: "Grandesign", version: "1.0.0" },
+    {
+      name: "grandesign",
+      title: "Grandesign",
+      version: "1.0.0",
+      websiteUrl: origem,
+      icons: [{ src: `${origem}/mcp-icon.png`, mimeType: "image/png", sizes: ["256x256"] }],
+    },
     { instructions: INSTRUCOES }
   )
 
