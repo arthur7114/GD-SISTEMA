@@ -5,6 +5,7 @@ import {
   FolderCog,
   GitBranch,
   Landmark,
+  Plug,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
@@ -110,6 +111,14 @@ const CONFIGURATION_MODULES: ConfigModule[] = [
     helper: "Configurar acessos",
     icon: ShieldCheck,
     roles: ["ADMIN", "DEV"],
+  },
+  {
+    href: "/conexoes",
+    badge: "Conector",
+    title: "Conexões com o Claude",
+    description: "Veja quem conectou o Claude ao sistema e revogue o acesso quando precisar.",
+    helper: "Ver conexões",
+    icon: Plug,
   },
 ]
 

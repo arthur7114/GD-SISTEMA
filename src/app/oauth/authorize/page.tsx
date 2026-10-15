@@ -1,4 +1,5 @@
 import { getServerSession } from "next-auth"
+import Link from "next/link"
 import { redirect } from "next/navigation"
 import { KeyRound } from "lucide-react"
 
@@ -71,7 +72,11 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Se
             </ul>
             <p className="text-xs text-[#2C201B]/56">
               Vale só para os módulos que você já acessa. Tudo fica registrado no seu nome, e toda gravação pede
-              confirmação antes.
+              confirmação antes. Dá para revogar quando quiser em{" "}
+              <Link href="/conexoes" className="underline underline-offset-2">
+                Conexões com o Claude
+              </Link>
+              .
             </p>
             <form action={decideAuthorization} className="flex gap-3">
               {FORWARDED.map((key) => (
