@@ -25,7 +25,7 @@ export function createGdMcpServer(ctx: McpContext, origem: string) {
       title: "Grandesign",
       version: "1.0.0",
       websiteUrl: origem,
-      icons: [{ src: `${origem}/mcp-icon.png`, mimeType: "image/png", sizes: ["256x256"] }],
+      icons: [{ src: `${origem}/images/mcp-icon.png`, mimeType: "image/png", sizes: ["256x256"] }],
     },
     { instructions: INSTRUCOES }
   )
