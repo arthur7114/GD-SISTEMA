@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
+import Link from "next/link"
 import { type TeamPerformanceResult, getTeamPerformance } from "@/actions/performance/get-team-performance"
 import DailyBudgetsChart from "./DailyBudgetsChart"
 import UsersPerformanceTable from "./UsersPerformanceTable"
@@ -72,7 +73,16 @@ export default function EquipePerformanceClient({ initialData }: Props) {
         <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">Performance da Equipe</h1>
-            <p className="text-sm text-[#7b705f]">Acompanhamento da produtividade de vendas e orçamentos.</p>
+            <p className="text-sm text-[#7b705f]">
+              Conta os <strong className="font-semibold">orçamentos criados no período</strong> e quantos deles viraram obra, mesmo que a obra tenha fechado depois.
+            </p>
+            <p className="text-xs text-[#9a8f7c]">
+              Não é a venda do mês: obra fechada agora a partir de orçamento antigo entra no mês do orçamento. Para venda do período, veja{" "}
+              <Link href="/relatorios/vendas" className="font-medium text-[#2f7a52] underline-offset-2 hover:underline">
+                Relatórios · Vendas
+              </Link>
+              .
+            </p>
           </div>
           
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full md:w-auto">

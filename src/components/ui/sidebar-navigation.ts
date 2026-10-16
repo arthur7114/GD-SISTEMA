@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Tags,
+  TrendingUp,
   UserCog,
   UserRound,
   Users2,
@@ -151,6 +152,11 @@ export const SIDEBAR_NAVIGATION: SidebarNavigationItem[] = [
     label: "Relatórios",
     icon: ChartColumnIncreasing,
     children: [
+      {
+        label: "Vendas",
+        href: "/relatorios/vendas",
+        icon: TrendingUp,
+      },
       {
         label: "Performance Equipe",
         href: "/relatorios/equipe",
