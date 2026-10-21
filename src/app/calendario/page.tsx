@@ -240,6 +240,7 @@ function useIsDesktop() {
 
 export default function CalendarioPage() {
   const calendarRef = useRef<FullCalendar>(null)
+  const calendarBoxRef = useRef<HTMLDivElement>(null)
   const draggableContainerRef = useRef<HTMLDivElement>(null)
   const isDesktop = useIsDesktop()
 
@@ -324,6 +325,26 @@ export default function CalendarioPage() {
 
     return () => draggable.destroy()
   }, [collapsed, canEdit])
+
+  // O FullCalendar só se remede quando a janela muda de tamanho. Recolher a lateral
+  // (ou o menu do app) alarga o card sem mexer na janela e a grade ficava com a
+  // largura antiga, sobrando um vão à direita.
+  useEffect(() => {
+    const box = calendarBoxRef.current
+    if (!box) return
+
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => calendarRef.current?.getApi().updateSize())
+    })
+    observer.observe(box)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [])
 
   // Load equipes (cached)
   const loadEquipes = useCallback(async () => {
@@ -1180,29 +1201,31 @@ export default function CalendarioPage() {
           </CardHeader>
 
           <CardContent className="p-2 flex-1 overflow-hidden">
-            <FullCalendar
-              ref={calendarRef}
-              plugins={[dayGridPlugin, interactionPlugin]}
-              initialView="dayGridMonth"
-              locale={ptBrLocale}
-              headerToolbar={false}
-              fixedWeekCount={false}
-              events={events}
-              editable={canEdit}
-              selectable={canEdit}
-              droppable={canEdit}
-              selectMirror={true}
-              dayMaxEvents={3}
-              datesSet={handleDatesSet}
-              select={handleDateSelect}
-              eventClick={handleEventClick}
-              eventDrop={handleEventDrop}
-              eventResize={handleEventResize}
-              eventReceive={handleEventReceive}
-              eventContent={renderEventContent}
-              height={isDesktop ? "100%" : "auto"}
-              eventDisplay="block"
-            />
+            <div ref={calendarBoxRef} className="h-full">
+              <FullCalendar
+                ref={calendarRef}
+                plugins={[dayGridPlugin, interactionPlugin]}
+                initialView="dayGridMonth"
+                locale={ptBrLocale}
+                headerToolbar={false}
+                fixedWeekCount={false}
+                events={events}
+                editable={canEdit}
+                selectable={canEdit}
+                droppable={canEdit}
+                selectMirror={true}
+                dayMaxEvents={3}
+                datesSet={handleDatesSet}
+                select={handleDateSelect}
+                eventClick={handleEventClick}
+                eventDrop={handleEventDrop}
+                eventResize={handleEventResize}
+                eventReceive={handleEventReceive}
+                eventContent={renderEventContent}
+                height={isDesktop ? "100%" : "auto"}
+                eventDisplay="block"
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
