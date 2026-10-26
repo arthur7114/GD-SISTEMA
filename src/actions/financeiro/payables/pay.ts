@@ -3,7 +3,10 @@ import { z } from "zod"
 
 import { createCardFeeTransaction, resolveCardFeeAmount } from "@/actions/financeiro/card-fee"
 import { resolvePayablePaymentState } from "@/actions/financeiro/shared/open-status"
-import { syncPedidoCompraValorRealizadoInTransaction } from "@/actions/pedido_compra/manage-finance-integration"
+import {
+    syncPedidoCompraStatusAposPagamentoInTransaction,
+    syncPedidoCompraValorRealizadoInTransaction,
+} from "@/actions/pedido_compra/manage-finance-integration"
 import { zDateOnly } from "@/lib/date-only"
 import { calculateAmortizedAmount, isGreaterMoneyAmount } from "@/lib/financial/money"
 import { prisma } from "@/lib/prisma"
@@ -149,6 +152,10 @@ export async function payBill(input: PayBillInput, userId?: number) {
 
             if (updatedBill.pedido_compra_id) {
                 await syncPedidoCompraValorRealizadoInTransaction(tx, updatedBill.pedido_compra_id)
+                await syncPedidoCompraStatusAposPagamentoInTransaction(tx, updatedBill.pedido_compra_id, {
+                    antes: bill.status,
+                    depois: updatedBill.status,
+                })
             }
 
             return updatedBill

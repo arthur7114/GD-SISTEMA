@@ -302,6 +302,63 @@ export async function syncPedidoCompraValorRealizado(pedidoId: number) {
   return prisma.$transaction(async (tx) => syncPedidoCompraValorRealizadoInTransaction(tx, id))
 }
 
+/**
+ * O pagamento move o pedido no fluxo: quitar todas as contas ativas leva de
+ * AGUARDANDO_PAGAMENTO para AGUARDANDO_ENTREGA, e desfazer a quitação devolve
+ * o pedido de AGUARDANDO_ENTREGA. Qualquer outro status foi escolhido à mão e
+ * fica como está. Retorna null quando o pedido não deve mudar.
+ */
+export function resolvePedidoStatusAposPagamento(args: {
+  pedidoStatus: PedidoCompraStatus
+  contasStatus: StatusFinanceiro[]
+  contaStatusAntes: StatusFinanceiro
+  contaStatusDepois: StatusFinanceiro
+}): PedidoCompraStatus | null {
+  const ativas = args.contasStatus.filter((status) => status !== StatusFinanceiro.CANCELADO)
+  if (ativas.length === 0) return null
+
+  const quitou = args.contaStatusDepois === StatusFinanceiro.PAGO
+  const desfezQuitacao = args.contaStatusAntes === StatusFinanceiro.PAGO && !quitou
+  const pedidoQuitado = ativas.every((status) => status === StatusFinanceiro.PAGO)
+
+  if (quitou && pedidoQuitado && args.pedidoStatus === PedidoCompraStatus.AGUARDANDO_PAGAMENTO) {
+    return PedidoCompraStatus.AGUARDANDO_ENTREGA
+  }
+
+  if (desfezQuitacao && !pedidoQuitado && args.pedidoStatus === PedidoCompraStatus.AGUARDANDO_ENTREGA) {
+    return PedidoCompraStatus.AGUARDANDO_PAGAMENTO
+  }
+
+  return null
+}
+
+export async function syncPedidoCompraStatusAposPagamentoInTransaction(
+  tx: Tx,
+  pedidoId: number,
+  contaStatus: { antes: StatusFinanceiro; depois: StatusFinanceiro }
+) {
+  const pedido = await tx.pedido_compra.findUnique({
+    where: { id: pedidoId },
+    select: { status: true, contas_pagar: { select: { status: true } } },
+  })
+  if (!pedido) return null
+
+  const nextStatus = resolvePedidoStatusAposPagamento({
+    pedidoStatus: pedido.status,
+    contasStatus: pedido.contas_pagar.map((conta) => conta.status),
+    contaStatusAntes: contaStatus.antes,
+    contaStatusDepois: contaStatus.depois,
+  })
+  if (!nextStatus) return null
+
+  await tx.pedido_compra.update({
+    where: { id: pedidoId },
+    data: { status: nextStatus },
+  })
+
+  return nextStatus
+}
+
 async function buildPedidoIntegrationSnapshot(tx: Tx, pedidoId: number) {
   return tx.pedido_compra.findUnique({
     where: { id: pedidoId },

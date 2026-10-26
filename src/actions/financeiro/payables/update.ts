@@ -1,7 +1,10 @@
 import { StatusFinanceiro } from "@prisma/client"
 import { z } from "zod"
 
-import { syncPedidoCompraValorRealizadoInTransaction } from "@/actions/pedido_compra/manage-finance-integration"
+import {
+    syncPedidoCompraStatusAposPagamentoInTransaction,
+    syncPedidoCompraValorRealizadoInTransaction,
+} from "@/actions/pedido_compra/manage-finance-integration"
 import { resolveFinancialStatusFromAmounts } from "@/actions/financeiro/shared/open-status"
 import { fromDateOnlyDb, zDateOnly } from "@/lib/date-only"
 import { isPayableCategory } from "@/lib/financial/fixed-category-taxonomy"
@@ -133,6 +136,10 @@ export async function updatePayable(
 
         if (payable.pedido_compra_id) {
             await syncPedidoCompraValorRealizadoInTransaction(tx, payable.pedido_compra_id)
+            await syncPedidoCompraStatusAposPagamentoInTransaction(tx, payable.pedido_compra_id, {
+                antes: payable.status,
+                depois: status,
+            })
         }
 
         if (isSafeLockedEdit) {

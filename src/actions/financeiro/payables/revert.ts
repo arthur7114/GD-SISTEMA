@@ -2,7 +2,10 @@
 
 import { ConferenciaStatus } from "@prisma/client"
 
-import { syncPedidoCompraValorRealizado } from "@/actions/pedido_compra/manage-finance-integration"
+import {
+    syncPedidoCompraStatusAposPagamentoInTransaction,
+    syncPedidoCompraValorRealizadoInTransaction,
+} from "@/actions/pedido_compra/manage-finance-integration"
 import { prisma } from "@/lib/prisma"
 import { resolveReversalStatus } from "@/lib/financial/reversal-status"
 
@@ -77,11 +80,15 @@ export async function revertPayable(lancamento_id: number) {
         await tx.lancamento.delete({
             where: { id: lancamento.id },
         })
-    })
 
-    if (bill.pedido_compra_id) {
-        await syncPedidoCompraValorRealizado(bill.pedido_compra_id)
-    }
+        if (bill.pedido_compra_id) {
+            await syncPedidoCompraValorRealizadoInTransaction(tx, bill.pedido_compra_id)
+            await syncPedidoCompraStatusAposPagamentoInTransaction(tx, bill.pedido_compra_id, {
+                antes: bill.status,
+                depois: newStatus,
+            })
+        }
+    })
 
     return true
 }
