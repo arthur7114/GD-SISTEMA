@@ -4,6 +4,10 @@ import { ConferenciaStatus, Prisma, StatusConferencia, StatusFinanceiro, TipoLan
 import { z } from "zod"
 import { getCashFlowSettings } from "@/actions/financeiro/settings/cash-flow"
 import { applyAccountDelta, getSignedAmount } from "@/actions/financeiro/shared/account-balance"
+import {
+    syncPedidoCompraStatusAposPagamentoInTransaction,
+    syncPedidoCompraValorRealizadoInTransaction,
+} from "@/actions/pedido_compra/manage-finance-integration"
 
 const conferenceAccountSchema = z.object({
     conta_bancaria_id: z.number().int().positive(),
@@ -478,6 +482,8 @@ export async function deleteManualTransaction(id: number, userId: number, force 
         const signedAmount = getSignedAmount(lancamento.tipo, lancamento.valor)
         await applyAccountDelta(tx, lancamento.conta_bancaria_id, -signedAmount)
 
+        let pedidoDaConta: { id: number; antes: StatusFinanceiro; depois: StatusFinanceiro } | null = null
+
         // Se estiver atrelado a ContaPagar, decrementa o valor pago e atualiza o status
         if (lancamento.conta_pagar_id) {
             const cp = await tx.contaPagar.findUnique({ where: { id: lancamento.conta_pagar_id } })
@@ -495,6 +501,10 @@ export async function deleteManualTransaction(id: number, userId: number, force 
                         status: newStatus !== cp.status ? newStatus : undefined
                     }
                 })
+
+                if (cp.pedido_compra_id) {
+                    pedidoDaConta = { id: cp.pedido_compra_id, antes: cp.status, depois: newStatus }
+                }
             }
         }
 
@@ -552,6 +562,11 @@ export async function deleteManualTransaction(id: number, userId: number, force 
         await tx.lancamento.delete({
             where: { id }
         })
+
+        if (pedidoDaConta) {
+            await syncPedidoCompraValorRealizadoInTransaction(tx, pedidoDaConta.id)
+            await syncPedidoCompraStatusAposPagamentoInTransaction(tx, pedidoDaConta.id, pedidoDaConta)
+        }
 
         return { deleted: true, id }
     })
