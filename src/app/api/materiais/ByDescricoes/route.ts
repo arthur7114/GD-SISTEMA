@@ -32,7 +32,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "fornecedorId obrigatório" }, { status: 400 })
     }
 
-    const data = await getMateriaisByDescricoesServer(descricoes, fornecedorId)
+    // Item que o fornecedor não tem volta sem preço em vez de derrubar o cálculo
+    // inteiro: o orçamento mostra o aviso "Sem preço na <fornecedor>" e a pessoa
+    // digita o valor. Antes, faltar "Linha 11,5cm" na EPAU dava erro 500.
+    const data = await getMateriaisByDescricoesServer(descricoes, fornecedorId, { strict: false })
     return NextResponse.json(data, { status: 200 })
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao obter materiais por descrições"
