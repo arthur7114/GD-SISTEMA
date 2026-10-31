@@ -110,15 +110,27 @@ type PendingStatusIntegration = {
   source: "drop" | "bulk"
 }
 
+// O jeito de ver a lista fica salvo no navegador. Os filtros valem só enquanto
+// a aba estiver aberta: guardados de um dia para o outro, escondiam pedidos sem
+// ninguém perceber que havia filtro ligado.
 const STORAGE_KEY = "pedido_compra_ui_state_v1"
+const FILTERS_STORAGE_KEY = "pedido_compra_filtros_v1"
 const categories: PurchaseOrderCategoryLabel[] = ["Madeira", "Telha", "Andaime", "Materiais"]
 const statuses = statusList
 
 function loadUIState(): Partial<PedidoCompraUIState> | null {
   if (typeof window === "undefined") return null
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as Partial<PedidoCompraUIState>) : null
+    const view = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<PedidoCompraUIState> | null
+    const filtros = JSON.parse(sessionStorage.getItem(FILTERS_STORAGE_KEY) ?? "null") as Partial<PedidoCompraUIState> | null
+    return {
+      viewMode: view?.viewMode,
+      kanbanGroupBy: view?.kanbanGroupBy,
+      showEmptyColumns: view?.showEmptyColumns,
+      sortBy: view?.sortBy,
+      sortOrder: view?.sortOrder,
+      ...filtros,
+    }
   } catch {
     return null
   }
@@ -126,7 +138,13 @@ function loadUIState(): Partial<PedidoCompraUIState> | null {
 
 function saveUIState(state: PedidoCompraUIState) {
   if (typeof window === "undefined") return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  const { viewMode, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder, ...filtros } = state
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ viewMode, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder }))
+    sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filtros))
+  } catch {
+    // Navegador sem armazenamento: a tela funciona, só não lembra do estado.
+  }
 }
 
 function formatProjectLabel(obraId: number, obrasById: Record<number, ObraSearchItem>) {
@@ -401,7 +419,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     setObraSelected(null)
     setObraQuery("")
     setShowAdvancedFilters(false)
-    if (typeof window !== "undefined") localStorage.removeItem(STORAGE_KEY)
+    if (typeof window !== "undefined") sessionStorage.removeItem(FILTERS_STORAGE_KEY)
   }, [])
 
   const baseFilteredOrders = React.useMemo(() => {
@@ -1186,7 +1204,12 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
             )
           ) : (
             <div className={`${listShellClass} px-6 py-12 text-center text-[#7b705f]`}>
-              <p>Nenhum pedido encontrado</p>
+              <p>{hasActiveFilters ? "Nenhum pedido com os filtros atuais" : "Nenhum pedido encontrado"}</p>
+              {hasActiveFilters ? (
+                <Button type="button" variant="outline" onClick={clearFilters} className="mt-4">
+                  Limpar filtros
+                </Button>
+              ) : null}
             </div>
           )}
 
