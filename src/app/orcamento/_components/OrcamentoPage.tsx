@@ -17,7 +17,9 @@ import {
     Copy,
     ChevronsUpDown,
     Pencil,
+    AlertTriangle,
 } from "lucide-react"
+import { itensSemPreco } from "@/lib/orcamento/itens-sem-preco"
 
 import DadosPessoaisCard from "./DadosPessoaisCard"
 import { FATOR_10X, FATOR_18X } from "@/app/orcamento/_utils/fatoresCartao"
@@ -1096,6 +1098,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         telhas: [],
     })
 
+    // Derivado da tabela: some sozinho quando alguém digita o preço.
+    const semPrecoPorCategoria = useMemo(
+        () => ({
+            madeiras: itensSemPreco(materiais.madeiras),
+            materiaisGerais: itensSemPreco(materiais.materiaisGerais),
+            telhas: itensSemPreco(materiais.telhas),
+        }),
+        [materiais]
+    )
+
     // —— Etapa 4 / Geração —— //
     const [links, setLinks] = useState<LinksState>({})
     const [tituloConfirmado, setTituloConfirmado] = useState(false)
@@ -1374,7 +1386,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 })
             )
 
-            toast.success("Cálculo concluído com sucesso!")
+            const semPreco = [madeirasNew, materGNew, telhasNew].flatMap(lista => itensSemPreco(lista))
+            if (semPreco.length > 0) {
+                toast.warning(`Cálculo concluído, mas ${semPreco.length === 1 ? "1 item ficou" : `${semPreco.length} itens ficaram`} sem preço: ${semPreco.join(", ")}`)
+            } else {
+                toast.success("Cálculo concluído com sucesso!")
+            }
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : "Erro inesperado no cálculo."
             toast.error(message)
@@ -2300,6 +2317,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                             </div>
 
+                            {semPrecoPorCategoria[cat].length > 0 ? (
+                                <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>
+                                        Sem preço{cat === "madeiras" && fornecedorSelObj ? ` na ${fornecedorSelObj.nome}` : ""}:{" "}
+                                        <strong>{semPrecoPorCategoria[cat].join(", ")}</strong>. Esses itens entram com R$ 0 no orçamento.
+                                        Digite o preço na tabela ou cadastre o item no fornecedor.
+                                    </span>
+                                </div>
+                            ) : null}
 
                             {/* Corpo da tabela */}
                             <div className="overflow-x-auto">
