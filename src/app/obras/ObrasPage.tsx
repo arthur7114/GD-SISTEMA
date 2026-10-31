@@ -33,8 +33,9 @@ import type { PedidoCompraVM } from "@/components/obras/pedido-compra/types"
 import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
 import type { ObraInfosVM, ObraStatus, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
-import { createObra, updateObra } from "./lib/api"
+import { createObra, criarAcrescimo, desfazerAcrescimo, updateObra, type NovoAcrescimo } from "./lib/api"
 import { isQuitacaoObrigatoria, validatePaymentPlan } from "./lib/payment-plan"
+import { valorContrato } from "./lib/acrescimos"
 import { composeEnderecoObra } from "./lib/endereco-obra"
 import type { AgendaSegmentInput } from "@/actions/obras/update-agenda"
 
@@ -331,6 +332,7 @@ function hydrateFinanceiro(fin?: Partial<FinanceiroVM>): FinanceiroVM {
         status: fin?.pagamento?.quitacao?.status ?? null,
       },
     },
+    acrescimos: fin?.acrescimos ?? [],
   }
 }
 
@@ -1001,9 +1003,11 @@ export default function ObrasPage({
 
     const ent = fin?.pagamento?.entrada ?? {}
     const qui = fin?.pagamento?.quitacao ?? {}
+    // Entrada e quitação fecham sobre o contrato: acréscimos têm conta própria.
+    const contrato = valorContrato(Number(fin?.valorObra), fin?.acrescimos)
 
     const planIssue = validatePaymentPlan({
-      valorObra: Number(fin?.valorObra),
+      valorObra: contrato,
       entradaValor: Number(ent?.valor),
       quitacaoValor: Number(qui?.valor),
     })
@@ -1025,7 +1029,7 @@ export default function ObrasPage({
     }
 
     // Cliente pagando 100% na entrada não tem quitação: forma e status não se aplicam.
-    if (isQuitacaoObrigatoria({ valorObra: Number(fin?.valorObra), entradaValor: Number(ent?.valor) })) {
+    if (isQuitacaoObrigatoria({ valorObra: contrato, entradaValor: Number(ent?.valor) })) {
       if (isEmpty(qui?.forma)) {
         toast.error("Forma da quitação é obrigatória.")
         focusById("fin.quitacao.forma")
@@ -1299,6 +1303,39 @@ export default function ObrasPage({
       router.refresh()
     } catch (e: unknown) {
       showApiError(e)
+    }
+  }
+
+  // Acréscimo direto na visualização: grava na hora, como a troca de status.
+  async function onAddAcrescimo(input: NovoAcrescimo): Promise<boolean> {
+    if (!obraId) return false
+    try {
+      const { valorObra } = await criarAcrescimo(obraId, input)
+      setFin((curr) => ({ ...curr, valorObra }))
+      toast.success("Acréscimo lançado. A conta a receber já está no Financeiro.")
+      router.refresh()
+      return true
+    } catch (e: unknown) {
+      showApiError(e)
+      return false
+    }
+  }
+
+  async function onUndoAcrescimo(contaId: number): Promise<boolean> {
+    if (!obraId) return false
+    try {
+      const { valorObra } = await desfazerAcrescimo(obraId, contaId)
+      setFin((curr) => ({
+        ...curr,
+        valorObra,
+        acrescimos: (curr.acrescimos ?? []).filter((a) => a.contaId !== contaId),
+      }))
+      toast.success("Acréscimo desfeito.")
+      router.refresh()
+      return true
+    } catch (e: unknown) {
+      showApiError(e)
+      return false
     }
   }
 
@@ -1591,7 +1628,14 @@ export default function ObrasPage({
 
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <Financeiro className="w-full h-full" value={fin} onChange={patchFinanceiro} isEditing={isEditing} />
+        <Financeiro
+          className="w-full h-full"
+          value={fin}
+          onChange={patchFinanceiro}
+          isEditing={isEditing}
+          onAddAcrescimo={mode === "view" && obraId ? onAddAcrescimo : undefined}
+          onUndoAcrescimo={mode === "view" && obraId ? onUndoAcrescimo : undefined}
+        />
 
         <AgendaObra
           key={`agenda-${isEditing ? "edit" : "view"}-${agendaEditorVersion}`}

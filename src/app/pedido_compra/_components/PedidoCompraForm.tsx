@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1184,6 +1185,15 @@ export default function PedidoCompraForm({
                       <SelectItem value="MATERIAIS">Materiais</SelectItem>
                     </SelectContent>
                   </Select>
+                  {/* Compra a mais no meio da obra (ex.: madeira extra): entra como "extra" no Orçado vs Realizado. */}
+                  <label htmlFor="naoPrevisto" className="flex items-center gap-2 pt-1 text-sm text-foreground">
+                    <Checkbox
+                      id="naoPrevisto"
+                      checked={!!formData.naoPrevisto}
+                      onCheckedChange={(checked) => setFormData((previous) => ({ ...previous, naoPrevisto: checked === true }))}
+                    />
+                    Não previsto no orçamento
+                  </label>
                 </div>
 
                 <div className="space-y-2">
@@ -1354,6 +1364,7 @@ export default function PedidoCompraForm({
                 <ReadOnlyField label="Valor realizado" value={formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : undefined} highlight />
                 <ReadOnlyField label="Frete" value={formData.frete ? formatMoney(Number(formData.frete)) : undefined} />
                 <ReadOnlyField label="Data de entrega" value={formData.dataEntrega ? formatDateOnlyLongPtBr(formData.dataEntrega) : undefined} />
+                {formData.naoPrevisto ? <ReadOnlyField label="Orçamento" value="Compra não prevista (extra)" /> : null}
               </div>
             ) : (
               <div className={sectionGridClass}>
