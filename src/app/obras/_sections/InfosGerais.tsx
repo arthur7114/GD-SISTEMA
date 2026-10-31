@@ -51,6 +51,8 @@ type Props = {
   telhaOptions: Option[]
   onEditCliente: () => void
   obraId?: number | null
+  /** Troca o status direto na tela de visualização, sem entrar em "Editar". */
+  onQuickStatusChange?: (status: ObraStatus, dataConclusao: string | null) => Promise<void>
 }
 
 const STATUS_OPTIONS: StatusOption<ObraStatus>[] = [
@@ -99,6 +101,7 @@ export default function InfosGerais({
   telhaOptions,
   onEditCliente,
   obraId,
+  onQuickStatusChange,
 }: Props) {
   const dims = useMemo(
     () => ({
@@ -123,22 +126,37 @@ export default function InfosGerais({
 
   const [isConclusionModalOpen, setIsConclusionModalOpen] = useState(false)
   const [conclusionDate, setConclusionDate] = useState<Date | undefined>(new Date())
+  const [savingStatus, setSavingStatus] = useState(false)
+
+  // Fora da edição, o status grava na hora; na edição, entra no "Salvar" como antes.
+  const quickStatus = !isEditing && !!onQuickStatusChange && !!obraId
+
+  const applyStatus = async (status: ObraStatus, dataConclusao: string | null) => {
+    if (isEditing || !onQuickStatusChange) {
+      onChange(status === "Finalizado" ? { status, dataConclusao } : { status })
+      return
+    }
+    setSavingStatus(true)
+    try {
+      await onQuickStatusChange(status, dataConclusao)
+    } finally {
+      setSavingStatus(false)
+    }
+  }
 
   const handleStatusChange = (newStatus: ObraStatus) => {
-    if (newStatus === "Finalizado" && value.status !== "Finalizado") {
+    if (newStatus === value.status) return
+    if (newStatus === "Finalizado") {
       setConclusionDate(new Date())
       setIsConclusionModalOpen(true)
     } else {
-      onChange({ status: newStatus })
+      void applyStatus(newStatus, null)
     }
   }
 
   const confirmConclusion = () => {
-    onChange({
-      status: "Finalizado",
-      dataConclusao: conclusionDate ? format(conclusionDate, "yyyy-MM-dd") : null,
-    })
     setIsConclusionModalOpen(false)
+    void applyStatus("Finalizado", conclusionDate ? format(conclusionDate, "yyyy-MM-dd") : null)
   }
 
   const handleCopyClientInfo = async () => {
@@ -227,9 +245,10 @@ export default function InfosGerais({
                 options={STATUS_OPTIONS}
                 value={value.status ?? null}
                 onChange={handleStatusChange}
-                mode={isEditing ? "dynamic" : "static"}
+                mode={isEditing || quickStatus ? "dynamic" : "static"}
                 staticVariant="badge"
                 size="lg"
+                disabled={savingStatus}
               />
             </div>
           </div>

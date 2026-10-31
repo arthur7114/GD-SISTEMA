@@ -32,7 +32,7 @@ import { PedidoCompraCardSection } from "@/components/obras/pedido-compra/Pedido
 import type { PedidoCompraVM } from "@/components/obras/pedido-compra/types"
 import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
-import type { ObraInfosVM, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
+import type { ObraInfosVM, ObraStatus, CreateObraPayload, UpdateObraPayload, OrdemServicoPayload } from "./lib/types"
 import { createObra, updateObra } from "./lib/api"
 import { isQuitacaoObrigatoria, validatePaymentPlan } from "./lib/payment-plan"
 import { composeEnderecoObra } from "./lib/endereco-obra"
@@ -625,6 +625,15 @@ export default function ObrasPage({
     const fromDto = Array.isArray(pedidosCompraInit) ? pedidosCompraInit.map(dtoToPedidoVM) : []
     setPedidos(fromDto)
   }, [pedidosCompraInit, mode])
+
+  // Depois de um router.refresh() (ex.: finalizar a obra pelo status, que dá
+  // baixa nos pagamentos), o financeiro mostra o que está no banco. Em edição,
+  // não pisa no que o usuário está digitando.
+  useEffect(() => {
+    if (mode !== "view" || isEditing) return
+    setFin(hydrateFinanceiro(financeiroInit))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [financeiroInit, mode])
 
   useEffect(() => {
     setAgendaSegments([])
@@ -1279,6 +1288,20 @@ export default function ObrasPage({
     }
   }
 
+  // Troca de status direto na visualização: grava só o status (e a data de
+  // conclusão, ao finalizar), passando pelas mesmas regras do "Salvar".
+  async function onQuickStatusChange(status: ObraStatus, dataConclusao: string | null) {
+    if (!obraId) return
+    try {
+      await updateObra(obraId, { obra: { status, ...(dataConclusao ? { data_conclusao: dataConclusao } : {}) } })
+      setVm((curr) => ({ ...curr, status, ...(dataConclusao ? { dataConclusao } : {}) }))
+      toast.success(`Status alterado para "${status}".`)
+      router.refresh()
+    } catch (e: unknown) {
+      showApiError(e)
+    }
+  }
+
   function onCancel() {
     setVm(hydrateInfos(initial))
 
@@ -1546,6 +1569,7 @@ export default function ObrasPage({
         telhaOptions={telhaOptions}
         onEditCliente={onEditCliente}
         obraId={obraId ?? null}
+        onQuickStatusChange={mode === "view" ? onQuickStatusChange : undefined}
       />
 
       <div className="mt-6">
