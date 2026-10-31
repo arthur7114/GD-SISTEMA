@@ -18,6 +18,8 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import type { ContadorMilhaoDTO } from "@/lib/marcos/contador-milhao"
+import { ContadorMilhaoCard } from "./ContadorMilhaoCard"
 
 type HomeUltimaObraDTO = {
   id: number
@@ -59,6 +61,8 @@ type Props = {
     ultimasObras: HomeUltimaObraDTO[]
     ultimosOrcamentos: HomeUltimoOrcamentoDTO[]
   }
+  /** Só chega para ADMIN e DEV. */
+  contador?: ContadorMilhaoDTO | null
 }
 
 function formatBRL(v: number) {
@@ -73,7 +77,7 @@ function formatPct(v: number | null) {
   return `${sign}${v.toFixed(0)}%`
 }
 
-export default function HomeClient({ initial }: Props) {
+export default function HomeClient({ initial, contador }: Props) {
   const router = useRouter()
   const { indicadores, ultimasObras, ultimosOrcamentos } = initial
 
@@ -206,6 +210,12 @@ export default function HomeClient({ initial }: Props) {
             })}
           </div>
         </section>
+
+        {contador && (
+          <section>
+            <ContadorMilhaoCard contador={contador} />
+          </section>
+        )}
 
         {/* Quick Actions */}
         <section>

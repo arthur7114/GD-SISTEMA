@@ -1,0 +1,75 @@
+import { Prisma } from "@prisma/client"
+
+import { getTodayDateOnly } from "@/lib/date-only"
+import { EXCLUDED_FINANCIAL_GROUP_NAMES } from "@/lib/financial/fixed-category-taxonomy"
+import { prisma } from "@/lib/prisma"
+import {
+  calcularContador,
+  mesesFaltando,
+  montarSerie,
+  type ContadorMilhaoDTO,
+  type MesFaturamento,
+} from "@/lib/marcos/contador-milhao"
+import { HISTORICO_FATURAMENTO, INICIO_CADASTRO_COMPLETO, INICIO_GD } from "@/lib/marcos/historico-faturamento"
+
+type LinhaMes = { mes: string; faturamento: number; lucro: number; obras: number }
+
+/**
+ * Faturamento por mês da obra (`valor_obra` pela `data_criacao`, a mesma regra
+ * do relatório de vendas) e lucro das obras já finalizadas: o que entrou no
+ * centro de custo da obra menos o que saiu dele, como no Orçado vs Realizado.
+ */
+async function apurarMesesDoSistema(): Promise<LinhaMes[]> {
+  const desde = `${INICIO_CADASTRO_COMPLETO}-01`
+  return prisma.$queryRaw<LinhaMes[]>(Prisma.sql`
+    WITH resultado_obra AS (
+      SELECT
+        cc.obra_id,
+        SUM(CASE WHEN l.tipo = 'Receita' THEN l.valor ELSE 0 END) AS receita,
+        SUM(CASE
+              WHEN l.tipo = 'Despesa'
+               AND COALESCE(pai.nome, cat.nome) NOT IN (${Prisma.join(EXCLUDED_FINANCIAL_GROUP_NAMES)})
+              THEN l.valor ELSE 0
+            END) AS custo
+      FROM lancamentos l
+      INNER JOIN centros_custo cc ON cc.id = l.centro_custo_id
+      INNER JOIN categorias cat ON cat.id = l.categoria_id
+      LEFT JOIN categorias pai ON pai.id = cat.categoria_pai_id
+      WHERE cc.obra_id IS NOT NULL
+      GROUP BY cc.obra_id
+    )
+    SELECT
+      to_char(o.data_criacao, 'YYYY-MM') AS mes,
+      COALESCE(SUM(o.valor_obra), 0)::float AS faturamento,
+      COALESCE(SUM(r.receita - r.custo) FILTER (WHERE o.status = 'Finalizado'), 0)::float AS lucro,
+      COUNT(*)::int AS obras
+    FROM obras o
+    LEFT JOIN resultado_obra r ON r.obra_id = o.id
+    WHERE o.data_criacao >= ${desde}::date
+    GROUP BY 1
+    ORDER BY 1
+  `)
+}
+
+export async function getContadorMilhaoDB(): Promise<ContadorMilhaoDTO> {
+  const linhas = await apurarMesesDoSistema()
+  const sistema: MesFaturamento[] = linhas.map((linha) => ({
+    mes: linha.mes,
+    faturamento: Number(linha.faturamento),
+    lucro: Number(linha.lucro),
+  }))
+
+  const historicoFaltando = mesesFaltando(HISTORICO_FATURAMENTO, INICIO_GD, INICIO_CADASTRO_COMPLETO)
+  const completo = historicoFaltando.length === 0
+  // Histórico pela metade daria milhão e recorde errados: só entra inteiro.
+  const serie = completo ? montarSerie(HISTORICO_FATURAMENTO, sistema, INICIO_CADASTRO_COMPLETO) : sistema
+  const mesAtual = getTodayDateOnly().slice(0, 7)
+
+  return {
+    ...calcularContador(serie, mesAtual),
+    mesAtual,
+    completo,
+    historicoFaltando,
+    obrasNoSistema: linhas.reduce((soma, linha) => soma + Number(linha.obras), 0),
+  }
+}
