@@ -90,3 +90,40 @@ export async function updateObra(id: string | number, payload: UpdateObraPayload
 
   return data as UpdateObraResponse
 }
+
+export type NovoAcrescimo = {
+  descricao: string
+  valor: number
+  forma: string
+  vencimento: string
+}
+
+export type AcrescimoResposta = { contaId: number; valorObra: number }
+
+async function acrescimoRequest(url: string, init: RequestInit, fallback: string): Promise<AcrescimoResposta> {
+  const r = await fetch(url, init)
+  const { data, text, isJson } = await parseBody<ApiErrorBody & { data?: AcrescimoResposta }>(r)
+  if (!r.ok) {
+    raiseApiError(isJson ? data : null, fallback, "UNKNOWN", text, r.status)
+  }
+  if (!isJson || !data?.data) {
+    raiseApiError(null, "Resposta inválida do servidor", "INVALID_RESPONSE", text, r.status)
+  }
+  return data.data
+}
+
+export function criarAcrescimo(obraId: string | number, input: NovoAcrescimo) {
+  return acrescimoRequest(
+    `/api/obras/${obraId}/acrescimos`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) },
+    "Falha ao lançar o acréscimo",
+  )
+}
+
+export function desfazerAcrescimo(obraId: string | number, contaId: number) {
+  return acrescimoRequest(
+    `/api/obras/${obraId}/acrescimos/${contaId}`,
+    { method: "DELETE" },
+    "Falha ao desfazer o acréscimo",
+  )
+}

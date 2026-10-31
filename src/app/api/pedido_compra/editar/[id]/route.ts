@@ -92,6 +92,10 @@ export async function PUT(
       descricao: body.descricao ?? null,
       observacoes: body.observacoes ?? null,
 
+      // Compra fora do orçamento (ex.: madeira a mais): entra como extra no Orçado vs Realizado.
+      nao_previsto: body.nao_previsto === true,
+      motivo_extra: body.motivo_extra ?? null,
+
       fornecedor_id: body.fornecedor_id != null ? Number(body.fornecedor_id) : null,
 
       data_entrega: body.data_entrega ?? null,

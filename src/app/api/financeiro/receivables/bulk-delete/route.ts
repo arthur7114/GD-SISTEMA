@@ -4,6 +4,7 @@ import { z } from "zod"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { OPEN_FINANCIAL_STATUSES } from "@/actions/financeiro/shared/open-status"
+import { isOrigemAcrescimo } from "@/app/obras/lib/acrescimos"
 
 const bulkDeleteSchema = z.object({
     conta_ids: z.array(z.number().int().positive()).min(1),
@@ -30,6 +31,7 @@ export async function DELETE(req: Request) {
                 id: true,
                 valor_recebido: true,
                 orcamento_id: true,
+                origem_obra_tipo: true,
                 lancamentos: {
                     select: { id: true },
                     take: 1,
@@ -46,7 +48,8 @@ export async function DELETE(req: Request) {
         }
 
         const blockedIds = receivables
-            .filter((receivable) => Number(receivable.valor_recebido) > 0 || receivable.lancamentos.length > 0 || receivable.orcamento_id !== null)
+            // Acréscimo de obra sai pela obra (ou um por um), que acerta o valor da obra.
+            .filter((receivable) => Number(receivable.valor_recebido) > 0 || receivable.lancamentos.length > 0 || receivable.orcamento_id !== null || isOrigemAcrescimo(receivable.origem_obra_tipo))
             .map((receivable) => receivable.id)
 
         if (blockedIds.length > 0) {

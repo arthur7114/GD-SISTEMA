@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { OPEN_FINANCIAL_STATUSES } from "@/actions/financeiro/shared/open-status"
 import { reverseLancamentosBalance } from "@/actions/financeiro/shared/account-balance"
 import { isAdminOrDev } from "@/lib/rbac"
+import { removerAcrescimoDoValorDaObra } from "@/actions/obras/acrescimos"
 import { ZodError } from "zod"
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -100,6 +101,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
                 },
             })
 
+            // Acréscimo de obra apagado sai também do valor da obra.
+            await removerAcrescimoDoValorDaObra(tx, conta, userId)
             await tx.contaReceber.delete({ where: { id: contaId } })
         })
         return NextResponse.json({ success: true, forced: true })
@@ -119,6 +122,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
     await prisma.$transaction(async (tx) => {
         const conta = await tx.contaReceber.delete({ where: { id: contaId } })
+        // Acréscimo de obra apagado sai também do valor da obra.
+        await removerAcrescimoDoValorDaObra(tx, conta, userId)
         await tx.auditLog.create({
             data: {
                 action: "CONTA_RECEBER_DELETE",

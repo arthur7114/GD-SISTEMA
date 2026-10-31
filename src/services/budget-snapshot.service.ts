@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma"
-import { PedidoCategoria, Prisma } from "@prisma/client"
+import { PedidoCategoria, Prisma, StatusFinanceiro } from "@prisma/client"
 import { fatorCartao } from "@/app/orcamento/_utils/fatoresCartao"
+import { ACRESCIMO_ORIGEM_PREFIXO } from "@/app/obras/lib/acrescimos"
 
 type Decimalish = Prisma.Decimal | number | string | null | undefined
-type BudgetSnapshotClient = Pick<typeof prisma, "auditLog" | "obra_budget_snapshot" | "obras">
+type BudgetSnapshotClient = Pick<typeof prisma, "auditLog" | "obra_budget_snapshot" | "obras" | "contaReceber">
 const DERIVED_BUDGET_FIELDS = [
     "comissao_previsto",
     "frete_previsto",
@@ -16,7 +17,7 @@ const DERIVED_BUDGET_FIELDS = [
  * Taxa de cartão de um pagamento: o valor digitado já é o parcelado,
  * então a parte à vista é valor ÷ fator e a taxa é a diferença.
  */
-function cardFeeForPayment(valor: Decimalish, forma: string | null | undefined) {
+export function cardFeeForPayment(valor: Decimalish, forma: string | null | undefined) {
     const fator = fatorCartao(forma)
     if (fator <= 1) return 0
     const total = Number(asDecimal(valor).toString())
@@ -371,9 +372,19 @@ export const BudgetSnapshotService = {
                 ? isTelhaMaterial(material) && matchesSelectedTelha(material, selectedTelha)
                 : false
         )
+        // Acréscimos pagos no cartão também têm taxa; o valor deles já está no valor da obra.
+        const acrescimos = await client.contaReceber.findMany({
+            where: {
+                obra_id: obraId,
+                origem_obra_tipo: { startsWith: `${ACRESCIMO_ORIGEM_PREFIXO}-` },
+                status: { not: StatusFinanceiro.CANCELADO },
+            },
+            select: { valor_total: true, forma_pagamento_origem: true },
+        })
         const taxaCartaoPrevista =
             cardFeeForPayment(obra.pagamento_entrada, obra.forma_pagamento_entrada) +
-            cardFeeForPayment(obra.pagamento_quitacao, obra.forma_pagamento_quitacao)
+            cardFeeForPayment(obra.pagamento_quitacao, obra.forma_pagamento_quitacao) +
+            acrescimos.reduce((soma, conta) => soma + cardFeeForPayment(conta.valor_total, conta.forma_pagamento_origem), 0)
 
         const andaimePrevisto = sumMaterials(isAndaimeMaterial)
         const materiaisPrevisto = obra.orcamento?.totais_materiais_preco ?? sumMaterials(
