@@ -41,7 +41,7 @@ import type { AgendaSegmentInput } from "@/actions/obras/update-agenda"
 import ClienteModal from "@/components/modals/ClienteModal"
 import { uploadImagensObra } from "./lib/upload-imagens"
 import { gerarContratoN8nESalvar } from "./lib/useGerarContrato"
-import { gerarOrdemServicoWebhook } from "@/actions/obras/gerar-ordem-servico"
+import { gerarOrdemServico } from "@/actions/obras/gerar-ordem-servico"
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { deleteObraDB } from "@/actions/obras/delete-obra-db"
@@ -831,7 +831,7 @@ export default function ObrasPage({
     if (!obraId) return
     const toastId = toast.loading("Gerando ordem de serviço...")
     try {
-      const res = await gerarOrdemServicoWebhook(obraId)
+      const res = await gerarOrdemServico(obraId)
       if (res.success) {
         toast.success("Ordem de serviço gerada com sucesso!", { id: toastId })
         if (res.url) {
