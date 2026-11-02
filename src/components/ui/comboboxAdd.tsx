@@ -92,7 +92,7 @@ export function ComboboxAdd({
           disabled={disabled}
           className={cn(
             widthClass,
-            "h-8 text-sm justify-between rounded-xl px-3",
+            "h-8 text-sm justify-between rounded-xl border-input px-3",
             "focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none",
             variantToClasses[colorVariant],
             buttonClassName

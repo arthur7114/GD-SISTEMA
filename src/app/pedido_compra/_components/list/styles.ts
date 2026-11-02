@@ -29,7 +29,7 @@ export const listSubtleButtonClass =
   "h-9 rounded-lg border border-[#ddd7cc] bg-[#f7f4ec] text-[#393316] hover:bg-[#f1ecdf]"
 
 export const listControlClass =
-  "h-9 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
+  "h-9 rounded-lg border-input bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
 
 export const listMutedButtonClass =
   "h-9 rounded-lg border border-[#ddd7cc] bg-white px-3 text-[#2c201b] hover:bg-[#f7f4ec]"

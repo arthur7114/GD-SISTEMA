@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { revertPayable } from "@/actions/financeiro/payables/revert"
 import { ContaAnexos } from "@/components/financeiro/ContaAnexos"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -46,7 +46,7 @@ const shellClassName =
 
 const panelClassName = "rounded-xl border border-[#ece6db] bg-[#faf8f3]"
 const fieldClassName =
-    "h-9 rounded-lg border-[#d9d3c8] bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
+    "h-9 rounded-lg border-input bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
 const labelClassName = "text-sm font-medium text-[#2c201b]"
 
 function toInputDate(value?: string | null) {
@@ -301,12 +301,12 @@ export default function PayableEditorDialog({
                 <div className="flex max-h-[90vh] flex-col">
                     <div className="flex items-start justify-between border-b border-[#e7e0d4] px-5 py-4">
                         <div className="space-y-1">
-                            <h2 className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
+                            <DialogTitle className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
                                 {isEdit ? "Conta a pagar" : "Nova conta a pagar"}
-                            </h2>
-                            <p className="text-sm text-[#6f6556]">
+                            </DialogTitle>
+                            <DialogDescription className="text-sm text-[#6f6556]">
                                 {isEdit ? "Atualize os dados do lançamento financeiro." : "Cadastre a conta manualmente."}
-                            </p>
+                            </DialogDescription>
                         </div>
 
                         <button
@@ -534,7 +534,7 @@ export default function PayableEditorDialog({
                                     items={supplierItems}
                                     placeholder="Selecionar fornecedor"
                                     searchPlaceholder="Buscar fornecedor"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
                                     disabled={!safeEditable || submitting}
                                 />
                             </div>
@@ -547,7 +547,7 @@ export default function PayableEditorDialog({
                                     items={categoryItems}
                                     placeholder="Selecionar categoria"
                                     searchPlaceholder="Buscar categoria"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
                                     disabled={!safeEditable || submitting}
                                 />
                             </div>
@@ -571,7 +571,7 @@ export default function PayableEditorDialog({
                                     items={centroCustoItems}
                                     placeholder="Selecionar centro de custo"
                                     searchPlaceholder="Buscar centro de custo"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
                                     disabled={!safeEditable || submitting}
                                 />
                             </div>
@@ -607,7 +607,7 @@ export default function PayableEditorDialog({
                                     onChange={(event) => setObservacoes(event.target.value)}
                                     rows={4}
                                     placeholder="Observações internas do lançamento"
-                                    className="rounded-lg border-[#d9d3c8] bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
+                                    className="rounded-lg border-input bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
                                     disabled={!safeEditable || submitting}
                                 />
                             </div>

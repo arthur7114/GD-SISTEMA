@@ -220,7 +220,7 @@ export default function InfosGerais({
               {isEditing ? (
                 <div className="flex flex-col gap-2">
                   <Input
-                    className="text-2xl font-bold h-auto py-2 px-0 border-0 border-b border-marromClaro/50 rounded-none focus-visible:ring-0 focus-visible:border-marromEscuro bg-transparent placeholder:text-muted-foreground/50"
+                    className="text-2xl font-bold h-auto py-2 px-0 border-0 border-b border-input rounded-none focus-visible:ring-0 focus-visible:border-marromEscuro bg-transparent placeholder:text-muted-foreground/50"
                     value={value.titulo ?? ""}
                     placeholder="Nome do Cliente [Bairro - Cidade]"
                     onChange={(e) => onChange({ titulo: e.target.value ?? "" })}
@@ -336,7 +336,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.largura ?? 0}
                             onChange={(e) => onChange({ largura: Number(e.target.value || 0) })}
                           />
@@ -351,7 +351,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimento ?? 0}
                             onChange={(e) => onChange({ comprimento: Number(e.target.value || 0) })}
                           />
@@ -374,7 +374,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.larguraMaior ?? 0}
                             onChange={(e) => onChange({ larguraMaior: Number(e.target.value || 0) })}
                           />
@@ -388,7 +388,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.larguraMenor ?? 0}
                             onChange={(e) => onChange({ larguraMenor: Number(e.target.value || 0) })}
                           />
@@ -402,7 +402,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimentoMaior ?? 0}
                             onChange={(e) => onChange({ comprimentoMaior: Number(e.target.value || 0) })}
                           />
@@ -416,7 +416,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimentoMenor ?? 0}
                             onChange={(e) => onChange({ comprimentoMenor: Number(e.target.value || 0) })}
                           />

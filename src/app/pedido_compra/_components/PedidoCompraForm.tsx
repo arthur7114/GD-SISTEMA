@@ -116,9 +116,9 @@ type Props = {
 }
 
 const emptyMateriaisByTipo: MateriaisByTipo = { madeira: [], telha: [], geral: [], andaime: [] }
-const compactControlClass = `${listControlClass} h-9 rounded-xl border-[#d9d3c8] bg-white`
+const compactControlClass = `${listControlClass} h-9 rounded-xl border-input bg-white`
 const compactTextareaClass =
-  "min-h-[92px] rounded-xl border-[#d9d3c8] bg-white px-3 py-2 text-sm text-[#2c201b] shadow-xs focus-visible:ring-[#393316]/15"
+  "min-h-[92px] rounded-xl border-input bg-white px-3 py-2 text-sm text-[#2c201b] shadow-xs focus-visible:ring-[#393316]/15"
 const labelClass = "text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground"
 const sectionGridClass = "grid gap-4 md:grid-cols-2 xl:grid-cols-4"
 
@@ -1595,7 +1595,7 @@ export default function PedidoCompraForm({
                             onSelect={(value) => onSelectMaterialForItem(item.clientId, value)}
                             showEmptyOption={false}
                             colorVariant="white-brown"
-                            buttonClassName="h-9 justify-between rounded-xl border border-[#d9d3c8] bg-white text-sm text-[#2c201b]"
+                            buttonClassName="h-9 justify-between rounded-xl border border-input bg-white text-sm text-[#2c201b]"
                           />
                         </div>
 

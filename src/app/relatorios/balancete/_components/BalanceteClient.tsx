@@ -307,7 +307,7 @@ export default function BalanceteClient({ initialData, costCenters }: Props) {
                                             type="date"
                                             value={startDate}
                                             onChange={e => setStartDate(e.target.value)}
-                                            className="h-9 w-[135px] border-marromClaro/30 focus-visible:ring-marromEscuro/20 bg-marromClaro/5 text-xs font-mono text-marromEscuro"
+                                            className="h-9 w-[135px] focus-visible:ring-marromEscuro/20 bg-marromClaro/5 text-xs font-mono text-marromEscuro"
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -316,7 +316,7 @@ export default function BalanceteClient({ initialData, costCenters }: Props) {
                                             type="date"
                                             value={endDate}
                                             onChange={e => setEndDate(e.target.value)}
-                                            className="h-9 w-[135px] border-marromClaro/30 focus-visible:ring-marromEscuro/20 bg-marromClaro/5 text-xs font-mono text-marromEscuro"
+                                            className="h-9 w-[135px] focus-visible:ring-marromEscuro/20 bg-marromClaro/5 text-xs font-mono text-marromEscuro"
                                         />
                                     </div>
                                 </div>
@@ -325,7 +325,7 @@ export default function BalanceteClient({ initialData, costCenters }: Props) {
                                 <div className="w-full sm:w-[250px] space-y-1">
                                     <Label className="text-[10px] uppercase tracking-wider text-marromEscuro/60 font-bold">Centro de Custo</Label>
                                     <Select value={costCenterId} onValueChange={setCostCenterId} disabled={loading}>
-                                        <SelectTrigger className="h-9 border-marromClaro/30 focus:ring-marromEscuro/20 bg-marromClaro/5 text-xs text-marromEscuro">
+                                        <SelectTrigger className="h-9 focus:ring-marromEscuro/20 bg-marromClaro/5 text-xs text-marromEscuro">
                                             <SelectValue placeholder="Todos os Centros" />
                                         </SelectTrigger>
                                         <SelectContent>

@@ -25,10 +25,10 @@ export const operationalListGhostButtonClass =
   "h-9 rounded-lg px-3 text-[#6f6556] shadow-none hover:bg-[#f3efe6] hover:text-[#2c201b]"
 
 export const operationalListControlClass =
-  "h-9 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
+  "h-9 rounded-lg border-input bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
 
 export const operationalListSearchInputClass =
-  "h-10 rounded-lg border-[#d9d3c8] bg-white pl-9 pr-3 text-sm text-[#2c201b] placeholder:text-[#9a8f7c] focus-visible:ring-[#393316]/15"
+  "h-10 rounded-lg border-input bg-white pl-9 pr-3 text-sm text-[#2c201b] placeholder:text-[#9a8f7c] focus-visible:ring-[#393316]/15"
 
 export const operationalListChipClass =
   "h-6 rounded-md border-[#ddd7cc] bg-[#f6f4ef] px-2 text-[11px] font-medium text-[#5f584c]"

@@ -7,7 +7,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -394,10 +394,10 @@ export default function TransactionEditorDialog({
                 <div className="flex max-h-[90vh] flex-col">
                     <div className="flex items-start justify-between border-b border-[#e7e0d4] px-5 py-4">
                         <div className="space-y-1">
-                            <h2 className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
+                            <DialogTitle className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
                                 {isCreateMode ? "Incluir transação" : `Lançamento #${item.id}`}
-                            </h2>
-                            <p className="text-sm text-[#6f6556]">
+                            </DialogTitle>
+                            <DialogDescription className="text-sm text-[#6f6556]">
                                 {isCreateMode
                                     ? isTransferMode
                                         ? "Transfira valores entre contas mantendo a saída e a entrada sincronizadas."
@@ -407,7 +407,7 @@ export default function TransactionEditorDialog({
                                         : canEditDirectly
                                             ? "Edite o lançamento diretamente enquanto ele ainda estiver aberto para alteração."
                                             : "Consulte a origem e as restrições operacionais deste lançamento."}
-                            </p>
+                            </DialogDescription>
                         </div>
 
                         <button
