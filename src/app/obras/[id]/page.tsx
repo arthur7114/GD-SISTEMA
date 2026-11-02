@@ -15,6 +15,7 @@ import { listarComponentesDB } from "@/actions/componentes-db/componentes-db"
 import { listarMateriaisGerais, listarTelhas } from "@/actions/materiais-db/materiais-db"
 import { detalharObraDB, AppError } from "@/actions/obras/detalhar-obra"
 import { listarAcrescimosObra } from "@/actions/obras/acrescimos"
+import { carregarSaldoQuitacao } from "@/services/ordem-servico/carregar-ordem-servico"
 import { ssrJSON } from "@/lib/ssrFetch"
 import { extractLogradouro } from "../lib/endereco-obra"
 
@@ -233,6 +234,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
     equipesJson,
     cidadesRaw,
     acrescimos,
+    saldoQuitacao,
   ] = await Promise.all([
     ssrJSON<any>("/api/tipos-obra?page=1&pageSize=100"),
     listarComponentesDB(),
@@ -244,6 +246,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
     ssrJSON<any>("/api/equipes?page=1&pageSize=200"),
     ssrJSON<any>("/api/cidades"),
     listarAcrescimosObra(obraId),
+    carregarSaldoQuitacao(obraId),
   ])
 
   const cidades = normalizeCidades(cidadesRaw)
@@ -434,6 +437,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
       equipesList={equipesList}
       anexosInit={anexosInit}
       financeiroInit={financeiroInit}
+      saldoQuitacao={saldoQuitacao}
       execucaoInit={execucaoInit}
       cidades={cidades}
       ordemServicoId={ordemServicoId}

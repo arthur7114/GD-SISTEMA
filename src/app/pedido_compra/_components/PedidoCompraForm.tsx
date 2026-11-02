@@ -1185,15 +1185,23 @@ export default function PedidoCompraForm({
                       <SelectItem value="MATERIAIS">Materiais</SelectItem>
                     </SelectContent>
                   </Select>
-                  {/* Compra a mais no meio da obra (ex.: madeira extra): entra como "extra" no Orçado vs Realizado. */}
-                  <label htmlFor="naoPrevisto" className="flex items-center gap-2 pt-1 text-sm text-foreground">
+                  {/* Compra a mais no meio da obra (ex.: madeira extra): entra como "extra" no Orçado vs Realizado.
+                      A linha inteira é clicável e tem 44 px no celular. */}
+                  <label
+                    htmlFor="naoPrevisto"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground sm:min-h-8"
+                  >
                     <Checkbox
                       id="naoPrevisto"
                       checked={!!formData.naoPrevisto}
+                      aria-describedby="naoPrevisto-dica"
                       onCheckedChange={(checked) => setFormData((previous) => ({ ...previous, naoPrevisto: checked === true }))}
                     />
                     Não previsto no orçamento
                   </label>
+                  <p id="naoPrevisto-dica" className="text-xs text-muted-foreground">
+                    Marque quando a compra não estava no orçamento, como a madeira de um acréscimo.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

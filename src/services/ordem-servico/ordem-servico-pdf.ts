@@ -59,6 +59,17 @@ export function quebrarLinhas(texto: string, font: PDFFont, size: number, largur
     return linhas
 }
 
+/** Uma linha só: o que não cabe termina em reticências, para ninguém ler um valor cortado como inteiro. */
+export function cortarComReticencias(texto: string, font: PDFFont, size: number, largura: number) {
+    const limpo = paraWinAnsi(texto).replace(/\s+/g, " ").trim()
+    if (font.widthOfTextAtSize(limpo, size) <= largura) return limpo
+
+    const reticencias = "..."
+    let corte = limpo.length
+    while (corte > 0 && font.widthOfTextAtSize(`${limpo.slice(0, corte).trimEnd()}${reticencias}`, size) > largura) corte--
+    return `${limpo.slice(0, corte).trimEnd()}${reticencias}`
+}
+
 type Fontes = { regular: PDFFont; negrito: PDFFont }
 
 class Layout {
@@ -165,9 +176,16 @@ function desenharCabecalho(layout: Layout, os: OrdemServico, logo: PDFImage | nu
     const numeroSize = 15
     const numeroLargura = fontes.negrito.widthOfTextAtSize(paraWinAnsi(os.numero), numeroSize)
     layout.texto(os.numero, MARGEM + LARGURA - numeroLargura, topo - 24, numeroSize, { negrito: true, cor: BRONZE })
-    const gerada = `Gerada em ${os.geradaEm}`
-    const geradaLargura = fontes.regular.widthOfTextAtSize(paraWinAnsi(gerada), 8.5)
-    layout.texto(gerada, MARGEM + LARGURA - geradaLargura, topo - 40, 8.5, { cor: MUTED })
+
+    // O PDF é montado a cada acesso ao link: vale quem imprimiu e quando, não um "autor".
+    // Nome comprido encurta; a data fica sempre inteira.
+    const impressaSize = 8.5
+    const larguraMaxima = 300
+    const moldura = (nome: string) => `Impressa por ${nome} em ${os.impressaEm}`
+    const larguraNome = larguraMaxima - fontes.regular.widthOfTextAtSize(paraWinAnsi(moldura("")), impressaSize)
+    const impressa = moldura(cortarComReticencias(os.impressaPor, fontes.regular, impressaSize, larguraNome))
+    const impressaLargura = fontes.regular.widthOfTextAtSize(paraWinAnsi(impressa), impressaSize)
+    layout.texto(impressa, MARGEM + LARGURA - impressaLargura, topo - 40, impressaSize, { cor: MUTED })
 
     layout.y = topo - 70
     layout.page.drawLine({
@@ -179,22 +197,51 @@ function desenharCabecalho(layout: Layout, os: OrdemServico, logo: PDFImage | nu
     layout.y -= 14
 }
 
-function desenharAvisoCartao(layout: Layout, os: OrdemServico, fontes: Fontes) {
+/**
+ * Texto do aviso de cartão: a quitação e, abaixo dela, uma linha por acréscimo
+ * no cartão com saldo. Sem a quitação no cartão, o aviso sai só com os acréscimos.
+ */
+export function textoAvisoCartao(os: Pick<OrdemServico, "cobrancaCartao" | "acrescimosCartao">) {
     const cobranca = os.cobrancaCartao
-    if (!cobranca) return
+    const acrescimos = os.acrescimosCartao
+    if (!cobranca && acrescimos.length === 0) return null
 
-    const parcelas = cobranca.parcelas === 1
-        ? "à vista (1x)"
-        : `em ${cobranca.parcelas}x de ${formatCurrency(cobranca.valorParcela)}`
-    const titulo = "ATENÇÃO: QUITAÇÃO NO CARTÃO DE CRÉDITO"
-    const corpo =
-        `Cobrar ${formatCurrency(cobranca.valor)} no cartão de crédito ${parcelas}, numa única operação.\n` +
-        "Passar o cartão ao concluir a obra, depois da aprovação do cliente. Levar a maquininha."
+    const titulo = cobranca
+        ? "ATENÇÃO: QUITAÇÃO NO CARTÃO DE CRÉDITO"
+        : `ATENÇÃO: ${acrescimos.length === 1 ? "ACRÉSCIMO" : "ACRÉSCIMOS"} NO CARTÃO DE CRÉDITO`
+
+    const paragrafos: string[] = []
+    if (cobranca) {
+        const parcelas = cobranca.parcelas === 1
+            ? "à vista (1x)"
+            : `em ${cobranca.parcelas}x de ${formatCurrency(cobranca.valorParcela)}`
+        paragrafos.push(
+            `Cobrar ${formatCurrency(cobranca.valor)} no cartão de crédito ${parcelas}, numa única operação.`,
+            "Passar o cartão ao concluir a obra, depois da aprovação do cliente. Levar a maquininha.",
+        )
+    }
+    for (const acrescimo of acrescimos) {
+        paragrafos.push(`Acréscimo: ${formatCurrency(acrescimo.valor)} em ${acrescimo.parcelas}x, saldo ${formatCurrency(acrescimo.saldo)}`)
+    }
+
+    return { titulo, paragrafos }
+}
+
+function desenharAvisoCartao(layout: Layout, os: OrdemServico, fontes: Fontes) {
+    const aviso = textoAvisoCartao(os)
+    if (!aviso) return
+
+    const { titulo } = aviso
+    const corpo = aviso.paragrafos.join("\n")
+
+    // A OS impressa pode ficar dias com a equipe: o valor é o do momento da impressão.
+    const validade = `Valores de ${os.impressaEm}. Na dúvida, ligue para o escritório.`
 
     const padding = 14
     const larguraTexto = LARGURA - padding * 2 - 6
     const linhas = quebrarLinhas(corpo, fontes.negrito, 11.5, larguraTexto)
-    const altura = padding * 2 + 20 + linhas.length * 15
+    const linhasValidade = quebrarLinhas(validade, fontes.regular, 10, larguraTexto)
+    const altura = padding * 2 + 20 + linhas.length * 15 + 3 + linhasValidade.length * 13
 
     layout.garantir(altura + 8)
     const base = layout.y - altura
@@ -204,23 +251,25 @@ function desenharAvisoCartao(layout: Layout, os: OrdemServico, fontes: Fontes) {
     const x = MARGEM + padding + 6
     layout.texto(titulo, x, layout.y - padding - 14, 15, { negrito: true, cor: BRANCO })
     linhas.forEach((linha, i) => layout.texto(linha, x, layout.y - padding - 36 - i * 15, 11.5, { negrito: true, cor: BRANCO }))
+    const yValidade = layout.y - padding - 37 - linhas.length * 15
+    linhasValidade.forEach((linha, i) => layout.texto(linha, x, yValidade - i * 13, 10, { cor: BRANCO }))
 
     layout.y = base - 8
 }
 
 function desenharResumo(layout: Layout, os: OrdemServico, fontes: Fontes) {
+    // A mão de obra fica logo abaixo do "Cobrar R$ ..." do cartão: o rótulo diz
+    // com todas as letras que esse valor não é do cliente.
     const colunas: Array<[string, string]> = [
         ["Equipe responsável", os.equipe],
-        ["Pagamento do serviço", os.pagamentoServico],
-        ["Autor da OS", os.autor],
+        ["Mão de obra da equipe (não cobrar do cliente)", os.maoDeObraEquipe],
     ]
     const larguraColuna = LARGURA / colunas.length
     layout.garantir(40)
     colunas.forEach(([rotulo, valor], i) => {
         const x = MARGEM + i * larguraColuna
-        const [primeiraLinha] = quebrarLinhas(valor, fontes.negrito, 12, larguraColuna - 12)
-        layout.texto(rotulo, x, layout.y - 10, 8.5, { negrito: true, cor: MUTED })
-        layout.texto(primeiraLinha ?? "", x, layout.y - 26, 12, { negrito: true })
+        layout.texto(cortarComReticencias(rotulo, fontes.negrito, 8.5, larguraColuna - 12), x, layout.y - 10, 8.5, { negrito: true, cor: MUTED })
+        layout.texto(cortarComReticencias(valor, fontes.negrito, 12, larguraColuna - 12), x, layout.y - 26, 12, { negrito: true })
     })
     layout.y -= 34
 }
