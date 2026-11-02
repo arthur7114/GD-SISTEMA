@@ -13,8 +13,14 @@ import {
 import { INICIO_CADASTRO_COMPLETO, INICIO_GD } from "@/lib/marcos/historico-faturamento"
 import { cn, formatCurrency } from "@/lib/utils"
 
-/** A régua mostra os milhões fechados mais recentes; os anteriores viram um "+N". */
+import { barlowCondensada } from "./fonte-gd"
+
+/**
+ * A régua mostra os milhões fechados mais recentes; os anteriores viram um "+N".
+ * No celular cabem menos colunas antes de os selos se atropelarem.
+ */
 const FECHADOS_NA_REGUA = 5
+const FECHADOS_NA_REGUA_CELULAR = 3
 
 function meses(n: number) {
   return `${n} ${n === 1 ? "mês" : "meses"}`
@@ -80,14 +86,16 @@ function SegmentoFechado({
   recorde,
   igualou,
   acabouDeVirar,
+  soNoDesktop,
 }: {
   marco: MarcoMilhao
   recorde: boolean
   igualou: boolean
   acabouDeVirar: boolean
+  soNoDesktop: boolean
 }) {
   return (
-    <li className="min-w-0">
+    <li className={cn("min-w-0", soNoDesktop && "hidden sm:block")}>
       <div
         aria-hidden
         className={cn("h-2.5 bg-gd-bronze", acabouDeVirar && "origin-left animate-regua motion-reduce:animate-none")}
@@ -155,29 +163,34 @@ function SegmentoAtual({ contador }: { contador: ContadorMilhaoDTO }) {
 function Regua({ contador }: { contador: ContadorMilhaoDTO }) {
   const { marcos, recorde, mesAtual } = contador
   const visiveis = marcos.slice(-FECHADOS_NA_REGUA)
+  const noCelular = Math.min(visiveis.length, FECHADOS_NA_REGUA_CELULAR)
   const ocultos = marcos.length - visiveis.length
+  const ocultosNoCelular = marcos.length - noCelular
   // "Recorde" com um milhão só não diz nada.
   const marcarRecorde = marcos.length >= 2
+  const anteriores = (n: number) => `+ ${n} ${n === 1 ? "milhão anterior" : "milhões anteriores"}`
 
   return (
     <div className="mt-7">
-      {ocultos > 0 && (
-        <p className="mb-2 font-cond text-[13px] text-gd-creme-suave">
-          + {ocultos} {ocultos === 1 ? "milhão anterior" : "milhões anteriores"}
+      {ocultosNoCelular > 0 && (
+        <p className={cn("mb-2 font-cond text-[13px] text-gd-creme-suave", ocultos === 0 && "sm:hidden")}>
+          <span className="sm:hidden">{anteriores(ocultosNoCelular)}</span>
+          {ocultos > 0 && <span className="hidden sm:inline">{anteriores(ocultos)}</span>}
         </p>
       )}
       <ol
         aria-label="Milhões da GD"
-        className="grid gap-x-[3px] gap-y-4"
-        style={{ gridTemplateColumns: `repeat(${visiveis.length + 1}, minmax(0, 1fr))` }}
+        className="grid grid-cols-[repeat(var(--colunas),minmax(0,1fr))] gap-x-[3px] gap-y-4 sm:grid-cols-[repeat(var(--colunas-sm),minmax(0,1fr))]"
+        style={{ "--colunas": noCelular + 1, "--colunas-sm": visiveis.length + 1 } as React.CSSProperties}
       >
-        {visiveis.map((marco) => (
+        {visiveis.map((marco, indice) => (
           <SegmentoFechado
             key={marco.numero}
             marco={marco}
             recorde={marcarRecorde && recorde?.numero === marco.numero}
             igualou={marcarRecorde && recorde != null && recorde.numero !== marco.numero && recorde.meses === marco.meses}
             acabouDeVirar={marco.mes === mesAtual}
+            soNoDesktop={indice < visiveis.length - noCelular}
           />
         ))}
         <SegmentoAtual contador={contador} />
@@ -267,12 +280,14 @@ function ComoContamos() {
 
   return (
     <details className="group mt-4 text-xs text-gd-creme-suave">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm underline decoration-gd-creme-suave/50 underline-offset-4 hover:text-gd-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gd-bronze [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm underline decoration-gd-creme-suave/50 underline-offset-4 hover:text-gd-creme focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gd-bronze pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         Como o contador conta
         <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
       </summary>
-      <div className="mt-3 max-w-[68ch] space-y-1.5 leading-relaxed text-pretty">
-        <p>Faturamento é o valor de contrato de cada obra, no mês em que ela foi aberta.</p>
+      <div className="mt-3 max-w-[56ch] space-y-1.5 leading-relaxed text-pretty">
+        <p>
+          Faturamento é o valor de cada obra, no mês em que ela foi aberta. Um acréscimo entra no mês em que foi lançado.
+        </p>
         <p>
           Até {ultimoDaPlanilha}, os meses vêm da planilha financeira, e a linha repetida (mesmo cliente, mesmo valor, no
           mesmo mês) conta uma vez. De {doSistema} em diante, vêm do sistema.
@@ -306,7 +321,10 @@ export function ContadorMilhaoCard({ contador }: { contador: ContadorMilhaoDTO }
   return (
     <article
       aria-labelledby="contador-milhao-titulo"
-      className="recorte-gd bg-gd-espresso px-5 pb-5 pt-6 text-gd-creme sm:px-8 sm:pb-6 sm:pt-7"
+      className={cn(
+        barlowCondensada.variable,
+        "recorte-gd bg-gd-espresso px-5 pb-5 pt-6 text-gd-creme sm:px-8 sm:pb-6 sm:pt-7",
+      )}
     >
       {contador.completo ? (
         <>
