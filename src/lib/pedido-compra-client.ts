@@ -11,6 +11,54 @@ type FetchListParams = {
   obraId?: number | null
 }
 
+/** Teto por página da rota de listagem (e de `listarPedidosCompra`). */
+export const PEDIDO_LIST_PAGE_SIZE = 100
+
+/** Trava de segurança: 50 páginas são 5.000 pedidos. Passou disso, a tela mostra "N de M". */
+export const PEDIDO_LIST_MAX_PAGES = 50
+
+type ListPage<T> = { items: T[]; total: number; totalPages: number }
+
+export type PedidoCompraFullList<T> = {
+  items: T[]
+  /** Quantos pedidos a base tem. Maior que `items.length` quando alguma página não veio. */
+  total: number
+}
+
+/**
+ * Junta todas as páginas da listagem. A rota devolve no máximo 100 por vez e a
+ * tela filtra, conta e busca no navegador, então precisa da base inteira: com
+ * só a primeira página, "Todos" mostrava os 100 mais recentes e a busca não
+ * achava pedido antigo. A primeira página diz quantas existem; as outras vêm em
+ * paralelo. Se uma delas falhar, devolve o que veio e o `total` denuncia o corte.
+ * Serve ao servidor (página) e ao navegador (recarregar).
+ */
+export async function collectAllPages<T extends { id: number }>(
+  fetchPage: (page: number) => Promise<ListPage<T>>,
+  maxPages = PEDIDO_LIST_MAX_PAGES
+): Promise<PedidoCompraFullList<T>> {
+  const first = await fetchPage(1)
+  const lastPage = Math.max(1, Math.min(first.totalPages, maxPages))
+  const rest = await Promise.allSettled(
+    Array.from({ length: lastPage - 1 }, (_, index) => fetchPage(index + 2))
+  )
+
+  // Paginação por deslocamento: um pedido criado no meio da carga empurra a
+  // lista e repete o último da página anterior. O id desfaz a repetição.
+  const pages = [first, ...rest.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))]
+  const seen = new Set<number>()
+  const items: T[] = []
+  for (const page of pages) {
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      items.push(item)
+    }
+  }
+
+  return { items, total: Math.max(first.total, items.length) }
+}
+
 const PEDIDO_ERROR_BY_CODE: Record<string, string> = {
   PEDIDO_SEM_FORNECEDOR: "Selecione um fornecedor no pedido antes de integrar ao financeiro.",
   PEDIDO_SEM_VALOR: "O pedido não tem valor (itens/frete) para gerar a conta a pagar.",
@@ -71,10 +119,10 @@ function getErrorMessage(body: unknown, fallback: string) {
   return fallback
 }
 
-export async function fetchPedidoCompraList(params: FetchListParams) {
+async function fetchPedidoCompraListPage(params: FetchListParams, page: number) {
   const searchParams = new URLSearchParams()
-  searchParams.set("page", "1")
-  searchParams.set("pageSize", "100")
+  searchParams.set("page", String(page))
+  searchParams.set("pageSize", String(PEDIDO_LIST_PAGE_SIZE))
 
   if (params.q) searchParams.set("q", params.q)
   if (params.status && params.status !== "todos") searchParams.set("status", params.status)
@@ -87,7 +135,12 @@ export async function fetchPedidoCompraList(params: FetchListParams) {
     throw new Error(getErrorMessage(body, "Falha ao listar pedidos"))
   }
 
-  return (body?.data ?? { items: [], page: 1, pageSize: 100, total: 0, totalPages: 1 }) as ListarResult
+  return (body?.data ?? { items: [], page, pageSize: PEDIDO_LIST_PAGE_SIZE, total: 0, totalPages: 1 }) as ListarResult
+}
+
+/** Lista inteira (todas as páginas), com os filtros de servidor que vierem. */
+export async function fetchPedidoCompraList(params: FetchListParams = {}) {
+  return collectAllPages((page) => fetchPedidoCompraListPage(params, page))
 }
 
 export async function updatePedidoCompraStatusRequest(
