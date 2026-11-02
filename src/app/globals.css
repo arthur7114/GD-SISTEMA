@@ -35,6 +35,16 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-border-strong: var(--border-strong);
+  /* Cores legadas de src/styles/cores.css. Registradas aqui só para as
+     variantes que o código já usa (hover:, focus-visible:, /opacidade)
+     existirem; sem isso o Tailwind v4 não gera nenhuma delas. Código novo usa
+     os tokens do guia. */
+  --color-bege: #E8C99A;
+  --color-marromEscuro: #8B5E3C;
+  --color-marromClaro: #D9B99B;
+  --color-green: #376139;
+  --color-cinza: #f4f4f4;
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
@@ -92,13 +102,14 @@
   --border-th:      #e7e0d4;  /* cabeçalho de tabela */
   --border-row:     #efe8dc;  /* linhas de tabela */
   --border-control: #d9d3c8;  /* inputs, botões outline */
+  --border-strong:  #8f8473;  /* checkbox e radio: a borda é o controle (3,7:1) */
   --border-badge:   #ddd7cc;  /* badges, chips */
 
   /* ── Texto ── */
   --text-primary:   #2c201b;  /* texto padrão */
   --text-secondary: #6f6556;  /* subtítulos */
-  --text-muted:     #7b705f;  /* placeholder, ícones */
-  --text-faint:     #9a8f7c;  /* texto muito mudo */
+  --text-muted:     #736857;  /* placeholder, ícones (5,0:1 no fundo da página) */
+  --text-faint:     #7b705f;  /* texto muito mudo, só sobre branco (4,9:1) */
   --text-date:      #5b5347;  /* datas, entregas */
 
   /* ── IDV GD Multisserviços: só no contador do milhão (brand.md §12) ── */
@@ -143,7 +154,8 @@
 
   --border: var(--border-shell);
   --input:  var(--border-control);
-  --ring:   rgba(57, 51, 22, 0.15);
+  /* Sólido: a 15% o anel de foco dava 1,1:1 e ninguém via onde estava. */
+  --ring:   var(--brand-secondary);
 
   /* ── Sidebar tokens ── */
   --sidebar:                    #FFFCF7;
@@ -153,7 +165,7 @@
   --sidebar-accent:             #F8EFD9;
   --sidebar-accent-foreground:  var(--text-primary);
   --sidebar-border:             rgba(44, 32, 27, 0.08);
-  --sidebar-ring:               rgba(245, 209, 147, 0.72);
+  --sidebar-ring:               var(--brand-secondary);  /* foco visível (o dourado a 72% dava 1,4:1) */
 }
 
 /* Dark mode — mantido genérico por enquanto */

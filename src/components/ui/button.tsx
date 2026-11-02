@@ -3,14 +3,16 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+// Deslocamento só para quem não pediu menos movimento no sistema.
 const pressMotion =
-  "relative overflow-hidden select-none transform-gpu will-change-transform transition-[transform,box-shadow,background,filter] duration-250 ease-[cubic-bezier(.2,.8,.2,1)] hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.985] active:shadow-sm focus-visible:-translate-y-0.5";
+  "relative overflow-hidden select-none transition-[translate,scale,box-shadow,background,filter] duration-250 ease-[cubic-bezier(.2,.8,.2,1)] hover:shadow-sm motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-[0.985] motion-safe:focus-visible:-translate-y-0.5";
 
 const inkRipple =
-  "after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-black/10 after:opacity-0 after:scale-95 after:transition-all after:duration-200 active:after:opacity-100 active:after:scale-100";
+  "after:content-[''] after:absolute after:inset-0 after:rounded-[inherit] after:bg-black/10 after:opacity-0 after:scale-95 after:transition-all after:duration-200 active:after:opacity-100 active:after:scale-100 motion-reduce:after:transition-none";
 
+// Anel sólido com folga: 12,7:1 no branco, visível em qualquer variante.
 const baseA11y =
-  "outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive";
+  "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive";
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 " +
@@ -25,7 +27,8 @@ const buttonVariants = cva(
   default: "bg-marromEscuro text-white shadow-xs hover:bg-marromEscuro/90",
   destructive:
     "bg-destructive text-white shadow-xs hover:bg-destructive/90 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
-  outline: "bg-bege border text-marromEscuro shadow-xs hover:bg-bege/80",
+  // Texto escuro: o marrom sobre o bege dava 3,5:1 em todo "Cancelar".
+  outline: "bg-bege border text-foreground shadow-xs hover:bg-bege/80",
   secondary: "border text-marromEscuro shadow-xs bg-white hover:bg-bege/40",
   ghost: "text-marromEscuro hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
   "ghost-green":
