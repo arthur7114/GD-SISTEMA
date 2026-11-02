@@ -12,7 +12,14 @@ import {
 } from "@/lib/marcos/contador-milhao"
 import { HISTORICO_FATURAMENTO, INICIO_CADASTRO_COMPLETO, INICIO_GD } from "@/lib/marcos/historico-faturamento"
 
-type LinhaMes = { mes: string; faturamento: number; lucro: number; obras: number }
+type LinhaMes = {
+  mes: string
+  faturamento: number
+  lucro: number
+  obras: number
+  obras_finalizadas: number
+  receita_finalizadas: number
+}
 
 /**
  * Faturamento por mês da obra (`valor_obra` pela `data_criacao`, a mesma regra
@@ -42,7 +49,9 @@ async function apurarMesesDoSistema(): Promise<LinhaMes[]> {
       to_char(o.data_criacao, 'YYYY-MM') AS mes,
       COALESCE(SUM(o.valor_obra), 0)::float AS faturamento,
       COALESCE(SUM(r.receita - r.custo) FILTER (WHERE o.status = 'Finalizado'), 0)::float AS lucro,
-      COUNT(*)::int AS obras
+      COUNT(*)::int AS obras,
+      COUNT(*) FILTER (WHERE o.status = 'Finalizado')::int AS obras_finalizadas,
+      COALESCE(SUM(r.receita) FILTER (WHERE o.status = 'Finalizado'), 0)::float AS receita_finalizadas
     FROM obras o
     LEFT JOIN resultado_obra r ON r.obra_id = o.id
     WHERE o.data_criacao >= ${desde}::date
@@ -65,11 +74,20 @@ export async function getContadorMilhaoDB(): Promise<ContadorMilhaoDTO> {
   const serie = completo ? montarSerie(HISTORICO_FATURAMENTO, sistema, INICIO_CADASTRO_COMPLETO) : sistema
   const mesAtual = getTodayDateOnly().slice(0, 7)
 
+  const somar = (campo: "lucro" | "receita_finalizadas" | "obras_finalizadas" | "obras") =>
+    Math.round(linhas.reduce((soma, linha) => soma + Number(linha[campo]) * 100, 0)) / 100
+
   return {
     ...calcularContador(serie, mesAtual),
     mesAtual,
     completo,
     historicoFaltando,
-    obrasNoSistema: linhas.reduce((soma, linha) => soma + Number(linha.obras), 0),
+    obrasNoSistema: somar("obras"),
+    lucroFinalizadas: {
+      total: somar("lucro"),
+      receita: somar("receita_finalizadas"),
+      obras: somar("obras_finalizadas"),
+      desde: INICIO_CADASTRO_COMPLETO,
+    },
   }
 }

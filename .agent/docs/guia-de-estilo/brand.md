@@ -251,3 +251,16 @@ Telas operacionais nao devem ser montadas apenas "com base na paleta". O baselin
 - Se a tela for lista operacional, copiar o recipe aprovado primeiro.
 - Tokens de cor continuam sendo a base, mas a combinacao de shell, borda, hover, chips, toolbar e footer deve seguir esse recipe.
 - Quando `Contas a Pagar` e outro modulo divergirem, `Contas a Pagar` vence como referencia para telas financeiras operacionais.
+
+---
+
+## 12. Exceção: contador do milhão (IDV da GD)
+
+O card do contador do milhão, na Home, é a única peça de comemoração do sistema e usa a identidade visual da GD Multisserviços, a mesma da proposta comercial. Decisão do Arthur em 02/11/2026. Fora desse card, as regras acima continuam valendo.
+
+- **Cores:** tokens `--gd-espresso` `#382E2A` (fundo), `--gd-bronze` `#B88B61` (milhões fechados e o valor que falta), `--gd-creme` `#F3EEE7` (texto principal, 11,4:1), `--gd-creme-suave` `#CDBFB0` (texto secundário, 7,3:1) e `--gd-linha` (fio do rodapé). Em Tailwind: `bg-gd-espresso`, `text-gd-creme` etc.
+- **Bronze em texto:** só a partir de 24px, porque dá 4,3:1 sobre o espresso. Em texto pequeno, use creme ou creme-suave.
+- **Fonte:** Barlow Semi Condensed (`font-cond`) para números e legendas da régua. O corpo segue em Inter.
+- **Forma:** canto superior direito cortado (`recorte-gd`), sem raio e sem sombra.
+- **Movimento:** o trecho da régua enche uma vez ao abrir (`animate-regua`), e não anima com `prefers-reduced-motion`.
+- **Não reaproveitar** esses tokens em telas operacionais. Se outra tela precisar de comemoração, decida antes com o Arthur.
