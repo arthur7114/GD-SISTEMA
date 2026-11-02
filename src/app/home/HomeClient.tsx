@@ -166,7 +166,7 @@ export default function HomeClient({ initial, contador }: Props) {
       }
       isTitulo={true}
     >
-      <div className="space-y-8">
+      <div className="flex flex-col gap-8">
         {/* KPI Cards */}
         <section>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -211,10 +211,11 @@ export default function HomeClient({ initial, contador }: Props) {
           </div>
         </section>
 
+        {/* No celular o contador vem antes dos KPIs; do md em diante, depois deles. */}
         {contador && (
-          <section>
+          <div className="order-first md:order-none">
             <ContadorMilhaoCard contador={contador} />
-          </section>
+          </div>
         )}
 
         {/* Quick Actions */}

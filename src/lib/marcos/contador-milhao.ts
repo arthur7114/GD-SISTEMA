@@ -47,7 +47,23 @@ export type ContadorMilhaoDTO = ContadorMilhao & {
   historicoFaltando: string[]
   /** Obras cadastradas do corte em diante. */
   obrasNoSistema: number
+  /**
+   * Lucro das obras abertas a partir de `desde` (o cadastro completo) que já
+   * estão finalizadas: recebido menos custos, com o recebido para a margem.
+   */
+  lucroFinalizadas: { total: number; receita: number; obras: number; desde: string }
 }
+
+/** Corrida do milhão em andamento contra o recorde. */
+export type SituacaoRecorde =
+  /** Ainda não há milhão fechado para comparar. */
+  | { tipo: "sem-recorde" }
+  /** Dá para bater: o milhão em andamento precisa virar até `ate`, inclusive. */
+  | { tipo: "bater"; recorde: MarcoMilhao; ate: string }
+  /** Só dá para empatar, virando em `ate`. */
+  | { tipo: "empatar"; recorde: MarcoMilhao; ate: string }
+  /** O milhão em andamento já passou do tempo do recorde. */
+  | { tipo: "segue"; recorde: MarcoMilhao }
 
 export function indiceMes(mes: string) {
   if (!MES_RE.test(mes)) throw new Error(`Mês inválido: ${mes}`)
@@ -65,6 +81,12 @@ export function mesDoIndice(indice: number) {
 export function rotuloMes(mes: string) {
   const indice = indiceMes(mes)
   return `${NOMES_MES[indice % 12]}/${Math.floor(indice / 12)}`
+}
+
+/** "2024-07" → "jul/24", para legendas apertadas. */
+export function rotuloMesCurto(mes: string) {
+  const indice = indiceMes(mes)
+  return `${NOMES_MES[indice % 12]}/${String(Math.floor(indice / 12)).slice(-2)}`
 }
 
 function emCentavos(valor: number) {
@@ -142,4 +164,26 @@ export function calcularContador(meses: MesFaturamento[], mesAtual: string): Con
     },
     lucro: { total: lucroCentavos / 100, desde: lucroDesde },
   }
+}
+
+/**
+ * Até quando o milhão em andamento bate ou empata o recorde. Um milhão que
+ * vira no mês M leva os meses do seu primeiro mês até M, inclusive, e o mês
+ * atual já conta inteiro.
+ */
+export function situacaoRecorde(contador: ContadorMilhao, mesAtual: string): SituacaoRecorde {
+  const { recorde } = contador
+  if (!recorde) return { tipo: "sem-recorde" }
+
+  const decorridos = contador.proximo.mesesAteAgora
+  // Primeiro mês do milhão em andamento (o seguinte, se ele virou neste mês).
+  const primeiro = indiceMes(mesAtual) - decorridos + 1
+
+  if (recorde.meses >= 2 && decorridos <= recorde.meses - 1) {
+    return { tipo: "bater", recorde, ate: mesDoIndice(primeiro + recorde.meses - 2) }
+  }
+  if (decorridos <= recorde.meses) {
+    return { tipo: "empatar", recorde, ate: mesDoIndice(primeiro + recorde.meses - 1) }
+  }
+  return { tipo: "segue", recorde }
 }

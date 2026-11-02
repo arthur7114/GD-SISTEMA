@@ -6,7 +6,7 @@ import { headers as nextHeaders } from "next/headers"
 import HomeClient from "./home/HomeClient"
 import { getContadorMilhaoDB } from "@/actions/home/get-contador-milhao-db"
 import type { ContadorMilhaoDTO } from "@/lib/marcos/contador-milhao"
-import { isAdminOrDev } from "@/lib/rbac"
+import { hasRole } from "@/lib/rbac"
 
 type HomeUltimaObraDTO = {
   id: number
@@ -49,10 +49,10 @@ type HomeIndicadoresResponse = {
   requestId?: string
 }
 
-/** Faturamento e lucro da empresa: só para ADMIN e DEV. Falha aqui não derruba a Home. */
+/** Faturamento e lucro da empresa: só para ADMIN. Falha aqui não derruba a Home. */
 async function carregarContadorMilhao(): Promise<ContadorMilhaoDTO | null> {
   try {
-    if (!(await isAdminOrDev())) return null
+    if (!(await hasRole("ADMIN"))) return null
     return await getContadorMilhaoDB()
   } catch (err) {
     console.error("[home] contador do milhão", err)

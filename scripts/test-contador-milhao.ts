@@ -7,6 +7,8 @@ import {
     mesesFaltando,
     montarSerie,
     rotuloMes,
+    rotuloMesCurto,
+    situacaoRecorde,
     type MesFaturamento,
 } from "../src/lib/marcos/contador-milhao"
 import { HISTORICO_FATURAMENTO, INICIO_CADASTRO_COMPLETO, INICIO_GD } from "../src/lib/marcos/historico-faturamento"
@@ -155,5 +157,49 @@ assert.deepEqual(mesesFaltando(meses("2024-07", 23, 1), INICIO_GD, INICIO_CADAST
     const comLucro = HISTORICO_FATURAMENTO.filter((item) => item.lucro != null).length
     assert.ok(comLucro === 0 || comLucro === HISTORICO_FATURAMENTO.length, "lucro em todos os meses ou em nenhum")
 }
+
+// O histórico da planilha está inteiro e conta a história real da GD.
+{
+    assert.deepEqual(mesesFaltando(HISTORICO_FATURAMENTO, INICIO_GD, INICIO_CADASTRO_COMPLETO), [])
+    const contador = calcularContador(HISTORICO_FATURAMENTO, "2026-06")
+    assert.equal(contador.total, 3_258_945.28)
+    assert.deepEqual(contador.marcos, [
+        { numero: 1, mes: "2025-03", meses: 9 },
+        { numero: 2, mes: "2025-10", meses: 7 },
+        { numero: 3, mes: "2026-05", meses: 7 },
+    ])
+}
+
+assert.equal(rotuloMesCurto("2025-03"), "mar/25")
+assert.equal(rotuloMesCurto("2030-12"), "dez/30")
+
+// Corrida contra o recorde, com a história real: o 3º virou em mai/2026, o
+// recorde é o 2º (7 meses, empatado com o 3º) e o 4º começou em jun/2026.
+{
+    const em = (mesAtual: string) => situacaoRecorde(calcularContador(HISTORICO_FATURAMENTO, mesAtual), mesAtual)
+    const recorde = { numero: 2, mes: "2025-10", meses: 7 }
+    // Em nov/2026 o 4º está no 6º mês: virando ainda em novembro, leva 6 e bate o recorde.
+    assert.deepEqual(em("2026-11"), { tipo: "bater", recorde, ate: "2026-11" })
+    assert.deepEqual(em("2026-08"), { tipo: "bater", recorde, ate: "2026-11" })
+    // Em dez/2026, no 7º mês, só empata.
+    assert.deepEqual(em("2026-12"), { tipo: "empatar", recorde, ate: "2026-12" })
+    // Depois disso o recorde segue com o 2º.
+    assert.deepEqual(em("2027-01"), { tipo: "segue", recorde })
+}
+
+// Milhão que virou neste mês: o próximo começa no mês seguinte e o prazo conta dali.
+{
+    const contador = calcularContador(meses("2025-01", 4, 250_000), "2025-04")
+    assert.equal(contador.proximo.mesesAteAgora, 0)
+    // O 1º levou 4 meses (jan–abr); para bater, o 2º precisa de 3: mai, jun e jul.
+    assert.deepEqual(situacaoRecorde(contador, "2025-04"), {
+        tipo: "bater",
+        recorde: { numero: 1, mes: "2025-04", meses: 4 },
+        ate: "2025-07",
+    })
+}
+
+// Sem milhão fechado não há recorde para correr atrás.
+assert.deepEqual(situacaoRecorde(calcularContador(meses("2026-07", 2, 100_000), "2026-08"), "2026-08"), { tipo: "sem-recorde" })
 
 console.log("contador-milhao: ok")
