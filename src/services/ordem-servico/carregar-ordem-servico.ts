@@ -1,11 +1,41 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { PagamentoStatus, PedidoCompraStatus, StatusFinanceiro } from "@prisma/client"
+import { PedidoCompraStatus, StatusFinanceiro, type Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { montarOrdemServico } from "./ordem-servico-dados"
+import { ACRESCIMO_ORIGEM_PREFIXO, isOrigemAcrescimo } from "@/app/obras/lib/acrescimos"
+import { acrescimosNoCartao, montarOrdemServico, valorQuitacaoEmAberto } from "./ordem-servico-dados"
 import { renderOrdemServicoPdf } from "./ordem-servico-pdf"
 
-export async function carregarOrdemServico(obraId: number, autor: string) {
+/** Conta a receber da quitação, a que diz quanto ainda falta cobrar. */
+const CONTA_QUITACAO = {
+    origem_obra_tipo: "QUITACAO",
+    auto_gerado: true,
+    status: { not: StatusFinanceiro.CANCELADO },
+} satisfies Prisma.ContaReceberWhereInput
+
+/** Contas dos acréscimos da obra: os que estão no cartão e com saldo entram no aviso. */
+const CONTA_ACRESCIMO = {
+    origem_obra_tipo: { startsWith: `${ACRESCIMO_ORIGEM_PREFIXO}-` },
+    status: { not: StatusFinanceiro.CANCELADO },
+} satisfies Prisma.ContaReceberWhereInput
+
+/**
+ * Logo da OS: versão de 180 px (o PDF desenha em 62 pt, ~200 dpi na impressão).
+ * O original de 494 px era 98% do arquivo. Lido do disco uma vez por processo.
+ */
+const LOGO_OS = path.join(process.cwd(), "public", "images", "logo-os.png")
+let logoOs: Promise<Uint8Array | null> | null = null
+
+function carregarLogo() {
+    logoOs ??= readFile(LOGO_OS).catch(() => {
+        // Sem o arquivo a OS sai sem logo; tenta de novo no próximo acesso.
+        logoOs = null
+        return null
+    })
+    return logoOs
+}
+
+export async function carregarOrdemServico(obraId: number, impressaPor: string) {
     const obra = await prisma.obras.findUnique({
         where: { id: obraId },
         select: {
@@ -43,29 +73,25 @@ export async function carregarOrdemServico(obraId: number, autor: string) {
                     },
                 },
             },
+            // Quitação e acréscimos numa consulta só; separados logo abaixo.
             contas_receber: {
-                where: {
-                    origem_obra_tipo: "QUITACAO",
-                    auto_gerado: true,
-                    status: { not: StatusFinanceiro.CANCELADO },
+                where: { OR: [CONTA_QUITACAO, CONTA_ACRESCIMO] },
+                orderBy: { id: "asc" },
+                select: {
+                    origem_obra_tipo: true,
+                    descricao: true,
+                    forma_pagamento_origem: true,
+                    valor_total: true,
+                    valor_recebido: true,
                 },
-                select: { valor_total: true, valor_recebido: true },
             },
         },
     })
 
     if (!obra) return null
 
-    // O saldo da conta a receber é a fonte do que falta cobrar. Obra antiga,
-    // sem a conta, cai no status de pagamento da própria obra.
-    const valorQuitacaoEmAberto = obra.contas_receber.length > 0
-        ? obra.contas_receber.reduce(
-            (total, conta) => total + Math.max(0, Number(conta.valor_total) - Number(conta.valor_recebido ?? 0)),
-            0
-        )
-        : obra.status_pagamento_quitacao === PagamentoStatus.EFETUADO
-            ? 0
-            : Number(obra.pagamento_quitacao ?? 0)
+    const contasAcrescimo = obra.contas_receber.filter((conta) => isOrigemAcrescimo(conta.origem_obra_tipo))
+    const contasQuitacao = obra.contas_receber.filter((conta) => !isOrigemAcrescimo(conta.origem_obra_tipo))
 
     return montarOrdemServico({
         obra: {
@@ -73,16 +99,39 @@ export async function carregarOrdemServico(obraId: number, autor: string) {
             equipe: obra.segmentos[0]?.equipe?.nome ?? null,
             pedidos: obra.pedidos_compra,
         },
-        autor,
-        valorQuitacaoEmAberto,
-        geradaEm: new Date(),
+        impressaPor,
+        valorQuitacaoEmAberto: valorQuitacaoEmAberto({
+            contas: contasQuitacao,
+            statusQuitacao: obra.status_pagamento_quitacao,
+            valorQuitacao: obra.pagamento_quitacao,
+        }),
+        acrescimosCartao: acrescimosNoCartao(contasAcrescimo),
+        impressaEm: new Date(),
     })
 }
 
-export async function gerarPdfOrdemServico(obraId: number, autor: string) {
-    const os = await carregarOrdemServico(obraId, autor)
+/** Quanto da quitação ainda falta receber; a tela da obra usa no aviso de cartão ao finalizar. */
+export async function carregarSaldoQuitacao(obraId: number): Promise<number> {
+    const obra = await prisma.obras.findUnique({
+        where: { id: obraId },
+        select: {
+            pagamento_quitacao: true,
+            status_pagamento_quitacao: true,
+            contas_receber: { where: CONTA_QUITACAO, select: { valor_total: true, valor_recebido: true } },
+        },
+    })
+    if (!obra) return 0
+
+    return valorQuitacaoEmAberto({
+        contas: obra.contas_receber,
+        statusQuitacao: obra.status_pagamento_quitacao,
+        valorQuitacao: obra.pagamento_quitacao,
+    })
+}
+
+export async function gerarPdfOrdemServico(obraId: number, impressaPor: string) {
+    const os = await carregarOrdemServico(obraId, impressaPor)
     if (!os) return null
 
-    const logoPng = await readFile(path.join(process.cwd(), "public", "images", "logo.png")).catch(() => null)
-    return { os, pdf: await renderOrdemServicoPdf(os, { logoPng }) }
+    return { os, pdf: await renderOrdemServicoPdf(os, { logoPng: await carregarLogo() }) }
 }

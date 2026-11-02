@@ -119,14 +119,14 @@ export function PedidoCompraListTable({
                 <TableCell className="px-3 py-3.5 align-top">
                   <div className="space-y-1">
                     <div className="font-mono text-sm font-semibold text-[#2c201b]">{order.number}</div>
-                    <div className="text-xs text-[#7b705f]">{order.supplier}</div>
+                    <div className="text-xs text-muted-foreground">{order.supplier}</div>
                   </div>
                 </TableCell>
 
                 <TableCell className="max-w-[340px] px-3 py-3.5 align-top whitespace-normal">
                   <div className="space-y-1">
                     <div className="line-clamp-2 text-sm font-medium leading-5 text-[#2c201b]">{order.description}</div>
-                    <div className="text-xs text-[#7b705f]">{order.project}</div>
+                    <div className="text-xs text-muted-foreground">{order.project}</div>
                   </div>
                 </TableCell>
 
@@ -147,11 +147,11 @@ export function PedidoCompraListTable({
                 <TableCell className="hidden sm:table-cell px-3 py-3.5 align-top">
                   {order.deliveryDate ? (
                     <div className="inline-flex items-center gap-2 text-sm text-[#5b5347]">
-                      <Calendar className="h-4 w-4 text-[#9a8f7c]" />
+                      <Calendar className="h-4 w-4 text-[var(--text-faint)]" aria-hidden="true" />
                       {formatSafeDate(order.deliveryDate)}
                     </div>
                   ) : (
-                    <span className="text-sm text-[#9a8f7c]">Sem data</span>
+                    <span className="text-sm text-muted-foreground">Sem data</span>
                   )}
                 </TableCell>
 
@@ -179,7 +179,7 @@ export function PedidoCompraListTable({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-8 w-8 rounded-lg border border-transparent p-0 text-[#7b705f] hover:border-[#ddd7cc] hover:bg-[#f4efe4] hover:text-[#2c201b]"
+                        className="h-8 w-8 rounded-lg border border-transparent p-0 text-muted-foreground hover:border-[#ddd7cc] hover:bg-[#f4efe4] hover:text-[#2c201b]"
                       >
                         <MoreVertical className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                       </Button>

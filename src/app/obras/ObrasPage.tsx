@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react"
 
-import { useMemo, useState, useEffect } from "react"
+import { useMemo, useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Save, Pencil, X, Copy, MoreHorizontal, FileText, FileSignature, ScrollText, Trash2, Calculator } from "lucide-react"
@@ -36,6 +36,7 @@ import type { ObraInfosVM, ObraStatus, CreateObraPayload, UpdateObraPayload, Ord
 import { createObra, criarAcrescimo, desfazerAcrescimo, updateObra, type NovoAcrescimo } from "./lib/api"
 import { isQuitacaoObrigatoria, validatePaymentPlan } from "./lib/payment-plan"
 import { valorContrato } from "./lib/acrescimos"
+import { efeitosDaFinalizacao } from "./lib/finalizacao"
 import { composeEnderecoObra } from "./lib/endereco-obra"
 import type { AgendaSegmentInput } from "@/actions/obras/update-agenda"
 
@@ -43,6 +44,7 @@ import ClienteModal from "@/components/modals/ClienteModal"
 import { uploadImagensObra } from "./lib/upload-imagens"
 import { gerarContratoN8nESalvar } from "./lib/useGerarContrato"
 import { gerarOrdemServico } from "@/actions/obras/gerar-ordem-servico"
+import { cobrancaNoCartao } from "@/services/ordem-servico/ordem-servico-dados"
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { deleteObraDB } from "@/actions/obras/delete-obra-db"
@@ -121,6 +123,8 @@ type Props = {
   fornecedoresMadeiraOptions?: Option[]
   fornecedoresAndaimesOptions?: Option[]
   financeiroInit?: Partial<FinanceiroVM>
+  /** Saldo a receber da conta da quitação: avisa, ao finalizar, que o cartão ainda não foi passado. */
+  saldoQuitacao?: number | null
   execucaoInit?: {
     equipeId?: number | null
     dataPrevInicio?: string | null
@@ -555,6 +559,7 @@ export default function ObrasPage({
   pedidoInit,
   pedidosCompraInit,
   financeiroInit,
+  saldoQuitacao = null,
   equipeOptions = [],
   equipesList = [],
   preferredEquipeId = null,
@@ -583,6 +588,38 @@ export default function ObrasPage({
   })
 
   const [fin, setFin] = useState<FinanceiroVM>(() => hydrateFinanceiro(financeiroInit))
+
+  // Troca rápida de status: "Salvando…" no selo e o "Desfazer" do último aviso.
+  const [salvandoStatus, setSalvandoStatus] = useState(false)
+  const desfazerStatusToast = useRef<string | number | null>(null)
+  const statusAtual = useRef(vm.status)
+  useEffect(() => {
+    statusAtual.current = vm.status
+  }, [vm.status])
+  // Saindo da obra, o "Desfazer" pendente some junto: não pode mexer numa obra que não está na tela.
+  useEffect(
+    () => () => {
+      if (desfazerStatusToast.current != null) toast.dismiss(desfazerStatusToast.current)
+    },
+    []
+  )
+
+  // O que "Finalizado" muda, pela mesma regra que o servidor aplica.
+  const efeitosFinalizacao = useMemo(
+    () =>
+      efeitosDaFinalizacao({
+        entrada: fin.pagamento?.entrada ?? {},
+        quitacao: fin.pagamento?.quitacao ?? {},
+        pedidos: (pedidos ?? [])
+          .filter((pedido) => Number(pedido.id) > 0)
+          .map((pedido) => ({ id: Number(pedido.id), status: pedido.status, valor: calculatePedidoVMAmount(pedido) })),
+      }),
+    [fin.pagamento, pedidos]
+  )
+  const cartaoPendente = useMemo(
+    () => cobrancaNoCartao({ forma: fin.pagamento?.quitacao?.forma, valorEmAberto: Number(saldoQuitacao ?? 0) }),
+    [fin.pagamento?.quitacao?.forma, saldoQuitacao]
+  )
 
 
   const [clienteModalOpen, setClienteModalOpen] = useState(false)
@@ -838,24 +875,19 @@ export default function ObrasPage({
     }
   }
 
-  async function onGerarOrdemServico() {
+  // "Abrir OS" é um link de verdade: abre na hora, sem cair no bloqueio de pop-up
+  // do Safari (window.open depois de um await caía). Em segundo plano, só vincula
+  // o link na obra; na primeira vez, o refresh mostra a OS em Anexos.
+  const linkOrdemServico = obraId ? `/obras/${obraId}/ordem-servico` : null
+
+  function registrarOrdemServico() {
     if (!obraId) return
-    const toastId = toast.loading("Gerando ordem de serviço...")
-    try {
-      const res = await gerarOrdemServico(obraId)
-      if (res.success) {
-        toast.success("Ordem de serviço gerada com sucesso!", { id: toastId })
-        if (res.url) {
-          window.open(res.url, "_blank", "noopener,noreferrer")
-          router.refresh()
-        }
-      } else {
-        toast.error(`Erro: ${res.error}`, { id: toastId })
-      }
-    } catch (error: any) {
-      toast.error("Falha ao gerar ordem de serviço.", { id: toastId })
-      console.error(error)
-    }
+    void gerarOrdemServico(obraId)
+      .then((res) => {
+        if (res.success && res.mudou) router.refresh()
+        else if (!res.success) console.error("[ObrasPage] vincular OS", res.error)
+      })
+      .catch((error) => console.error("[ObrasPage] vincular OS", error))
   }
 
   async function openForecastDialog() {
@@ -1292,17 +1324,61 @@ export default function ObrasPage({
     }
   }
 
+  async function gravarStatus(status: ObraStatus, dataConclusao: string | null) {
+    if (!obraId) return
+    await updateObra(obraId, { obra: { status, ...(dataConclusao ? { data_conclusao: dataConclusao } : {}) } })
+    statusAtual.current = status
+    setVm((curr) => ({ ...curr, status, ...(dataConclusao ? { dataConclusao } : {}) }))
+  }
+
   // Troca de status direto na visualização: grava só o status (e a data de
   // conclusão, ao finalizar), passando pelas mesmas regras do "Salvar".
+  // O refresh fica em toda troca: sem ele, o cache do navegador guarda a obra
+  // com o status antigo e o "Voltar" de outra tela mostraria o valor velho.
   async function onQuickStatusChange(status: ObraStatus, dataConclusao: string | null) {
     if (!obraId) return
+    const anterior = statusAtual.current
+    if (desfazerStatusToast.current != null) {
+      toast.dismiss(desfazerStatusToast.current)
+      desfazerStatusToast.current = null
+    }
+    setSalvandoStatus(true)
     try {
-      await updateObra(obraId, { obra: { status, ...(dataConclusao ? { data_conclusao: dataConclusao } : {}) } })
-      setVm((curr) => ({ ...curr, status, ...(dataConclusao ? { dataConclusao } : {}) }))
-      toast.success(`Status alterado para "${status}".`)
+      await gravarStatus(status, dataConclusao)
+      // Finalizar e reabrir já passam por um diálogo; as outras trocas ganham 10 s para desfazer.
+      const podeDesfazer = !!anterior && anterior !== status && status !== "Finalizado" && anterior !== "Finalizado"
+      if (podeDesfazer) {
+        desfazerStatusToast.current = toast.success(`Status alterado para "${status}".`, {
+          duration: 10_000,
+          action: { label: "Desfazer", onClick: () => void desfazerStatus(anterior, status) },
+        })
+      } else {
+        toast.success(`Status alterado para "${status}".`)
+      }
       router.refresh()
     } catch (e: unknown) {
       showApiError(e)
+    } finally {
+      setSalvandoStatus(false)
+    }
+  }
+
+  async function desfazerStatus(anterior: ObraStatus, trocadoPara: ObraStatus) {
+    desfazerStatusToast.current = null
+    // Mudou de novo depois do aviso: voltar agora apagaria a troca mais nova.
+    if (statusAtual.current !== trocadoPara) {
+      toast.error("O status já mudou de novo. Escolha o status certo no seletor.")
+      return
+    }
+    setSalvandoStatus(true)
+    try {
+      await gravarStatus(anterior, null)
+      toast.success(`Status voltou para "${anterior}".`)
+      router.refresh()
+    } catch (e: unknown) {
+      showApiError(e)
+    } finally {
+      setSalvandoStatus(false)
     }
   }
 
@@ -1310,8 +1386,25 @@ export default function ObrasPage({
   async function onAddAcrescimo(input: NovoAcrescimo): Promise<boolean> {
     if (!obraId) return false
     try {
-      const { valorObra } = await criarAcrescimo(obraId, input)
-      setFin((curr) => ({ ...curr, valorObra }))
+      const { contaId, valorObra } = await criarAcrescimo(obraId, input)
+      // Valor da obra e lista mudam juntos: com só o valor, o "Contrato" (valor
+      // menos acréscimos) aparecia somado ao acréscimo novo até o refresh chegar.
+      setFin((curr) => ({
+        ...curr,
+        valorObra,
+        acrescimos: [
+          ...(curr.acrescimos ?? []),
+          {
+            contaId,
+            descricao: input.descricao,
+            valor: input.valor,
+            forma: input.forma,
+            status: "PENDENTE",
+            valorRecebido: 0,
+            vencimento: input.vencimento,
+          },
+        ],
+      }))
       toast.success("Acréscimo lançado. A conta a receber já está no Financeiro.")
       router.refresh()
       return true
@@ -1465,11 +1558,27 @@ export default function ObrasPage({
       title={tituloTopo}
       headerActions={
         <div className="flex gap-2">
+          {!isEditing && linkOrdemServico ? (
+            <Button asChild size="sm" variant="secondary" className="h-11 px-3 sm:h-8">
+              <a href={linkOrdemServico} target="_blank" rel="noopener" onClick={registrarOrdemServico}>
+                <ScrollText className="h-4 w-4" aria-hidden="true" />
+                Abrir OS
+                <span className="sr-only"> (abre em outra aba)</span>
+              </a>
+            </Button>
+          ) : null}
           {!isEditing ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="secondary" className="h-8 w-10 px-0" disabled={gerandoContrato}>
-                  <MoreHorizontal className="h-4 w-4" />
+                {/* 44 px no celular; o ícone sozinho não diz nada ao leitor de tela. */}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Ações da obra"
+                  className="h-11 w-11 px-0 sm:h-8 sm:w-10"
+                  disabled={gerandoContrato}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
 
@@ -1491,10 +1600,14 @@ export default function ObrasPage({
                   {gerandoContrato ? "Gerando contrato…" : contratoMenuLabel}
                 </DropdownMenuItem>
 
-                <DropdownMenuItem onClick={onGerarOrdemServico}>
-                  <ScrollText className="h-4 w-4 mr-2" />
-                  Gerar ordem de serviço
-                </DropdownMenuItem>
+                {linkOrdemServico ? (
+                  <DropdownMenuItem asChild>
+                    <a href={linkOrdemServico} target="_blank" rel="noopener" onClick={registrarOrdemServico}>
+                      <ScrollText className="h-4 w-4 mr-2" aria-hidden="true" />
+                      Abrir OS
+                    </a>
+                  </DropdownMenuItem>
+                ) : null}
 
                 <DropdownMenuSeparator />
 
@@ -1607,6 +1720,9 @@ export default function ObrasPage({
         onEditCliente={onEditCliente}
         obraId={obraId ?? null}
         onQuickStatusChange={mode === "view" ? onQuickStatusChange : undefined}
+        savingStatus={salvandoStatus}
+        efeitosFinalizacao={efeitosFinalizacao}
+        cartaoPendente={cartaoPendente}
       />
 
       <div className="mt-6">

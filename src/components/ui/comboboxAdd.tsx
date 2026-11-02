@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { defaultFilter } from "cmdk"
 import { Check, ChevronsUpDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -38,7 +39,20 @@ type Props = {
   colorVariant?: ColorVariant
   /** Permite sobrescrever classes do botão, se precisar. */
   buttonClassName?: string
+  /** Vão para o botão gatilho: `id` liga um `<Label htmlFor>`; os `aria-*` nomeiam sem label visível. */
+  id?: string
+  "aria-label"?: string
+  "aria-labelledby"?: string
 }
+
+/**
+ * A busca casa com o rótulo, não com o `value`: quem passa id como value (ex.:
+ * fornecedor no orçamento) digitava "Massar" e via "Nenhum item encontrado".
+ * O rótulo vai como keyword do item e o filtro olha só para ela quando existe,
+ * para o id escondido também não casar ("13" achando a EPAU).
+ */
+const filtrarPeloRotulo = (value: string, search: string, keywords?: string[]) =>
+  defaultFilter(keywords?.length ? keywords.join(" ") : value, search)
 
 const variantToClasses: Record<ColorVariant, string> = {
   "white-brown": "bg-white text-marromEscuro",
@@ -58,6 +72,9 @@ export function ComboboxAdd({
   emptyLabel = "(linha vazia)",
   colorVariant = "white-brown",
   buttonClassName,
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
 }: Props) {
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState<string>("")
@@ -66,6 +83,9 @@ export function ComboboxAdd({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -84,7 +104,7 @@ export function ComboboxAdd({
       </PopoverTrigger>
 
       <PopoverContent className={cn(widthClass, "p-0")}>
-        <Command>
+        <Command filter={filtrarPeloRotulo}>
           <CommandInput placeholder={placeholder} className="h-9" />
           <CommandList>
             <CommandEmpty>Nenhum item encontrado.</CommandEmpty>
@@ -92,6 +112,7 @@ export function ComboboxAdd({
               {showEmptyOption && (
                 <CommandItem
                   value="vazio"
+                  keywords={[emptyLabel]}
                   onSelect={() => {
                     onSelect("vazio")
                     setValue("")
@@ -107,9 +128,11 @@ export function ComboboxAdd({
                 <CommandItem
                   key={it.value}
                   value={it.value}
-                  onSelect={(v) => {
-                    setValue(v)
-                    onSelect(v)
+                  keywords={[String(it.label ?? "")]}
+                  onSelect={() => {
+                    // devolve o value original: o do cmdk vem aparado (trim)
+                    setValue(it.value)
+                    onSelect(it.value)
                     setOpen(false)
                     setValue("") // reset visual
                   }}

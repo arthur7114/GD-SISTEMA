@@ -32,6 +32,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { PedidoCompraListFilters } from "./list/PedidoCompraListFilters"
 import { PedidoCompraListHeader } from "./list/PedidoCompraListHeader"
 import { PedidoCompraListPagination } from "./list/PedidoCompraListPagination"
@@ -39,6 +40,27 @@ import { PedidoCompraListTable } from "./list/PedidoCompraListTable"
 import { PedidoCompraListToolbar } from "./list/PedidoCompraListToolbar"
 import { PedidoCompraSelectionToolbar } from "./list/PedidoCompraSelectionToolbar"
 import { PedidoCompraStatusTabs } from "./list/PedidoCompraStatusTabs"
+import {
+  DEFAULT_FILTERS,
+  DEFAULT_VIEW,
+  PEDIDO_CATEGORIES,
+  buildFilterChips,
+  countActiveFilters,
+  countCollapsedFilters,
+  filterPurchaseOrders,
+  filtersKey,
+  indexObrasFromOrders,
+  keepVisibleSelection,
+  mapListItemsToOrders,
+  parseStoredState,
+  removeFilter,
+  resetFilters,
+  selectionScopeKey,
+  type FilterChipKey,
+  type PedidoCompraFilters,
+  type PedidoCompraSortBy,
+  type PedidoCompraView,
+} from "./list/pedido-compra-list-state"
 import { listShellClass, listToolbarClass } from "./list/styles"
 
 import { editableStatusList, statusConfig, statusList, type StatusSlug } from "@/lib/pedido-compra-theme"
@@ -53,7 +75,7 @@ import {
   updatePedidoCompraStatusBulkRequest,
   updatePedidoCompraStatusRequest,
 } from "@/lib/pedido-compra-client"
-import { formatDateOnlyPtBr, fromDateOnlyDb } from "@/lib/date-only"
+import { formatDateOnlyPtBr } from "@/lib/date-only"
 import {
   canIntegratePedido,
   canReversePedidoIntegration,
@@ -62,18 +84,14 @@ import {
   statusRequiresFinanceIntegration,
 } from "@/lib/pedido-compra-finance"
 import {
-  asNumber,
   formatMoney,
-  formatPedidoId,
   fromSlugStatus,
   normalizeStatus as normalizeStatusUtil,
-  toCategoryLabel,
-  toSlugStatus,
 } from "@/lib/pedido-compra-utils"
 import type {
   FornecedorOption,
-  ListarResult,
   ObraSearchItem,
+  PedidoCompraListItem,
   PedidoCompraSummaryInitialData,
   PedidoCompraFinanceIntegrationInput,
   PedidoStatus,
@@ -83,25 +101,11 @@ import type {
 } from "@/types/pedido-compra"
 
 type Props = {
-  initialList: ListarResult
+  /** null quando o servidor não conseguiu ler a lista: a tela busca de novo no navegador. */
+  initialPedidos: PedidoCompraListItem[] | null
+  /** Quantos pedidos a base tem; maior que a lista quando alguma página não veio. */
+  initialTotal: number
   initialFornecedores: FornecedorOption[]
-  initialObrasById: Record<number, ObraSearchItem>
-}
-
-type PedidoCompraSortBy = "date" | "number" | "description" | "category" | "value" | "delivery" | "status" | "integration"
-
-type PedidoCompraUIState = {
-  viewMode: "list" | "kanban"
-  kanbanGroupBy: "category" | "status"
-  showEmptyColumns: boolean
-  onlyActiveObras: boolean
-  searchTerm: string
-  selectedStatus: PurchaseOrderStatusSlug
-  selectedCategory: PurchaseOrderCategoryLabel | "todas"
-  selectedSupplierId: number | "all"
-  selectedProjectId: number | null
-  sortBy: PedidoCompraSortBy
-  sortOrder: "asc" | "desc"
 }
 
 type PendingStatusIntegration = {
@@ -115,43 +119,33 @@ type PendingStatusIntegration = {
 // ninguém perceber que havia filtro ligado.
 const STORAGE_KEY = "pedido_compra_ui_state_v1"
 const FILTERS_STORAGE_KEY = "pedido_compra_filtros_v1"
-const categories: PurchaseOrderCategoryLabel[] = ["Madeira", "Telha", "Andaime", "Materiais"]
+const categories = PEDIDO_CATEGORIES
 const statuses = statusList
 
-function loadUIState(): Partial<PedidoCompraUIState> | null {
-  if (typeof window === "undefined") return null
+// O servidor não enxerga o storage: a tela nasce no padrão e aplica o que
+// estava guardado logo depois de montar, antes de pintar. Ler o storage no
+// render dava "Hydration failed" e a tela piscava.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
+
+function loadUIState() {
   try {
-    const view = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<PedidoCompraUIState> | null
-    const filtros = JSON.parse(sessionStorage.getItem(FILTERS_STORAGE_KEY) ?? "null") as Partial<PedidoCompraUIState> | null
-    return {
-      viewMode: view?.viewMode,
-      kanbanGroupBy: view?.kanbanGroupBy,
-      showEmptyColumns: view?.showEmptyColumns,
-      sortBy: view?.sortBy,
-      sortOrder: view?.sortOrder,
-      ...filtros,
-    }
+    return parseStoredState(localStorage.getItem(STORAGE_KEY), sessionStorage.getItem(FILTERS_STORAGE_KEY))
   } catch {
     return null
   }
 }
 
-function saveUIState(state: PedidoCompraUIState) {
-  if (typeof window === "undefined") return
-  const { viewMode, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder, ...filtros } = state
+function saveUIState(view: PedidoCompraView, filters: PedidoCompraFilters) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ viewMode, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder }))
-    sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filtros))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(view))
+    sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filters))
   } catch {
     // Navegador sem armazenamento: a tela funciona, só não lembra do estado.
   }
 }
 
-function formatProjectLabel(obraId: number, obrasById: Record<number, ObraSearchItem>) {
-  const obra = obrasById?.[obraId]
-  const titulo = (obra?.titulo ?? "").trim()
-  if (titulo) return `Obra #${obraId} — ${titulo}`
-  return `Obra #${obraId}`
+function pluralPedidos(count: number) {
+  return `${count.toLocaleString("pt-BR")} ${count === 1 ? "pedido" : "pedidos"}`
 }
 
 function getCategoryColor(category: string) {
@@ -174,39 +168,6 @@ function getCategoryColor(category: string) {
 function formatSafeDate(dateValue: string | null | undefined) {
   if (!dateValue) return "-"
   return formatDateOnlyPtBr(dateValue)
-}
-
-function mapApiToOrders(list: ListarResult, obrasById: Record<number, ObraSearchItem>): PurchaseOrder[] {
-  return (list.items ?? []).map((item) => {
-    const obraId = Number(item.obra_id)
-    const fornecedorId = item.fornecedor?.id != null ? Number(item.fornecedor.id) : null
-
-    return {
-      id: String(item.id),
-      number: formatPedidoId(item.id, item.obra_id),
-      description: (item.descricao ?? "").trim() || "—",
-      category: toCategoryLabel(item.categoria),
-      supplier: (item.fornecedor?.nome ?? "").trim() || "—",
-      supplierId: fornecedorId,
-      project: formatProjectLabel(obraId, obrasById),
-      obraId,
-      obraStatus: item.obra_status ?? null,
-      obraTitulo: item.obra_titulo ?? null,
-      obraCidade: item.obra_cidade ?? null,
-      expectedValue: asNumber(item.valor_pedido ?? item.valor_orcado),
-      orderValue: asNumber(item.valor_pedido ?? item.valor_orcado),
-      actualValue: item.valor_realizado == null ? undefined : asNumber(item.valor_realizado),
-      deliveryDate: fromDateOnlyDb(item.data_entrega),
-      status: toSlugStatus(item.status),
-      integrated: item.financeiro_integracao_status === "INTEGRADO",
-      financeiroIntegracaoStatus: item.financeiro_integracao_status,
-      financeiroContaPagarId: item.financeiro_conta_pagar_id,
-      financeiroContaPagarStatus: item.financeiro_conta_pagar_status,
-      integratedCode: item.financeiro_conta_pagar_id == null ? undefined : `CP #${item.financeiro_conta_pagar_id}`,
-      viewed: true,
-      createdAt: item.created_at ? String(item.created_at) : new Date().toISOString(),
-    }
-  })
 }
 
 function mapOrderToSummaryInitialData(order: PurchaseOrder): PedidoCompraSummaryInitialData {
@@ -275,25 +236,23 @@ function parseObraSearchItems(body: unknown): ObraSearchItem[] {
     .filter((item): item is ObraSearchItem => item !== null)
 }
 
-export default function PedidoCompraPageClient({ initialList, initialFornecedores, initialObrasById }: Props) {
+export default function PedidoCompraPageClient({ initialPedidos, initialTotal, initialFornecedores }: Props) {
   const router = useRouter()
-  const persisted = React.useMemo(() => loadUIState(), [])
 
-  const [searchTerm, setSearchTerm] = React.useState(persisted?.searchTerm ?? "")
-  const [selectedProjectId, setSelectedProjectId] = React.useState<number | null>(persisted?.selectedProjectId ?? null)
-  const [selectedSupplierId, setSelectedSupplierId] = React.useState<number | "all">(persisted?.selectedSupplierId ?? "all")
-  const [selectedStatus, setSelectedStatus] = React.useState<PurchaseOrderStatusSlug>(persisted?.selectedStatus ?? "todos")
-  const [selectedCategory, setSelectedCategory] = React.useState<PurchaseOrderCategoryLabel | "todas">(persisted?.selectedCategory ?? "todas")
+  const [filters, setFilters] = React.useState<PedidoCompraFilters>(DEFAULT_FILTERS)
+  const { searchTerm, selectedStatus, selectedCategory, selectedSupplierId, selectedProjectId, onlyActiveObras } = filters
   const [currentPage, setCurrentPage] = React.useState(1)
-  const [viewMode, setViewMode] = React.useState<"list" | "kanban">(persisted?.viewMode ?? "list")
-  const [kanbanGroupBy, setKanbanGroupBy] = React.useState<"category" | "status">(persisted?.kanbanGroupBy ?? "status")
-  const [showEmptyColumns, setShowEmptyColumns] = React.useState(persisted?.showEmptyColumns ?? true)
-  const [onlyActiveObras, setOnlyActiveObras] = React.useState(persisted?.onlyActiveObras ?? true)
-  const [sortBy, setSortBy] = React.useState<PedidoCompraSortBy>(persisted?.sortBy ?? "date")
-  const [sortOrder, setSortOrder] = React.useState<"asc" | "desc">(persisted?.sortOrder ?? "desc")
+  const [viewMode, setViewMode] = React.useState<PedidoCompraView["viewMode"]>(DEFAULT_VIEW.viewMode)
+  const [kanbanGroupBy, setKanbanGroupBy] = React.useState<PedidoCompraView["kanbanGroupBy"]>(DEFAULT_VIEW.kanbanGroupBy)
+  const [showEmptyColumns, setShowEmptyColumns] = React.useState(DEFAULT_VIEW.showEmptyColumns)
+  const [sortBy, setSortBy] = React.useState<PedidoCompraSortBy>(DEFAULT_VIEW.sortBy)
+  const [sortOrder, setSortOrder] = React.useState<"asc" | "desc">(DEFAULT_VIEW.sortOrder)
+  const [storageReady, setStorageReady] = React.useState(false)
   const [fornecedores, setFornecedores] = React.useState<FornecedorOption[]>(initialFornecedores ?? [])
-  const [obrasById, setObrasById] = React.useState<Record<number, ObraSearchItem>>(initialObrasById ?? {})
-  const [orders, setOrders] = React.useState<PurchaseOrder[]>(() => mapApiToOrders(initialList, initialObrasById))
+  const [orders, setOrders] = React.useState<PurchaseOrder[]>(() => mapListItemsToOrders(initialPedidos ?? []))
+  const [serverTotal, setServerTotal] = React.useState(initialTotal)
+  const [loadState, setLoadState] = React.useState<"ready" | "loading" | "error">(initialPedidos ? "ready" : "loading")
+  const [fetchedObras, setFetchedObras] = React.useState<Record<number, ObraSearchItem>>({})
   const [draggedItem, setDraggedItem] = React.useState<PurchaseOrder | null>(null)
   const [selectedOrderId, setSelectedOrderId] = React.useState<string | null>(null)
   const [selectedOrderInitialData, setSelectedOrderInitialData] = React.useState<PedidoCompraSummaryInitialData | null>(null)
@@ -313,7 +272,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   const [obraLoading, setObraLoading] = React.useState(false)
   const [obraOptions, setObraOptions] = React.useState<ObraSearchItem[]>([])
   const [obraSelected, setObraSelected] = React.useState<ObraSearchItem | null>(null)
-  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(() => (persisted?.selectedProjectId ?? null) != null)
+  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false)
 
   const itemsPerPage = 15
   const kanbanScrollRef = React.useRef<HTMLDivElement | null>(null)
@@ -323,6 +282,39 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   const [isPanning, setIsPanning] = React.useState(false)
   const [canScrollLeft, setCanScrollLeft] = React.useState(false)
   const [canScrollRight, setCanScrollRight] = React.useState(false)
+
+  const updateFilters = React.useCallback((patch: Partial<PedidoCompraFilters>) => {
+    setFilters((current) => ({ ...current, ...patch }))
+  }, [])
+  const setSearchTerm = React.useCallback((value: string) => updateFilters({ searchTerm: value }), [updateFilters])
+  const setSelectedStatus = React.useCallback((value: PurchaseOrderStatusSlug) => updateFilters({ selectedStatus: value }), [updateFilters])
+  const setSelectedCategory = React.useCallback(
+    (value: PurchaseOrderCategoryLabel | "todas") => updateFilters({ selectedCategory: value }),
+    [updateFilters]
+  )
+  const setSelectedSupplierId = React.useCallback((value: number | "all") => updateFilters({ selectedSupplierId: value }), [updateFilters])
+  const setOnlyActiveObras = React.useCallback((value: boolean) => updateFilters({ onlyActiveObras: value }), [updateFilters])
+
+  useIsomorphicLayoutEffect(() => {
+    const stored = loadUIState()
+    if (stored) {
+      setViewMode(stored.view.viewMode)
+      setKanbanGroupBy(stored.view.kanbanGroupBy)
+      setShowEmptyColumns(stored.view.showEmptyColumns)
+      setSortBy(stored.view.sortBy)
+      setSortOrder(stored.view.sortOrder)
+      setFilters(stored.filters)
+      // Obra filtrada abre o painel, para o filtro ficar à vista.
+      if (stored.filters.selectedProjectId != null) setShowAdvancedFilters(true)
+    }
+    setStorageReady(true)
+  }, [])
+
+  React.useEffect(() => {
+    // Só grava depois de ler: senão o padrão do primeiro render apagava o que estava guardado.
+    if (!storageReady) return
+    saveUIState({ viewMode, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder }, filters)
+  }, [filters, kanbanGroupBy, showEmptyColumns, sortBy, sortOrder, storageReady, viewMode])
 
   React.useEffect(() => {
     if ((initialFornecedores ?? []).length > 0) return
@@ -369,6 +361,9 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     }
   }, [obraOpen, obraQuery])
 
+  // Título e cidade da obra já vêm na lista; só obra sem pedido carregado é buscada à parte.
+  const obrasById = React.useMemo(() => ({ ...indexObrasFromOrders(orders), ...fetchedObras }), [fetchedObras, orders])
+
   React.useEffect(() => {
     if (!selectedProjectId) {
       setObraSelected(null)
@@ -390,7 +385,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
         const body = await response.json().catch(() => null)
         const [first] = parseObraSearchItems(body)
         if (!first || canceled) return
-        setObrasById((current) => ({ ...current, [first.id]: first }))
+        setFetchedObras((current) => ({ ...current, [first.id]: first }))
         setObraSelected(first)
       } catch {}
     }, 0)
@@ -401,66 +396,19 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     }
   }, [obrasById, selectedProjectId])
 
-  const hasActiveFilters =
-    selectedProjectId != null ||
-    selectedSupplierId !== "all" ||
-    searchTerm !== "" ||
-    selectedStatus !== "todos" ||
-    selectedCategory !== "todas" ||
-    onlyActiveObras
+  const hasActiveFilters = countActiveFilters(filters) > 0
 
   const clearFilters = React.useCallback(() => {
-    setSearchTerm("")
-    setSelectedProjectId(null)
-    setSelectedSupplierId("all")
-    setSelectedStatus("todos")
-    setSelectedCategory("todas")
-    setOnlyActiveObras(false)
+    setFilters((current) => resetFilters(current))
     setObraSelected(null)
     setObraQuery("")
     setShowAdvancedFilters(false)
-    if (typeof window !== "undefined") sessionStorage.removeItem(FILTERS_STORAGE_KEY)
   }, [])
 
-  const baseFilteredOrders = React.useMemo(() => {
-    const query = searchTerm.trim().toLowerCase()
-
-    return orders.filter((order) => {
-      if (onlyActiveObras && order.obraStatus === "Finalizado") return false
-
-      const matchesSearch =
-        !query ||
-        order.number.toLowerCase().includes(query) ||
-        order.supplier.toLowerCase().includes(query) ||
-        order.description.toLowerCase().includes(query) ||
-        order.project.toLowerCase().includes(query) ||
-        (order.obraTitulo ?? "").toLowerCase().includes(query)
-
-      const matchesProject = selectedProjectId == null || order.obraId === selectedProjectId
-      const matchesSupplier = selectedSupplierId === "all" || order.supplierId === selectedSupplierId
-      const matchesCategory = selectedCategory === "todas" || order.category === selectedCategory
-
-      return matchesSearch && matchesProject && matchesSupplier && matchesCategory
-    })
-  }, [onlyActiveObras, orders, searchTerm, selectedCategory, selectedProjectId, selectedSupplierId])
-
-  const statusCounts = React.useMemo(
-    () => ({
-      todos: baseFilteredOrders.length,
-      rascunho: baseFilteredOrders.filter((order) => order.status === "rascunho").length,
-      aprovado: baseFilteredOrders.filter((order) => order.status === "aprovado").length,
-      "em-compra": baseFilteredOrders.filter((order) => order.status === "em-compra").length,
-      "aguardando-pagamento": baseFilteredOrders.filter((order) => order.status === "aguardando-pagamento").length,
-      "aguardando-entrega": baseFilteredOrders.filter((order) => order.status === "aguardando-entrega").length,
-      entregue: baseFilteredOrders.filter((order) => order.status === "entregue").length,
-    }),
-    [baseFilteredOrders]
+  const { visible: filteredOrders, statusCounts, hiddenByActiveObras } = React.useMemo(
+    () => filterPurchaseOrders(orders, filters),
+    [filters, orders]
   )
-
-  const filteredOrders = React.useMemo(() => {
-    if (selectedStatus === "todos") return baseFilteredOrders
-    return baseFilteredOrders.filter((order) => order.status === selectedStatus)
-  }, [baseFilteredOrders, selectedStatus])
 
   const sortedOrders = React.useMemo(() => {
     const next = [...filteredOrders]
@@ -486,13 +434,18 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   const startIndex = (currentPage - 1) * itemsPerPage
   const paginatedOrders = sortedOrders.slice(startIndex, startIndex + itemsPerPage)
   const paginatedOrderIds = React.useMemo(() => paginatedOrders.map((order) => order.id), [paginatedOrders])
-  const selectedVisibleCount = React.useMemo(
-    () => paginatedOrderIds.filter((orderId) => selectedIds.includes(orderId)).length,
+  // As ações em lote usam só o que está na tela: pedido escondido nunca entra.
+  const visibleSelectedIds = React.useMemo(
+    () => keepVisibleSelection(selectedIds, paginatedOrderIds),
     [paginatedOrderIds, selectedIds]
   )
-  const selectedCount = selectedIds.length
-  const allVisibleSelected = paginatedOrderIds.length > 0 && selectedVisibleCount === paginatedOrderIds.length
-  const visibleSelectionState: boolean | "indeterminate" = allVisibleSelected ? true : selectedVisibleCount > 0 ? "indeterminate" : false
+  const selectedCount = visibleSelectedIds.length
+  const allVisibleSelected = paginatedOrderIds.length > 0 && selectedCount === paginatedOrderIds.length
+  const visibleSelectionState: boolean | "indeterminate" = allVisibleSelected ? true : selectedCount > 0 ? "indeterminate" : false
+  const selectedOrders = React.useMemo(
+    () => paginatedOrders.filter((order) => visibleSelectedIds.includes(order.id)),
+    [paginatedOrders, visibleSelectedIds]
+  )
   const selectedOrder = React.useMemo(() => orders.find((order) => order.id === selectedOrderId) ?? null, [orders, selectedOrderId])
   const financeDialogTargetIds = pendingStatusIntegration?.ids ?? financeActionTargetIds
   const financeDialogOrders = React.useMemo(
@@ -505,9 +458,14 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   }, [financeDialogOrders])
   const financeDefaultDueDate = financeDialogOrders.length === 1 ? financeDialogOrders[0]?.deliveryDate : null
 
+  // As chaves saem do objeto inteiro de filtros: filtro novo não fica de fora
+  // (foi assim que "Apenas obras ativas" deixava a seleção valendo para pedido escondido).
+  const filtersScope = filtersKey(filters)
+  const selectionScope = selectionScopeKey(filters, { viewMode, currentPage, sortBy, sortOrder })
+
   React.useEffect(() => {
     setCurrentPage(1)
-  }, [searchTerm, selectedProjectId, selectedSupplierId, selectedStatus, selectedCategory])
+  }, [filtersScope])
 
   React.useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages)
@@ -515,7 +473,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
 
   React.useEffect(() => {
     setSelectedIds([])
-  }, [viewMode, currentPage, searchTerm, selectedProjectId, selectedSupplierId, selectedStatus, selectedCategory, sortBy, sortOrder])
+  }, [selectionScope])
 
   const ordersByCategory = React.useMemo(
     () =>
@@ -545,32 +503,17 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     return list.map((status) => ({ key: status, label: statusConfig[status].label, orders: ordersByStatus[status] }))
   }, [kanbanGroupBy, ordersByCategory, ordersByStatus, showEmptyColumns])
 
-  const activeFilterChips = React.useMemo(() => {
-    const chips: Array<{ key: string; label: string }> = []
-    if (selectedCategory !== "todas") chips.push({ key: "category", label: `Categoria: ${selectedCategory}` })
-    if (selectedSupplierId !== "all") {
-      const supplier = fornecedores.find((item) => item.id === selectedSupplierId)
-      if (supplier) chips.push({ key: "supplier", label: `Fornecedor: ${supplier.nome}` })
-    }
-    if (selectedProjectId != null) {
-      chips.push({
-        key: "project",
-        label: obraSelected?.titulo ? `Obra: #${selectedProjectId} — ${obraSelected.titulo}` : `Obra: #${selectedProjectId}`,
-      })
-    }
-    if (onlyActiveObras) chips.push({ key: "active-obras", label: "Obras ativas" })
-    return chips
-  }, [fornecedores, obraSelected, onlyActiveObras, selectedCategory, selectedProjectId, selectedSupplierId])
+  const activeFilterChips = React.useMemo(
+    () => buildFilterChips(filters, { fornecedores, obraTitulo: obraSelected?.titulo }),
+    [filters, fornecedores, obraSelected]
+  )
 
-  const removeFilterChip = React.useCallback((key: string) => {
-    if (key === "category") setSelectedCategory("todas")
-    if (key === "supplier") setSelectedSupplierId("all")
+  const removeFilterChip = React.useCallback((key: FilterChipKey) => {
+    setFilters((current) => removeFilter(current, key))
     if (key === "project") {
-      setSelectedProjectId(null)
       setObraSelected(null)
       setObraQuery("")
     }
-    if (key === "active-obras") setOnlyActiveObras(false)
   }, [])
 
   const handleSortChange = React.useCallback((column: PedidoCompraSortBy) => {
@@ -587,33 +530,27 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
 
   const handleRecarregar = React.useCallback(async () => {
     try {
-      const list = await fetchPedidoCompraList({})
-      const obraIds = Array.from(new Set((list.items ?? []).map((item) => Number(item?.obra_id)).filter((id) => Number.isFinite(id) && id > 0)))
-      const nextObrasById = { ...obrasById }
-
-      await Promise.all(
-        obraIds.map(async (id) => {
-          if (nextObrasById[id]) return
-          const response = await fetch(`/api/obras/pesquisar?q=${encodeURIComponent(String(id))}`, { cache: "no-store" })
-          const body = await response.json().catch(() => null)
-          const [first] = parseObraSearchItems(body)
-          if (!first) return
-          nextObrasById[id] = first
-        })
-      )
-
-      setObrasById(nextObrasById)
-      setOrders(mapApiToOrders(list, nextObrasById))
+      const lista = await fetchPedidoCompraList()
+      setOrders(mapListItemsToOrders(lista.items))
+      setServerTotal(lista.total)
+      setLoadState("ready")
     } catch (error) {
+      // Sem lista nenhuma, o erro vira o estado da tela; com lista, só avisa e mantém o que havia.
+      setLoadState((current) => (current === "ready" ? current : "error"))
       toast.error(getErrorMessage(error, "Falha ao carregar pedidos"))
     }
-  }, [obrasById])
+  }, [])
+
+  const retryInitialLoad = React.useCallback(() => {
+    setLoadState("loading")
+    void handleRecarregar()
+  }, [handleRecarregar])
 
   React.useEffect(() => {
     if (didInitialLoad.current) return
     didInitialLoad.current = true
-    if ((initialList.items ?? []).length === 0) void handleRecarregar()
-  }, [handleRecarregar, initialList])
+    if (initialPedidos == null) void handleRecarregar()
+  }, [handleRecarregar, initialPedidos])
 
   const handleDrop = async (event: React.DragEvent, targetGroup: string) => {
     event.preventDefault()
@@ -766,16 +703,16 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
   }, [handleRecarregar, pendingStatusIntegration])
 
   const handleBulkStatusApply = React.useCallback(async () => {
-    if (selectedIds.length === 0) return
-    const hasNotIntegrated = orders.some((order) => selectedIds.includes(order.id) && !order.integrated)
+    if (visibleSelectedIds.length === 0) return
+    const hasNotIntegrated = orders.some((order) => visibleSelectedIds.includes(order.id) && !order.integrated)
     if (statusRequiresFinanceIntegration(bulkStatusDraft) && hasNotIntegrated) {
-      setPendingStatusIntegration({ ids: selectedIds, status: bulkStatusDraft, source: "bulk" })
+      setPendingStatusIntegration({ ids: visibleSelectedIds, status: bulkStatusDraft, source: "bulk" })
       setBulkStatusDialogOpen(false)
       return
     }
     setBulkStatusSaving(true)
     try {
-      await updatePedidoCompraStatusBulkRequest(selectedIds, bulkStatusDraft)
+      await updatePedidoCompraStatusBulkRequest(visibleSelectedIds, bulkStatusDraft)
       toast.success("Status dos pedidos atualizado")
       setBulkStatusDialogOpen(false)
       setSelectedIds([])
@@ -785,13 +722,13 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     } finally {
       setBulkStatusSaving(false)
     }
-  }, [bulkStatusDraft, handleRecarregar, orders, selectedIds])
+  }, [bulkStatusDraft, handleRecarregar, orders, visibleSelectedIds])
 
   const handleBulkDelete = React.useCallback(async () => {
-    if (selectedIds.length === 0) return
+    if (visibleSelectedIds.length === 0) return
     setBulkDeleteSaving(true)
     try {
-      await deletePedidoCompraBulkRequest(selectedIds)
+      await deletePedidoCompraBulkRequest(visibleSelectedIds)
       toast.success("Pedidos excluídos")
       setBulkDeleteDialogOpen(false)
       setSelectedIds([])
@@ -801,20 +738,20 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     } finally {
       setBulkDeleteSaving(false)
     }
-  }, [handleRecarregar, selectedIds])
+  }, [handleRecarregar, visibleSelectedIds])
 
   const handleBulkExport = React.useCallback(() => {
-    if (selectedIds.length === 0) return
-    const query = new URLSearchParams({ ids: selectedIds.join(",") })
+    if (visibleSelectedIds.length === 0) return
+    const query = new URLSearchParams({ ids: visibleSelectedIds.join(",") })
     window.open(`/pedido_compra/exportar?${query.toString()}`, "_blank", "noopener,noreferrer")
-  }, [selectedIds])
+  }, [visibleSelectedIds])
 
   const selectObraFilter = React.useCallback((obra: ObraSearchItem) => {
     setObraSelected(obra)
-    setSelectedProjectId(obra.id)
+    updateFilters({ selectedProjectId: obra.id })
     setObraOpen(false)
     setShowAdvancedFilters(true)
-  }, [])
+  }, [updateFilters])
 
   const updateKanbanScrollButtons = React.useCallback(() => {
     const element = kanbanScrollRef.current
@@ -881,30 +818,26 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
     setIsPanning(false)
   }
 
-  React.useEffect(() => {
-    saveUIState({
-      viewMode,
-      kanbanGroupBy,
-      showEmptyColumns,
-      onlyActiveObras,
-      searchTerm,
-      selectedStatus,
-      selectedCategory,
-      selectedSupplierId,
-      selectedProjectId,
-      sortBy,
-      sortOrder,
-    })
-  }, [kanbanGroupBy, onlyActiveObras, searchTerm, selectedCategory, selectedProjectId, selectedStatus, selectedSupplierId, showEmptyColumns, sortBy, sortOrder, viewMode])
-
   const hasVisibleOrders = viewMode === "list" ? paginatedOrders.length > 0 : sortedOrders.length > 0
+  const isListIncomplete = loadState === "ready" && orders.length < serverTotal
+  const showHiddenObras = () => setOnlyActiveObras(false)
+  const emptyMessage =
+    hiddenByActiveObras > 0
+      ? hasActiveFilters
+        ? "Nenhum pedido de obra ativa com os filtros atuais."
+        : "Nenhum pedido de obra ativa."
+      : hasActiveFilters
+        ? "Nenhum pedido com os filtros atuais"
+        : "Nenhum pedido encontrado"
 
   return (
-    <PageLayout title="Pedidos de Compra" links={[{ label: "Home", href: "/" }]} pageBackground="bg-[#f7f6f2]">
-      <div className="min-h-screen bg-transparent px-2 pb-4 pt-2 md:px-4 md:pb-6 md:pt-3">
-        <div className="mx-auto max-w-7xl space-y-4">
+    // bg-background é o token --surface-page (#F7F4EE) do guia. Não use o
+    // .bg-bege-pagina: src/styles/cores.css ainda o pinta de #ECECEC.
+    <PageLayout title="Pedidos de Compra" links={[{ label: "Home", href: "/" }]} pageBackground="bg-background">
+      {/* No celular o PageLayout já dá 24px de respiro; somar mais 8px aqui tirava largura dos botões. */}
+      <div className="min-h-screen bg-transparent pb-4 md:px-4 md:pb-6 md:pt-3">
+        <div className="mx-auto max-w-7xl space-y-3 md:space-y-4">
           <PedidoCompraListHeader
-            resultCount={sortedOrders.length}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             onCreatePedido={() => router.push("/pedido_compra/cadastrar")}
@@ -918,7 +851,6 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
             selectedSupplierId={selectedSupplierId}
             onSupplierChange={setSelectedSupplierId}
             fornecedores={fornecedores}
-            selectedProjectId={selectedProjectId}
             obraSelected={obraSelected}
             obraOpen={obraOpen}
             onObraOpenChange={setObraOpen}
@@ -928,14 +860,19 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
             obraOptions={obraOptions}
             onSelectObra={selectObraFilter}
             onClearObra={() => {
-              setSelectedProjectId(null)
+              updateFilters({ selectedProjectId: null })
               setObraSelected(null)
               setObraOpen(false)
             }}
             onlyActiveObras={onlyActiveObras}
             onOnlyActiveObrasChange={setOnlyActiveObras}
+            hiddenByActiveObras={hiddenByActiveObras}
             hasActiveFilters={hasActiveFilters}
             onClearFilters={clearFilters}
+            collapsedFilterCount={{
+              desktop: countCollapsedFilters(filters, "desktop"),
+              mobile: countCollapsedFilters(filters, "mobile"),
+            }}
             showAdvancedFilters={showAdvancedFilters}
             onShowAdvancedFiltersChange={setShowAdvancedFilters}
             categories={categories}
@@ -944,11 +881,15 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
           {viewMode === "list" ? (
             <PedidoCompraStatusTabs value={selectedStatus} onValueChange={setSelectedStatus} counts={statusCounts} />
           ) : (
-            <div className={`${listToolbarClass} flex flex-wrap items-center gap-3`}>
+            <div className={`${listToolbarClass} flex flex-wrap items-center gap-x-6 gap-y-3`}>
               <div className="flex items-center gap-3">
-                <span className="text-sm font-medium text-[#2c201b]">Agrupar por</span>
+                <span id="kanban-agrupar-rotulo" className="text-sm font-medium text-[#2c201b]">Agrupar por</span>
                 <Select value={kanbanGroupBy} onValueChange={(value) => setKanbanGroupBy(value as "category" | "status")}>
-                  <SelectTrigger className="h-9 w-40 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b]">
+                  <SelectTrigger
+                    id="kanban-agrupar"
+                    aria-labelledby="kanban-agrupar-rotulo kanban-agrupar"
+                    className="h-9 w-40 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b]"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -958,52 +899,74 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                 </Select>
               </div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-medium text-[#2c201b]">Colunas vazias</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowEmptyColumns(!showEmptyColumns)}
-                  className="h-9 rounded-lg border-[#ddd7cc] bg-white px-3 text-[#2c201b]"
-                >
-                  {showEmptyColumns ? "Exibir" : "Ocultar"}
-                </Button>
+              {/* Chave com rótulo: o botão antigo mostrava o estado ("Exibir") no lugar da ação. */}
+              <div className="flex items-center gap-2">
+                <Switch id="kanban-colunas-vazias" checked={showEmptyColumns} onCheckedChange={setShowEmptyColumns} />
+                <Label htmlFor="kanban-colunas-vazias" className="text-sm font-medium text-[#2c201b]">
+                  Mostrar colunas vazias
+                </Label>
               </div>
             </div>
           )}
 
-          {viewMode === "list" ? (
-            selectedCount > 0 ? (
-              <PedidoCompraSelectionToolbar
-                selectedCount={selectedCount}
-                visibleSelectionState={visibleSelectionState}
-                onToggleVisibleSelection={toggleVisibleSelection}
-                onClearSelection={() => setSelectedIds([])}
-                onOpenBulkStatus={() => setBulkStatusDialogOpen(true)}
-                onOpenBulkIntegrate={() => openFinanceActionDialog("integrate", selectedIds)}
-                onOpenBulkReverse={() => openFinanceActionDialog("reverse", selectedIds)}
-                onExport={handleBulkExport}
-                onOpenBulkDelete={() => setBulkDeleteDialogOpen(true)}
-              />
-            ) : (
-              <PedidoCompraListToolbar
-                resultCount={sortedOrders.length}
-                activeFilterChips={activeFilterChips}
-                onRemoveFilterChip={removeFilterChip}
-                sortBy={sortBy}
-                onSortByChange={setSortBy}
-                sortOrder={sortOrder}
-                onToggleSortOrder={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
-              />
-            )
+          {isListIncomplete ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+              <span>
+                Mostrando {orders.length.toLocaleString("pt-BR")} de {pluralPedidos(serverTotal)}: o restante não
+                carregou, e contagens e busca valem só para estes.
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleRecarregar()} className="bg-white">
+                Tentar de novo
+              </Button>
+            </div>
           ) : null}
 
-          {hasVisibleOrders ? (
+          {viewMode === "list" && selectedCount > 0 ? (
+            <PedidoCompraSelectionToolbar
+              selectedCount={selectedCount}
+              visibleSelectionState={visibleSelectionState}
+              onToggleVisibleSelection={toggleVisibleSelection}
+              onClearSelection={() => setSelectedIds([])}
+              onOpenBulkStatus={() => setBulkStatusDialogOpen(true)}
+              onOpenBulkIntegrate={() => openFinanceActionDialog("integrate", visibleSelectedIds)}
+              onOpenBulkReverse={() => openFinanceActionDialog("reverse", visibleSelectedIds)}
+              onExport={handleBulkExport}
+              onOpenBulkDelete={() => setBulkDeleteDialogOpen(true)}
+            />
+          ) : (
+            // Nos dois modos: no kanban as abas de status somem, e é aqui que o filtro aparece.
+            <PedidoCompraListToolbar
+              resultCount={sortedOrders.length}
+              activeFilterChips={activeFilterChips}
+              onRemoveFilterChip={removeFilterChip}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onToggleSortOrder={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
+            />
+          )}
+
+          {loadState !== "ready" && orders.length === 0 ? (
+            <div role="status" className={`${listShellClass} px-6 py-12 text-center text-muted-foreground`}>
+              {loadState === "loading" ? (
+                <p>Carregando pedidos…</p>
+              ) : (
+                <>
+                  <p>Não foi possível carregar os pedidos.</p>
+                  <Button type="button" variant="outline" onClick={retryInitialLoad} className="mt-4">
+                    Tentar de novo
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : hasVisibleOrders ? (
             viewMode === "list" ? (
               <PedidoCompraListTable
                 orders={paginatedOrders}
-                selectedIds={selectedIds}
+                selectedIds={visibleSelectedIds}
                 visibleSelectionState={visibleSelectionState}
                 onToggleVisibleSelection={toggleVisibleSelection}
                 onToggleOrderSelection={toggleOrderSelection}
@@ -1092,7 +1055,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0 flex-1">
                                     <div className="font-mono text-xs font-semibold text-[#2c201b]">#{order.number}</div>
-                                    <div className="truncate text-xs text-[#7b705f]">{order.supplier}</div>
+                                    <div className="truncate text-xs text-muted-foreground">{order.supplier}</div>
                                   </div>
 
                                   <DropdownMenu>
@@ -1137,7 +1100,7 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                                 </div>
 
                                 {(order.obraTitulo || order.obraCidade) ? (
-                                  <div className="flex items-center gap-3 text-xs text-[#7b705f]">
+                                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                     {order.obraTitulo ? (
                                       <Link
                                         href={`/obras/${order.obraId}`}
@@ -1175,13 +1138,13 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
 
                                 <div className="space-y-2 text-xs">
                                   <div className="flex justify-between">
-                                    <span className="text-[#7b705f]">Valor do pedido:</span>
+                                    <span className="text-muted-foreground">Valor do pedido:</span>
                                     <span className="font-medium text-[#2c201b]">{formatMoney(order.expectedValue)}</span>
                                   </div>
                                 </div>
 
                                 {order.deliveryDate ? (
-                                  <div className="flex items-center gap-2 text-xs text-[#7b705f]">
+                                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                     <Calendar className="h-3 w-3" />
                                     {formatSafeDate(order.deliveryDate)}
                                   </div>
@@ -1194,7 +1157,13 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
                             )
                           })}
 
-                          {group.orders.length === 0 ? <div className="py-8 text-center text-sm text-[#7b705f]">Nenhum pedido</div> : null}
+                          {group.orders.length === 0 ? (
+                            <div className="py-8 text-center text-sm text-muted-foreground">
+                              {kanbanGroupBy === "status" && selectedStatus !== "todos" && group.key !== selectedStatus
+                                ? "Fora do filtro de status"
+                                : "Nenhum pedido"}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     ))}
@@ -1203,12 +1172,21 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
               </div>
             )
           ) : (
-            <div className={`${listShellClass} px-6 py-12 text-center text-[#7b705f]`}>
-              <p>{hasActiveFilters ? "Nenhum pedido com os filtros atuais" : "Nenhum pedido encontrado"}</p>
-              {hasActiveFilters ? (
-                <Button type="button" variant="outline" onClick={clearFilters} className="mt-4">
-                  Limpar filtros
-                </Button>
+            <div role="status" className={`${listShellClass} px-6 py-12 text-center text-muted-foreground`}>
+              <p>{emptyMessage}</p>
+              {hiddenByActiveObras > 0 || hasActiveFilters ? (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {hiddenByActiveObras > 0 ? (
+                    <Button type="button" variant="outline" onClick={showHiddenObras}>
+                      Mostrar {pluralPedidos(hiddenByActiveObras)} de {hiddenByActiveObras === 1 ? "obra finalizada" : "obras finalizadas"}
+                    </Button>
+                  ) : null}
+                  {hasActiveFilters ? (
+                    <Button type="button" variant="outline" onClick={clearFilters}>
+                      Limpar filtros
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           )}
@@ -1333,9 +1311,29 @@ export default function PedidoCompraPageClient({ initialList, initialFornecedore
               <AlertDialogHeader>
                 <AlertDialogTitle>Excluir pedidos</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Esta ação vai excluir {selectedCount} pedido(s) de compra e não pode ser desfeita.
+                  Esta ação vai excluir {selectedCount === 1 ? "1 pedido de compra" : `${selectedCount} pedidos de compra`} e não pode ser desfeita.
                 </AlertDialogDescription>
               </AlertDialogHeader>
+
+              {/* Os códigos, para conferir antes de confirmar o que vai ser apagado. */}
+              <ul
+                aria-label="Pedidos que serão excluídos"
+                className="max-h-48 divide-y divide-[#efe8dc] overflow-y-auto rounded-lg border border-[#e8e1d6] bg-[#faf8f3] px-3 text-sm"
+              >
+                {selectedOrders.map((order) => (
+                  <li key={order.id} className="flex items-baseline gap-3 py-1.5">
+                    <span className="shrink-0 font-mono font-semibold text-[#2c201b]">{order.number}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{order.description}</span>
+                    {order.integrated ? <span className="shrink-0 text-xs font-medium text-[#8f3f37]">integrado</span> : null}
+                  </li>
+                ))}
+              </ul>
+              {selectedOrders.some((order) => order.integrated) ? (
+                <p className="text-sm text-[#8f3f37]">
+                  Pedido integrado ao financeiro não pode ser excluído: estorne a integração antes.
+                </p>
+              ) : null}
+
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={bulkDeleteSaving}>Cancelar</AlertDialogCancel>
                 <AlertDialogAction

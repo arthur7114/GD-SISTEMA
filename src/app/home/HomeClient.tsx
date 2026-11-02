@@ -61,7 +61,7 @@ type Props = {
     ultimasObras: HomeUltimaObraDTO[]
     ultimosOrcamentos: HomeUltimoOrcamentoDTO[]
   }
-  /** Só chega para ADMIN e DEV. */
+  /** Só chega para ADMIN. */
   contador?: ContadorMilhaoDTO | null
 }
 
@@ -108,9 +108,9 @@ export default function HomeClient({ initial, contador }: Props) {
       icon: Clock,
       change:
         pctValor != null
-          ? `${pctValor} vs mês anterior`
+          ? `${pctValor} vs mesmo período do mês passado`
           : indicadores.valorObrasMesAnterior === 0 && indicadores.valorObrasMes > 0
-            ? "sem base no mês anterior"
+            ? "sem base no mesmo período do mês passado"
             : "",
       trend: pctValor == null ? "neutral" : valorTrendUp ? "up" : "down",
     },
@@ -156,12 +156,12 @@ export default function HomeClient({ initial, contador }: Props) {
       pageBackground="bg-bege-pagina"
       headerActions={
         <div className="flex items-center gap-2">
-          <Link href="/orcamento/new">
-            <Button className="bg-marromEscuro hover:bg-marromEscuro/90 text-bege">
+          <Button asChild>
+            <Link href="/orcamento/new">
               <Plus className="h-4 w-4 mr-2" />
               Gerar Novo
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       }
       isTitulo={true}
@@ -175,17 +175,14 @@ export default function HomeClient({ initial, contador }: Props) {
                 kpi.trend === "down" ? TrendingDown : kpi.trend === "up" ? TrendingUp : null
 
               return (
-                <Card
-                  key={kpi.title}
-                  className="bg-card border-border shadow-sm hover:shadow-md transition-all duration-200 hover:-translate-y-0.5"
-                >
+                <Card key={kpi.title} className="bg-card border-border shadow-sm">
                   <CardContent className="p-5">
                     <div className="flex items-start justify-between mb-3">
                       <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                        <kpi.icon className="w-5 h-5 text-primary-foreground" style={{ color: "#2c201b" }} />
+                        <kpi.icon className="w-5 h-5 text-foreground" />
                       </div>
                       {kpi.trend === "warning" ? (
-                        <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-destructive motion-safe:animate-pulse" />
                       ) : TrendIcon ? (
                         <TrendIcon className="w-4 h-4 text-muted-foreground" />
                       ) : null}
@@ -203,7 +200,7 @@ export default function HomeClient({ initial, contador }: Props) {
                     </div>
 
                     <p className="text-sm font-medium text-muted-foreground mb-1">{kpi.title}</p>
-                    <p className="text-xs text-muted-foreground/70">{kpi.change}</p>
+                    <p className="text-xs text-muted-foreground">{kpi.change}</p>
                   </CardContent>
                 </Card>
               )
@@ -248,12 +245,12 @@ export default function HomeClient({ initial, contador }: Props) {
             <Card className="bg-card border-border shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between pb-4">
                 <CardTitle className="text-lg font-semibold">Últimas Obras</CardTitle>
-                <Link href="/obras">
-                  <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                  <Link href="/obras">
                     Ver todas
                     <ExternalLink className="w-4 h-4 ml-1" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </CardHeader>
 
               <CardContent className="p-0">
@@ -315,12 +312,12 @@ export default function HomeClient({ initial, contador }: Props) {
             <Card className="bg-card border-border shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between pb-4">
                 <CardTitle className="text-lg font-semibold">Últimos Orçamentos</CardTitle>
-                <Link href="/orcamento">
-                  <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                  <Link href="/orcamento">
                     Ver todos
                     <ExternalLink className="w-4 h-4 ml-1" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </CardHeader>
 
               <CardContent className="p-0">

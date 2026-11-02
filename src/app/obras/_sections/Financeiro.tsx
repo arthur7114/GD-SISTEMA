@@ -1,13 +1,21 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Button } from "@/components/ui/button"
 import { ComboboxAdd } from "@/components/ui/comboboxAdd"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,8 +66,12 @@ const inputBase =
 const inputWhite =
   "h-9 rounded-xl px-3 text-sm font-medium text-neutral-900 tabular-nums tracking-tight bg-white border border-green/40 focus-visible:ring-2 focus-visible:ring-green focus-visible:outline-none"
 
-const labelText = "text-neutral-700 text-sm font-medium"
-const valueText = "text-neutral-800 text-sm font-normal tabular-nums tracking-tight"
+const labelText = "text-foreground text-sm font-medium"
+const valueText = "min-w-0 break-words text-foreground text-sm font-normal tabular-nums tracking-tight"
+// Entrada e Quitação: rótulo discreto do guia (cabeçalho de tabela), no lugar da tarja lateral.
+const subtituloParcela = "text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+// Rótulo ao lado do valor; com a coluna estreita (fonte grande no celular), um embaixo do outro.
+const linhaParcela = "grid grid-cols-1 gap-x-2 gap-y-0.5 @[12rem]:grid-cols-[5rem_minmax(0,1fr)] @[12rem]:items-center"
 
 const FORMAS: Option[] = [
   { value: "Pix", label: "Pix" },
@@ -79,12 +91,25 @@ const ACRESCIMO_STATUS_OPTIONS: StatusOption<string>[] = [
   { label: "Recebido", value: "PAGO", color: "green", icon: CheckCircle2 },
 ]
 
+function formatMoney(value: number) {
+  // Espaço comum depois do "R$": com a fonte grande, o valor quebra ali em vez de sair do card.
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ")
+}
+
 function Money({ value }: { value?: number }) {
   if (typeof value !== "number" || Number.isNaN(value)) return <span>—</span>
-  return <span>{value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+  return <span>{formatMoney(value)}</span>
+}
+
+function juntarComE(itens: string[]) {
+  if (itens.length <= 1) return itens.join("")
+  return `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`
 }
 
 const novoAcrescimoVazio = (): NovoAcrescimo => ({ descricao: "", valor: 0, forma: "Pix", vencimento: getTodayDateOnly() })
+
+const ID_BOTAO_ACRESCIMO = "acrescimo-novo"
+const idBotaoDesfazer = (contaId: number) => `desfazer-acrescimo-${contaId}`
 
 export default function Financeiro({ value, onChange, isEditing, className, onAddAcrescimo, onUndoAcrescimo }: Props) {
   const entrada = value.pagamento?.entrada ?? {}
@@ -96,6 +121,9 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
   const [novoAcrescimo, setNovoAcrescimo] = useState<NovoAcrescimo>(novoAcrescimoVazio)
   const [salvandoAcrescimo, setSalvandoAcrescimo] = useState(false)
   const [desfazendo, setDesfazendo] = useState<AcrescimoVM | null>(null)
+  const [desfazendoAgora, setDesfazendoAgora] = useState(false)
+  // Para devolver o foco ao "Desfazer" certo se a pessoa voltar sem desfazer.
+  const ultimoDesfazer = useRef<number | null>(null)
 
   const patch = (p: Partial<FinanceiroVM>) => onChange({ ...value, ...p })
   const patchEntrada = (p: Partial<typeof entrada>) =>
@@ -110,15 +138,23 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
   })
 
   const podeLancarAcrescimo = !isEditing && !!onAddAcrescimo
-  const novoAcrescimoValido = novoAcrescimo.descricao.trim() !== "" && novoAcrescimo.valor > 0 && !!novoAcrescimo.vencimento
 
-  function abrirAcrescimo() {
-    setNovoAcrescimo(novoAcrescimoVazio())
-    setAcrescimoAberto(true)
+  const faltando: string[] = []
+  if (novoAcrescimo.descricao.trim() === "") faltando.push("o que foi acrescentado")
+  if (!(novoAcrescimo.valor > 0)) faltando.push("o valor")
+  if (!novoAcrescimo.vencimento) faltando.push("o vencimento")
+  const novoAcrescimoValido = faltando.length === 0
+
+  const valorObraAtual = Number(value.valorObra ?? 0)
+
+  function abrirOuFecharAcrescimo(open: boolean) {
+    if (salvandoAcrescimo) return
+    if (open) setNovoAcrescimo(novoAcrescimoVazio())
+    setAcrescimoAberto(open)
   }
 
   async function salvarAcrescimo() {
-    if (!onAddAcrescimo || !novoAcrescimoValido) return
+    if (!onAddAcrescimo || !novoAcrescimoValido || salvandoAcrescimo) return
     setSalvandoAcrescimo(true)
     try {
       const ok = await onAddAcrescimo({ ...novoAcrescimo, descricao: novoAcrescimo.descricao.trim() })
@@ -128,24 +164,31 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
     }
   }
 
+  // O diálogo só fecha com a resposta: se der erro, a pessoa ainda vê o que ia desfazer.
   async function confirmarDesfazer() {
-    if (!onUndoAcrescimo || !desfazendo) return
-    const alvo = desfazendo
-    setDesfazendo(null)
-    await onUndoAcrescimo(alvo.contaId)
+    if (!onUndoAcrescimo || !desfazendo || desfazendoAgora) return
+    setDesfazendoAgora(true)
+    try {
+      const ok = await onUndoAcrescimo(desfazendo.contaId)
+      if (ok) setDesfazendo(null)
+    } finally {
+      setDesfazendoAgora(false)
+    }
   }
 
   return (
     <Card className={cn("rounded-2xl shadow-sm bg-white border-0", className)} id="financeiro">
-      <CardContent className="p-6 space-y-8">
-        <h3 className="text-xl font-semibold text-green mb-4 flex items-center gap-2">
-          <Wallet className="h-5 w-5 text-green" />
+      {/* @container: o card ocupa meia tela com a lateral aberta; as colunas
+          seguem a largura do card, não a da janela. */}
+      <CardContent className="@container p-6 space-y-8">
+        <h2 className="text-xl font-semibold text-green mb-4 flex items-center gap-2 wrap-anywhere hyphens-auto">
+          <Wallet className="h-5 w-5 shrink-0 text-green" aria-hidden="true" />
           Financeiro
-        </h3>
+        </h2>
 
         {/* 1. Totais (Topo) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 p-4 bg-green/5 rounded-xl border border-green/10">
-          <div className="flex flex-col gap-1">
+        <div className="grid grid-cols-1 @md:grid-cols-2 gap-6 p-4 bg-green/5 rounded-xl border border-green/10">
+          <div className="flex min-w-0 flex-col gap-1">
             <Label className={cn("text-green font-semibold mb-1")}>Valor da Obra</Label>
             {isEditing ? (
               <Input
@@ -155,19 +198,19 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                 onChange={(e) => patch({ valorObra: Number(e.target.value || 0) })}
               />
             ) : (
-              <span className="text-2xl font-semibold text-green tracking-tight">
+              <span className="min-w-0 break-words text-2xl font-semibold text-green tracking-tight tabular-nums">
                 <Money value={value.valorObra} />
               </span>
             )}
             {totalAcrescido > 0 ? (
-              <span className="text-xs text-gray-600">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 Contrato <Money value={valorContrato(Number(value.valorObra ?? 0), acrescimos)} /> + acréscimos{" "}
                 <Money value={totalAcrescido} />
               </span>
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1">
             <Label className={cn("text-green font-semibold mb-1")}>Mão de Obra</Label>
             {isEditing ? (
               <Input
@@ -177,7 +220,7 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                 onChange={(e) => patch({ maoDeObra: Number(e.target.value || 0) })}
               />
             ) : (
-              <span className="text-2xl font-semibold text-green tracking-tight">
+              <span className="min-w-0 break-words text-2xl font-semibold text-green tracking-tight tabular-nums">
                 <Money value={value.maoDeObra} />
               </span>
             )}
@@ -186,20 +229,18 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
 
         {/* 2. Pagamentos (Abaixo) */}
         <div>
-          <div className="mb-4 flex items-center gap-2 pb-2 border-b border-gray-100">
-            <CreditCard className="h-5 w-5 text-green" />
-            <span className="text-lg font-semibold text-green">
-              Pagamento
-            </span>
+          <div className="mb-4 flex items-center gap-2 pb-2 border-b border-border">
+            <CreditCard className="h-5 w-5 shrink-0 text-green" aria-hidden="true" />
+            <h3 className="min-w-0 text-lg font-semibold text-green wrap-anywhere hyphens-auto">Pagamento</h3>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 @md:grid-cols-2 gap-8">
             {/* Coluna Entrada */}
-            <div className="space-y-4">
-              <h4 className="font-medium text-gray-900 border-l-4 border-green pl-3">Entrada</h4>
+            <div className="@container min-w-0 space-y-4">
+              <h4 className={subtituloParcela}>Entrada</h4>
 
               <div className="space-y-3">
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Valor</Label>
                   {isEditing ? (
                     <Input
@@ -215,7 +256,7 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                   )}
                 </div>
 
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Forma</Label>
                   {isEditing ? (
                     <div className="w-full">
@@ -236,9 +277,9 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                   )}
                 </div>
 
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Status</Label>
-                  <div className="w-full">
+                  <div className="min-w-0">
                     <StatusSelect
                       options={STATUS_OPTIONS}
                       value={entrada.status ?? null}
@@ -253,18 +294,18 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
             </div>
 
             {/* Coluna Quitação */}
-            <div className="space-y-4">
-              <h4 className="font-medium text-gray-900 border-l-4 border-green pl-3">Quitação</h4>
+            <div className="@container min-w-0 space-y-4">
+              <h4 className={subtituloParcela}>Quitação</h4>
 
               {pagoIntegralNaEntrada ? (
-                <p className="text-xs text-gray-600">
+                <p className="text-xs text-muted-foreground">
                   Entrada cobre o valor da obra. Pode deixar a quitação zerada — nenhuma conta a receber
                   será gerada.
                 </p>
               ) : null}
 
               <div className="space-y-3">
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Valor</Label>
                   {isEditing ? (
                     <Input
@@ -280,7 +321,7 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                   )}
                 </div>
 
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Forma</Label>
                   {isEditing ? (
                     <div className="w-full">
@@ -301,9 +342,9 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                   )}
                 </div>
 
-                <div className="grid grid-cols-[5rem_1fr] gap-2 items-center">
+                <div className={linhaParcela}>
                   <Label className={labelText}>Status</Label>
-                  <div className="w-full">
+                  <div className="min-w-0">
                     <StatusSelect
                       options={STATUS_OPTIONS}
                       value={quitacao.status ?? null}
@@ -320,146 +361,225 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
         </div>
 
         {/* 3. Acréscimos: o cliente paga algo a mais no meio da obra */}
-        <div>
-          <div className="mb-4 flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <CirclePlus className="h-5 w-5 text-green" />
-              <span className="text-lg font-semibold text-green">Acréscimos</span>
+        <Dialog open={acrescimoAberto} onOpenChange={abrirOuFecharAcrescimo}>
+          <div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border">
+              <div className="flex min-w-0 items-center gap-2">
+                <CirclePlus className="h-5 w-5 shrink-0 text-green" aria-hidden="true" />
+                <h3 className="min-w-0 text-lg font-semibold text-green wrap-anywhere hyphens-auto">Acréscimos</h3>
+              </div>
+              {podeLancarAcrescimo ? (
+                // Trigger do diálogo: ao fechar (Esc, Cancelar ou depois de lançar), o foco volta aqui.
+                <DialogTrigger asChild>
+                  <Button id={ID_BOTAO_ACRESCIMO} type="button" size="sm" variant="secondary">
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Acréscimo
+                  </Button>
+                </DialogTrigger>
+              ) : null}
             </div>
-            {podeLancarAcrescimo ? (
-              <Button type="button" size="sm" variant="secondary" onClick={abrirAcrescimo}>
-                <Plus className="h-4 w-4" />
-                Acréscimo
-              </Button>
+
+            {acrescimos.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Quando o cliente pagar algo a mais no meio da obra, como madeira extra, lance aqui: o valor
+                soma na obra e vira uma conta a receber no Financeiro.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {acrescimos.map((acrescimo) => {
+                  const recebido = Number(acrescimo.valorRecebido) || 0
+                  const parcial = recebido > 0 && recebido < acrescimo.valor
+                  return (
+                    <li key={acrescimo.contaId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground break-words">{acrescimo.descricao}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {acrescimo.forma || "Pix"}
+                          {acrescimo.vencimento ? ` · vence ${formatDateOnlyPtBr(acrescimo.vencimento)}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                        <span className={valueText}>
+                          <Money value={acrescimo.valor} />
+                          {parcial ? (
+                            <span className="text-muted-foreground">
+                              {" "}· recebido <Money value={recebido} />
+                            </span>
+                          ) : null}
+                        </span>
+                        <StatusSelect
+                          options={ACRESCIMO_STATUS_OPTIONS}
+                          value={acrescimo.status}
+                          onChange={() => undefined}
+                          mode="static"
+                          staticVariant="pill"
+                          size="sm"
+                        />
+                        {!isEditing && onUndoAcrescimo && podeDesfazerAcrescimo(acrescimo) ? (
+                          <Button
+                            id={idBotaoDesfazer(acrescimo.contaId)}
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Desfazer o acréscimo “${acrescimo.descricao}”`}
+                            onClick={() => {
+                              ultimoDesfazer.current = acrescimo.contaId
+                              setDesfazendo(acrescimo)
+                            }}
+                          >
+                            Desfazer
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            {isEditing && onAddAcrescimo ? (
+              <p className="mt-2 text-xs text-muted-foreground">Para lançar um acréscimo, salve ou cancele a edição.</p>
             ) : null}
           </div>
 
-          {acrescimos.length === 0 ? (
-            <p className="text-sm text-gray-600">
-              Quando o cliente pagar algo a mais no meio da obra, como madeira extra, lance aqui: o valor
-              soma na obra e vira uma conta a receber no Financeiro.
-            </p>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {acrescimos.map((acrescimo) => (
-                <li key={acrescimo.contaId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-900 break-words">{acrescimo.descricao}</p>
-                    <p className="text-xs text-gray-600">
-                      {acrescimo.forma || "Pix"}
-                      {acrescimo.vencimento ? ` · vence ${formatDateOnlyPtBr(acrescimo.vencimento)}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={valueText}>
-                      <Money value={acrescimo.valor} />
-                    </span>
-                    <StatusSelect
-                      options={ACRESCIMO_STATUS_OPTIONS}
-                      value={acrescimo.status}
-                      onChange={() => undefined}
-                      mode="static"
-                      staticVariant="pill"
-                      size="sm"
-                    />
-                    {!isEditing && onUndoAcrescimo && podeDesfazerAcrescimo(acrescimo) ? (
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setDesfazendo(acrescimo)}>
-                        Desfazer
-                      </Button>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-semibold leading-none">Acréscimo na obra</DialogTitle>
+              <DialogDescription>
+                Soma no valor da obra e cria uma conta a receber pendente para o Financeiro dar baixa.
+              </DialogDescription>
+            </DialogHeader>
 
-          {isEditing && onAddAcrescimo ? (
-            <p className="mt-2 text-xs text-gray-600">Para lançar um acréscimo, salve ou cancele a edição.</p>
-          ) : null}
-        </div>
-      </CardContent>
-
-      <Dialog open={acrescimoAberto} onOpenChange={(open) => !salvandoAcrescimo && setAcrescimoAberto(open)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Acréscimo na obra</DialogTitle>
-            <DialogDescription>
-              Soma no valor da obra e cria uma conta a receber pendente para o Financeiro dar baixa.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="acrescimo-descricao">O que foi acrescentado</Label>
-              <Input
-                id="acrescimo-descricao"
-                placeholder="Ex.: madeira extra"
-                maxLength={120}
-                value={novoAcrescimo.descricao}
-                onChange={(e) => setNovoAcrescimo((a) => ({ ...a, descricao: e.target.value }))}
-                disabled={salvandoAcrescimo}
-                autoFocus
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Formulário de verdade: Enter num campo lança o acréscimo. */}
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void salvarAcrescimo()
+              }}
+            >
               <div className="space-y-2">
-                <Label htmlFor="acrescimo-valor">Valor cobrado do cliente</Label>
-                <MoneyInput
-                  id="acrescimo-valor"
-                  placeholder="0,00"
-                  value={novoAcrescimo.valor || null}
-                  onValueChange={(v) => setNovoAcrescimo((a) => ({ ...a, valor: v ?? 0 }))}
+                <Label htmlFor="acrescimo-descricao">
+                  O que foi acrescentado
+                  <span aria-hidden="true" className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="acrescimo-descricao"
+                  placeholder="Ex.: madeira extra"
+                  maxLength={120}
+                  required
+                  value={novoAcrescimo.descricao}
+                  onChange={(e) => setNovoAcrescimo((a) => ({ ...a, descricao: e.target.value }))}
+                  disabled={salvandoAcrescimo}
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="acrescimo-valor">
+                    Valor cobrado do cliente
+                    <span aria-hidden="true" className="text-destructive">*</span>
+                  </Label>
+                  <MoneyInput
+                    id="acrescimo-valor"
+                    placeholder="0,00"
+                    required
+                    value={novoAcrescimo.valor || null}
+                    onValueChange={(v) => setNovoAcrescimo((a) => ({ ...a, valor: v ?? 0 }))}
+                    disabled={salvandoAcrescimo}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="acrescimo-forma">Forma de pagamento</Label>
+                  <ComboboxAdd
+                    id="acrescimo-forma"
+                    widthClass="w-full"
+                    placeholder="Selecionar…"
+                    buttonText={novoAcrescimo.forma || "Selecione"}
+                    items={FORMAS}
+                    onSelect={(v) => setNovoAcrescimo((a) => ({ ...a, forma: String(v) }))}
+                    showEmptyOption={false}
+                    colorVariant="white-green"
+                    disabled={salvandoAcrescimo}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 sm:max-w-[50%]">
+                <Label htmlFor="acrescimo-vencimento">
+                  Vencimento
+                  <span aria-hidden="true" className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="acrescimo-vencimento"
+                  type="date"
+                  required
+                  value={novoAcrescimo.vencimento}
+                  onChange={(e) => setNovoAcrescimo((a) => ({ ...a, vencimento: e.target.value }))}
                   disabled={salvandoAcrescimo}
                 />
               </div>
-              <div className="space-y-2">
-                <Label>Forma de pagamento</Label>
-                <ComboboxAdd
-                  widthClass="w-full"
-                  placeholder="Selecionar…"
-                  buttonText={novoAcrescimo.forma || "Selecione"}
-                  items={FORMAS}
-                  onSelect={(v) => setNovoAcrescimo((a) => ({ ...a, forma: String(v) }))}
-                  showEmptyOption={false}
-                  colorVariant="white-green"
-                />
-              </div>
-            </div>
 
-            <div className="space-y-2 sm:max-w-[50%]">
-              <Label htmlFor="acrescimo-vencimento">Vencimento</Label>
-              <Input
-                id="acrescimo-vencimento"
-                type="date"
-                value={novoAcrescimo.vencimento}
-                onChange={(e) => setNovoAcrescimo((a) => ({ ...a, vencimento: e.target.value }))}
-                disabled={salvandoAcrescimo}
-              />
-            </div>
+              <p className="text-xs text-muted-foreground">
+                Se o acréscimo teve custo, como a madeira comprada a mais, lance esse gasto no pedido de compra
+                da obra marcando “Não previsto no orçamento”.
+              </p>
 
-            <p className="text-xs text-gray-600">
-              Se o acréscimo teve custo, como a madeira comprada a mais, lance esse gasto no pedido de compra
-              da obra marcando “Não previsto no orçamento”.
-            </p>
-          </div>
+              {/* Antes de confirmar: o novo valor da obra, ou o que falta para poder lançar. */}
+              <p id="acrescimo-resumo" aria-live="polite" className="text-sm text-foreground tabular-nums">
+                {novoAcrescimoValido ? (
+                  <>
+                    A obra passa de <strong className="font-semibold">{formatMoney(valorObraAtual)}</strong> para{" "}
+                    <strong className="font-semibold">{formatMoney(valorObraAtual + novoAcrescimo.valor)}</strong>.
+                  </>
+                ) : (
+                  `Falta preencher ${juntarComE(faltando)}.`
+                )}
+              </p>
 
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setAcrescimoAberto(false)} disabled={salvandoAcrescimo}>
-              Cancelar
-            </Button>
-            <Button type="button" onClick={salvarAcrescimo} disabled={!novoAcrescimoValido || salvandoAcrescimo}>
-              {salvandoAcrescimo ? "Salvando..." : "Lançar acréscimo"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => abrirOuFecharAcrescimo(false)}
+                  disabled={salvandoAcrescimo}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  aria-describedby="acrescimo-resumo"
+                  disabled={!novoAcrescimoValido || salvandoAcrescimo}
+                >
+                  {salvandoAcrescimo ? "Salvando..." : "Lançar acréscimo"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
 
-      <AlertDialog open={!!desfazendo} onOpenChange={(open) => !open && setDesfazendo(null)}>
-        <AlertDialogContent>
+      <AlertDialog
+        open={!!desfazendo}
+        onOpenChange={(open) => {
+          if (!open && !desfazendoAgora) setDesfazendo(null)
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            // Desfeito, o item some da lista: o foco vai para o "+ Acréscimo".
+            const alvo =
+              (ultimoDesfazer.current != null ? document.getElementById(idBotaoDesfazer(ultimoDesfazer.current)) : null) ??
+              document.getElementById(ID_BOTAO_ACRESCIMO)
+            if (!alvo) return
+            event.preventDefault()
+            alvo.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Desfazer acréscimo?</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="text-foreground">
               {desfazendo ? (
                 <>
                   “{desfazendo.descricao}” sai do valor da obra (<Money value={desfazendo.valor} />) e a conta a
@@ -469,8 +589,18 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Voltar</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmarDesfazer}>Desfazer</AlertDialogAction>
+            <AlertDialogCancel disabled={desfazendoAgora}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={desfazendoAgora}
+              onClick={(event) => {
+                // Não fecha no clique: espera a resposta do servidor.
+                event.preventDefault()
+                void confirmarDesfazer()
+              }}
+            >
+              {desfazendoAgora ? "Desfazendo…" : "Desfazer acréscimo"}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

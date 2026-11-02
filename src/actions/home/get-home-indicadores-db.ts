@@ -57,6 +57,8 @@ export type HomeIndicadoresResult = {
 
 export async function getHomeIndicadoresDB(): Promise<HomeIndicadoresResult> {
   const [orcMes, orcSem, orcMesAnt, obrasAtivas, obrasHoje, comprasPendentes, valorMes, valorMesAnt] =
+    // O "mês anterior" vai só até o mesmo dia e hora: no dia 2, comparar com
+    // outubro inteiro dava -100% em tudo.
     await Promise.all([
       prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS n
@@ -80,7 +82,7 @@ export async function getHomeIndicadoresDB(): Promise<HomeIndicadoresResult> {
         WHERE excluido = false
           AND data_criacao IS NOT NULL
           AND data_criacao >= (date_trunc('month', (now() AT TIME ZONE 'America/Sao_Paulo')) - interval '1 month')
-          AND data_criacao <  (date_trunc('month', (now() AT TIME ZONE 'America/Sao_Paulo')))
+          AND data_criacao <  ((now() AT TIME ZONE 'America/Sao_Paulo') - interval '1 month')
       `),
       prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS n
@@ -118,7 +120,7 @@ export async function getHomeIndicadoresDB(): Promise<HomeIndicadoresResult> {
         FROM obras
         WHERE data_criacao IS NOT NULL
           AND data_criacao >= (date_trunc('month', (now() AT TIME ZONE 'America/Sao_Paulo')) - interval '1 month')
-          AND data_criacao <  (date_trunc('month', (now() AT TIME ZONE 'America/Sao_Paulo')))
+          AND data_criacao <  ((now() AT TIME ZONE 'America/Sao_Paulo') - interval '1 month')
       `),
     ])
 
