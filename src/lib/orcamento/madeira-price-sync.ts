@@ -5,6 +5,11 @@
  * um orçamento salvo, porque o fornecedor vem de `initialData`. Por isso o preço
  * digitado à mão precisa ser respeitado: antes, reabrir o orçamento reescrevia
  * silenciosamente o valor negociado com o fornecedor pelo preço de tabela.
+ *
+ * Item que o fornecedor novo não vende perde o preço: antes ele ficava com o
+ * valor do fornecedor anterior (EPAU → Madeireira Nova → EPAU deixava a Linha
+ * 11,5cm a R$ 31,81, preço da Nova, sem aviso nenhum). Zerado, cai no aviso
+ * "Sem preço" e na confirmação antes de gerar a proposta, como no cálculo.
  */
 
 export type MadeiraSincronizavel = {
@@ -19,9 +24,11 @@ export type SincronizacaoMadeiras<T> = {
     itens: T[]
     /** quantos preços foram trocados pelo valor da tabela */
     atualizados: number
-    /** nomes cujo preço manual divergia da tabela e foi preservado */
+    /** quantas linhas perderam o preço porque o fornecedor não vende o item */
+    zerados: number
+    /** nomes cujo preço manual foi mantido (divergia da tabela ou o item não está nela) */
     preservados: string[]
-    /** nomes que não existem no catálogo do fornecedor selecionado */
+    /** nomes que não existem no catálogo do fornecedor selecionado (ficam sem preço) */
     ausentes: string[]
 }
 
@@ -29,23 +36,34 @@ export function sincronizarPrecosMadeira<T extends MadeiraSincronizavel>(
     itens: T[],
     catalogo: Array<{ nome: string; preco: number }>
 ): SincronizacaoMadeiras<T> {
-    const tabela = new Map(catalogo.map((o) => [o.nome, o.preco]))
+    const tabela = new Map(catalogo.map((o) => [(o.nome ?? "").trim(), o.preco]))
 
     let atualizados = 0
+    let zerados = 0
     const preservados: string[] = []
     const ausentes: string[] = []
 
     const proximos = itens.map((item) => {
-        const precoTabela = tabela.get(item.nome)
+        const nome = (item.nome ?? "").trim()
+        // linha ainda sem madeira: o usuário está montando, nada a sincronizar
+        if (!nome) return item
+
+        const precoTabela = tabela.get(nome)
 
         if (precoTabela == null) {
-            ausentes.push((item.nome ?? "").trim())
-            return item
+            if (item.precoManual) {
+                preservados.push(nome)
+                return item
+            }
+            ausentes.push(nome)
+            if (Number(item.preco) === 0) return item
+            zerados++
+            return { ...item, preco: 0 }
         }
         if (Number(precoTabela) === Number(item.preco)) return item
 
         if (item.precoManual) {
-            preservados.push((item.nome ?? "").trim())
+            preservados.push(nome)
             return item
         }
 
@@ -54,8 +72,9 @@ export function sincronizarPrecosMadeira<T extends MadeiraSincronizavel>(
     })
 
     return {
-        itens: atualizados > 0 ? proximos : itens,
+        itens: atualizados + zerados > 0 ? proximos : itens,
         atualizados,
+        zerados,
         preservados: unicos(preservados),
         ausentes: unicos(ausentes),
     }
