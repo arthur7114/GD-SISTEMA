@@ -35,7 +35,6 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
-  --color-border-strong: var(--border-strong);
   /* Cores legadas de src/styles/cores.css. Registradas aqui só para as
      variantes que o código já usa (hover:, focus-visible:, /opacidade)
      existirem; sem isso o Tailwind v4 não gera nenhuma delas. Código novo usa
@@ -101,8 +100,7 @@
   --border-shell:   #e8e1d6;  /* cards, shells principais */
   --border-th:      #e7e0d4;  /* cabeçalho de tabela */
   --border-row:     #efe8dc;  /* linhas de tabela */
-  --border-control: #d9d3c8;  /* inputs, botões outline */
-  --border-strong:  #8f8473;  /* checkbox e radio: a borda é o controle (3,7:1) */
+  --border-control: #8f8473;  /* campos, selects, checkbox e radio: a borda é o contorno do controle (3,7:1) */
   --border-badge:   #ddd7cc;  /* badges, chips */
 
   /* ── Texto ── */

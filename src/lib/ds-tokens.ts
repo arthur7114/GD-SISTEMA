@@ -28,7 +28,7 @@ export const DS = {
       shell:   "#e8e1d6",  // cards, shells
       th:      "#e7e0d4",  // cabeçalho de tabela
       row:     "#efe8dc",  // linhas de tabela
-      control: "#d9d3c8",  // inputs, botões outline
+      control: "#8f8473",  // campos, selects, checkbox e radio
       badge:   "#ddd7cc",  // badges, chips
     },
     text: {

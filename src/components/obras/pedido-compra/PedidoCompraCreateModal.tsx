@@ -605,7 +605,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
                               onValueChange={(v) => onSelectMaterialForItem(item.clientId, v)}
                               disabled={!categoria || materiaisLoading}
                             >
-                              <SelectTrigger className="h-10 text-sm rounded-md border border-border justify-between">
+                              <SelectTrigger className="h-10 text-sm rounded-md justify-between">
                                 <SelectValue placeholder={materiaisLoading ? "Carregando..." : "Selecione um material"} />
                               </SelectTrigger>
 
@@ -667,7 +667,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
                               value={item.componente || ""}
                               onValueChange={(v) => updateItem(item.clientId, { componente: v })}
                             >
-                              <SelectTrigger className="h-10 text-sm rounded-md border border-border justify-between">
+                              <SelectTrigger className="h-10 text-sm rounded-md justify-between">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                               <SelectContent>

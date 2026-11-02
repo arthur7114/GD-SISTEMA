@@ -1418,7 +1418,7 @@ export default function LancamentosPageClient({
                                     value={closeNote}
                                     onChange={(event) => setCloseNote(event.target.value)}
                                     placeholder="Registre uma nota breve desta conciliação, se necessário."
-                                    className="min-h-[96px] border-[#d9d3c8] bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
+                                    className="min-h-[96px] border-input bg-white text-[#2c201b] focus-visible:ring-[#393316]/15"
                                 />
                             </div>
 

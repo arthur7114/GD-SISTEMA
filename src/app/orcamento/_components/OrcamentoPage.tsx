@@ -2389,7 +2389,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 }
                                 placeholder="Buscar fornecedor..."
                                 widthClass="w-full sm:w-56"
-                                buttonClassName={`h-9 rounded-md border border-gray-300 bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
+                                buttonClassName={`h-9 rounded-md border border-input bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
                                 disabled={!fornecedores.length}
                                 items={fornecedores
                                     .filter(f => f.tipo && f.tipo.toLowerCase().includes("madeira"))
@@ -2402,7 +2402,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.corStain}>Cor do Stain</Label>
                             <Select value={corStain} onValueChange={setCorStain}>
-                                <SelectTrigger id={FIELD_IDS.corStain} className="w-full sm:w-56 bg-white shrink-0 shadow-none border-gray-300">
+                                <SelectTrigger id={FIELD_IDS.corStain} className="w-full sm:w-56 bg-white shrink-0 shadow-none">
                                     <SelectValue placeholder="Selecione..." />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -2858,7 +2858,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         <input
                                                             inputMode="decimal"
                                                             aria-label={`${displayLabel[k]} (R$)`}
-                                                            className="w-28 sm:w-36 h-8 rounded-md border px-2 text-right"
+                                                            className="w-28 sm:w-36 h-8 rounded-md border border-input px-2 text-right"
                                                             value={totEditStr[k] ?? ""}
                                                             onFocus={(e) => {
                                                                 // Ao focar, tira qualquer formatação residual e volta para modo editável

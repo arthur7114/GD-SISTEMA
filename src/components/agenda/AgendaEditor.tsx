@@ -314,7 +314,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                                 <Button
                                     variant={"outline"}
                                     className={cn(
-                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-border/50 focus:border-primary/50",
+                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-input focus:border-primary/50",
                                         !seg.start && "text-muted-foreground"
                                     )}
                                 >
@@ -343,7 +343,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                                 <Button
                                     variant={"outline"}
                                     className={cn(
-                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-border/50 focus:border-primary/50",
+                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-input focus:border-primary/50",
                                         !seg.end && "text-muted-foreground"
                                     )}
                                 >
@@ -372,7 +372,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
 
                     {/* Team Selector */}
                     <Select value={String(seg.equipeId || "")} onValueChange={v => handleChange(seg.id!, "equipeId", Number(v))}>
-                        <SelectTrigger className="h-7 w-[110px] text-xs bg-background border-border/50 focus:border-primary/50 gap-1 shrink-0">
+                        <SelectTrigger className="h-7 w-[110px] text-xs bg-background focus:border-primary/50 gap-1 shrink-0">
                             {equipe ? (
                                 <div className="flex items-center gap-1.5 truncate">
                                     <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: equipe.cor || '#9ca3af' }} />

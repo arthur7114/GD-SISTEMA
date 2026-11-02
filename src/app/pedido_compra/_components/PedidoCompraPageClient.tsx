@@ -888,7 +888,7 @@ export default function PedidoCompraPageClient({ initialPedidos, initialTotal, i
                   <SelectTrigger
                     id="kanban-agrupar"
                     aria-labelledby="kanban-agrupar-rotulo kanban-agrupar"
-                    className="h-9 w-40 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b]"
+                    className="h-9 w-40 rounded-lg border-input bg-white text-[#2c201b]"
                   >
                     <SelectValue />
                   </SelectTrigger>

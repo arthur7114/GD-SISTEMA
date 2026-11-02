@@ -185,7 +185,7 @@ export default function FluxoCaixaClient({ costCenters, initialData }: Props) {
                                     }
                                     disabled={loading}
                                 >
-                                    <SelectTrigger className="h-9 w-full rounded-lg border-[#d9d3c8] bg-white text-sm text-[#2c201b] focus-visible:ring-[#393316]/15 md:w-[240px]">
+                                    <SelectTrigger className="h-9 w-full rounded-lg border-input bg-white text-sm text-[#2c201b] focus-visible:ring-[#393316]/15 md:w-[240px]">
                                         <SelectValue placeholder="Todos os centros" />
                                     </SelectTrigger>
                                     <SelectContent>

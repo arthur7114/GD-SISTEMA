@@ -5,7 +5,7 @@ export type DatePickerVariant = "default" | "operational"
 const datePickerVariants = {
   default: {
     trigger:
-      "h-11 w-full cursor-pointer justify-between rounded-xl border border-[#D9D1C2] bg-[#FFFCF7] px-3.5 text-left text-sm font-medium text-[#2C201B] shadow-[0_1px_2px_rgba(16,24,40,0.05)] hover:border-[#CBBEAA] hover:bg-white focus-visible:ring-[#8E7658]/18",
+      "h-11 w-full cursor-pointer justify-between rounded-xl border border-input bg-[#FFFCF7] px-3.5 text-left text-sm font-medium text-[#2C201B] shadow-[0_1px_2px_rgba(16,24,40,0.05)] hover:bg-white focus-visible:ring-[#8E7658]/18",
     triggerIconWrap: "flex shrink-0 items-center justify-center text-[#6F6556]",
     popover:
       "rounded-2xl border border-[#D9D1C2] bg-[#FFFDF9] p-0 shadow-[0_24px_56px_rgba(44,32,27,0.16)]",
@@ -33,7 +33,7 @@ const datePickerVariants = {
   },
   operational: {
     trigger:
-      "h-10 w-full cursor-pointer justify-between rounded-lg border border-[#d9d3c8] bg-white px-3 text-left text-sm font-medium text-[#2c201b] shadow-none hover:border-[#c9bea4] hover:bg-[#fcfaf6] focus-visible:ring-[#393316]/15",
+      "h-10 w-full cursor-pointer justify-between rounded-lg border border-input bg-white px-3 text-left text-sm font-medium text-[#2c201b] shadow-none hover:bg-[#fcfaf6] focus-visible:ring-[#393316]/15",
     triggerIconWrap: "flex shrink-0 items-center justify-center text-[#6f6556]",
     popover:
       "rounded-2xl border border-[#e8e1d6] bg-white p-0 shadow-[0_18px_40px_rgba(44,32,27,0.12)]",
