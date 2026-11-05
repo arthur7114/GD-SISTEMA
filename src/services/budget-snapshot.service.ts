@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { PedidoCategoria, Prisma, StatusFinanceiro } from "@prisma/client"
-import { fatorCartao } from "@/app/orcamento/_utils/fatoresCartao"
+import { taxaCartaoPrevista } from "@/lib/financial/taxa-cartao"
 import { ACRESCIMO_ORIGEM_PREFIXO } from "@/app/obras/lib/acrescimos"
 
 type Decimalish = Prisma.Decimal | number | string | null | undefined
@@ -14,15 +14,13 @@ const DERIVED_BUDGET_FIELDS = [
 ] as const
 
 /**
- * Taxa de cartão de um pagamento: o valor digitado já é o parcelado,
- * então a parte à vista é valor ÷ fator e a taxa é a diferença.
+ * Taxa de cartão prevista de um pagamento: o percentual da maquininha para o
+ * número de parcelas sobre o valor passado no cartão. Antes saía do fator de
+ * acréscimo do orçamento, que só existe para 10x e 18x: em 5x, 12x, 21x etc.
+ * a taxa prevista ficava zero e o lucro previsto da obra saía inflado.
  */
 export function cardFeeForPayment(valor: Decimalish, forma: string | null | undefined) {
-    const fator = fatorCartao(forma)
-    if (fator <= 1) return 0
-    const total = Number(asDecimal(valor).toString())
-    if (!Number.isFinite(total) || total <= 0) return 0
-    return Math.round((total - total / fator) * 100) / 100
+    return taxaCartaoPrevista(Number(asDecimal(valor).toString()), forma)
 }
 
 export type BudgetSnapshotUpdateInput = {
