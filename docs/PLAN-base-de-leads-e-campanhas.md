@@ -138,6 +138,12 @@ As fases 0 e 1 podem andar juntas.
 - **Fase 1 (11/11):** schema e migração `20261111141048_base_de_leads` na branch `feat/base-de-leads`, sem commit. Testada num banco vazio com as 50 migrações anteriores; `next build` passou.
   - Dados reais (só leitura): 2.449 clientes, 2.448 telefones com DDD que viram E.164, 14 vazios, 1 fora do padrão.
   - São 2.184 telefones distintos: cerca de 265 clientes repetem telefone de outro. Isso pesa na hora de ligar lead a cliente.
+  - Mergeada no PR #35 e aplicada na produção em 11/11.
+- **Fase 2 (11/11):** endpoint `/api/integracoes/leads` na branch `feat/leads-captura`, com token `LEADS_API_TOKEN`.
+  - `POST`: chamado a cada mensagem recebida; cria o lead na 1ª e completa o anúncio depois. Idempotente por conversa.
+  - `PATCH`: nome, cidade, bairro e origem coletados pela IA. Cidade fora do cadastro volta em `avisos`.
+  - Testado no banco de teste: 401 sem token, 422 telefone inválido, cliente antigo ligado pelo telefone, corrida de duas mensagens, 404 sem lead.
+  - Falta: token no Easypanel, nó no fluxo da IA e ferramenta da IA para o `PATCH`.
 
 ## Riscos
 

@@ -62,6 +62,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // Integrações (n8n): cada rota valida o próprio token.
+  if (pathname.startsWith("/api/integracoes/")) return NextResponse.next()
+
   if (pathname === "/api/users" && method === "POST") return NextResponse.next()
 
   if (isExactPublicApiGet(req)) return NextResponse.next()
