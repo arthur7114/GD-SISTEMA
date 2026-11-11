@@ -54,6 +54,7 @@ model cidades {
   nome    String    @unique @db.VarChar(100)
   cor     String?   @db.VarChar(7) // HEX color
   cliente cliente[]
+  leads   lead[]
 }
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
@@ -68,11 +69,102 @@ model cliente {
   orcamento orcamento[]
   obras     obras[]
 
+  /// Telefone só com dígitos, com DDI 55 (ex.: 5585999998888). Elo com lead e Chatwoot.
+  telefone_e164       String? @db.VarChar(20)
+  chatwoot_contact_id Int?
+  leads               lead[]
+
   // Financeiro
   contas_receber ContaReceber[]
 
   @@index([cidade_id], map: "idx_cliente_cidade_id")
   @@index([nome], map: "idx_cliente_nome") // novo índice “normal” no nome
+  @@index([telefone_e164], map: "idx_cliente_telefone_e164")
+  @@index([chatwoot_contact_id], map: "idx_cliente_chatwoot_contact_id")
+}
+
+enum LeadOrigem {
+  ANUNCIO
+  ORGANICO
+  INDICACAO
+  CLIENTE_ANTIGO
+  OUTRO
+  NAO_INFORMADA
+}
+
+enum LeadStatus {
+  NOVO
+  EM_ATENDIMENTO
+  ORCAMENTO
+  GANHO
+  PERDIDO
+}
+
+enum OrcamentoStatus {
+  ABERTO
+  GANHO
+  PERDIDO
+}
+
+/// Lista fechada de motivos de perda, editável sem migração.
+model motivo_perda {
+  id         Int         @id @default(autoincrement())
+  nome       String      @unique @db.VarChar(80)
+  ordem      Int         @default(0)
+  ativo      Boolean     @default(true)
+  leads      lead[]
+  orcamentos orcamento[]
+}
+
+/// Uma oportunidade: cada conversa que abre um atendimento novo vira um lead,
+/// mesmo que a pessoa já seja cliente.
+model lead {
+  id Int @id @default(autoincrement())
+
+  /// Só dígitos, com DDI 55 (ex.: 5585999998888).
+  telefone  String  @db.VarChar(20)
+  nome      String? @db.VarChar(150)
+  cidade_id Int?
+  bairro    String? @db.VarChar(100)
+
+  origem         LeadOrigem @default(NAO_INFORMADA)
+  /// Texto livre: quem indicou, onde viu etc.
+  origem_detalhe String?    @db.VarChar(255)
+
+  // Anúncio de clique para WhatsApp
+  anuncio_post_url String? @db.VarChar(500)
+  anuncio_titulo   String? @db.VarChar(255)
+  meta_ad_id       String? @db.VarChar(40)
+  meta_adset_id    String? @db.VarChar(40)
+  meta_campaign_id String? @db.VarChar(40)
+  ctwa_clid        String? @db.VarChar(255)
+
+  chatwoot_contact_id      Int?
+  chatwoot_conversation_id Int? @unique
+
+  status               LeadStatus @default(NOVO)
+  motivo_perda_id      Int?
+  motivo_perda_detalhe String?    @db.Text
+  perdido_em           DateTime?
+
+  cliente_id Int?
+
+  primeiro_contato_em DateTime @default(now())
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  cidade       cidades?      @relation(fields: [cidade_id], references: [id], onDelete: SetNull)
+  motivo_perda motivo_perda? @relation(fields: [motivo_perda_id], references: [id], onDelete: SetNull)
+  cliente      cliente?      @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+  orcamentos   orcamento[]
+
+  @@index([telefone])
+  @@index([status])
+  @@index([origem])
+  @@index([meta_campaign_id])
+  @@index([meta_ad_id])
+  @@index([cliente_id])
+  @@index([primeiro_contato_em(sort: Desc)])
 }
 
 model componentes {
@@ -164,6 +256,15 @@ model orcamento {
   createdBy User? @relation("OrcamentoCreatedBy", fields: [created_by], references: [id], onDelete: SetNull)
   updatedBy User? @relation("OrcamentoUpdatedBy", fields: [updated_by], references: [id], onDelete: SetNull)
 
+  // Funil: de qual oportunidade veio e como terminou. GANHO = virou obra.
+  lead_id              Int?
+  status               OrcamentoStatus @default(ABERTO)
+  motivo_perda_id      Int?
+  motivo_perda_detalhe String?         @db.Text
+  perdido_em           DateTime?
+  lead                 lead?           @relation(fields: [lead_id], references: [id], onDelete: SetNull)
+  motivo_perda         motivo_perda?   @relation(fields: [motivo_perda_id], references: [id], onDelete: SetNull)
+
   cliente             cliente               @relation(fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tipo_obra           tipo_obra?            @relation(fields: [tipo_obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   orcamento_material  orcamento_material[]
@@ -178,6 +279,8 @@ model orcamento {
   @@index([updated_by], map: "idx_orcamento_updated_by")
   @@index([id_fornecedor], map: "idx_orcamento_id_fornecedor")
   @@index([excluido, data_criacao(sort: Desc)], map: "idx_orcamento_excluido_data_criacao")
+  @@index([lead_id], map: "idx_orcamento_lead_id")
+  @@index([status], map: "idx_orcamento_status")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
