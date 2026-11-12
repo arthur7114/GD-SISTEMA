@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 
 import {
   chaveCidade,
+  chaveTelefone,
+  dadosDaConversaParaLead,
   dadosDoAnuncioParaLead,
   extrairAnuncio,
   nomeUtil,
@@ -106,6 +108,54 @@ assert.equal(
     anuncioEvolution,
   ),
   null,
+)
+
+// Chave do telefone: celular sempre com o 9, venha de onde vier.
+assert.equal(chaveTelefone("558591046892"), "5585991046892")
+assert.equal(chaveTelefone("5585991046892"), "5585991046892")
+assert.equal(chaveTelefone("558591046892@s.whatsapp.net"), "5585991046892")
+assert.equal(chaveTelefone("558532221111"), "558532221111")
+assert.equal(chaveTelefone("abc"), null)
+
+// Conversa do Chatwoot chegando no lead que a Evolution criou.
+const leadDaEvolution = {
+  nome: null,
+  cliente_id: null,
+  meta_ad_id: "52570946535109",
+  anuncio_titulo: "Coberta em madeira sob medida",
+  anuncio_post_url: "https://fb.me/7cdtA4FPr",
+  origem: "ANUNCIO",
+}
+assert.deepEqual(
+  dadosDaConversaParaLead(leadDaEvolution, {
+    conversation_id: 1020,
+    contact_id: 880,
+    nome: "Maria",
+    anuncio: extrairAnuncio(comAnuncio),
+    cliente_id: 12,
+  }),
+  { chatwoot_conversation_id: 1020, chatwoot_contact_id: 880, nome: "Maria", cliente_id: 12 },
+)
+// Lead sem anúncio no texto e sem nome útil: só liga a conversa.
+assert.deepEqual(
+  dadosDaConversaParaLead(
+    { ...leadDaEvolution, anuncio_titulo: null, anuncio_post_url: null, origem: "NAO_INFORMADA" },
+    { conversation_id: 1021, nome: "😁" },
+  ),
+  { chatwoot_conversation_id: 1021 },
+)
+// Anúncio lido do texto completa o que faltava e vira origem ANUNCIO.
+assert.deepEqual(
+  dadosDaConversaParaLead(
+    { ...leadDaEvolution, nome: "João", anuncio_titulo: null, anuncio_post_url: null, origem: "CLIENTE_ANTIGO" },
+    { conversation_id: 1022, nome: "Outro", anuncio: extrairAnuncio(comAnuncio) },
+  ),
+  {
+    chatwoot_conversation_id: 1022,
+    anuncio_titulo: "Coberta em madeira sob medida",
+    anuncio_post_url: "https://www.instagram.com/p/DflLnYoAal3/",
+    origem: "ANUNCIO",
+  },
 )
 
 console.log("leads-captura: ok")

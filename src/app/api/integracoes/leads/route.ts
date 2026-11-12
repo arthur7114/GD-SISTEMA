@@ -5,12 +5,15 @@ import { z } from "zod"
 import prisma from "@/lib/prisma"
 import {
   chaveCidade,
+  dadosDaConversaParaLead,
   extrairAnuncio,
   nomeUtil,
   normalizarTelefone,
   origemInicial,
   tokenValido,
+  variantesTelefone,
 } from "@/services/leads/leads-captura"
+import { comTravaDoTelefone, janelaDoContato } from "@/services/leads/leads-repo"
 
 // Integração com o n8n (WhatsApp → Chatwoot → n8n). Autenticação por token
 // próprio (LEADS_API_TOKEN), sem sessão de usuário; o middleware libera
@@ -63,8 +66,9 @@ async function lerJson(req: Request) {
 }
 
 /**
- * Registra a mensagem recebida. Cria o lead na 1ª mensagem da conversa e,
- * nas seguintes, só completa o anúncio se ele ainda não estiver no lead.
+ * Registra a mensagem recebida. Na 1ª mensagem da conversa, liga a conversa ao
+ * lead que o fluxo de anúncios já criou para o telefone ou cria um novo; nas
+ * seguintes, só completa o anúncio se ele ainda não estiver no lead.
  * Pode ser chamada a cada mensagem: é idempotente por conversa.
  */
 export async function POST(req: Request) {
@@ -89,34 +93,71 @@ export async function POST(req: Request) {
       }
     : {}
 
-  const existente = await prisma.lead.findUnique({
-    where: { chatwoot_conversation_id: input.conversation_id },
-    select: { id: true, origem: true, anuncio_post_url: true },
-  })
+  const telefones = variantesTelefone(telefone)
+  const recebida = input.recebida_em ?? new Date()
 
-  if (existente) {
-    if (anuncio && !existente.anuncio_post_url) {
-      await prisma.lead.update({
-        where: { id: existente.id },
-        data: {
-          ...dadosAnuncio,
-          ...(existente.origem === "NAO_INFORMADA" || existente.origem === "CLIENTE_ANTIGO"
-            ? { origem: "ANUNCIO" as const }
-            : {}),
-        },
-      })
+  // Mesma trava do fluxo de anúncios: mensagens do mesmo telefone, venham da
+  // IA ou da Evolution, passam uma de cada vez.
+  const resultado = await comTravaDoTelefone(telefone, async (tx) => {
+    const existente = await tx.lead.findUnique({
+      where: { chatwoot_conversation_id: input.conversation_id },
+      select: { id: true, origem: true, anuncio_post_url: true },
+    })
+
+    if (existente) {
+      if (anuncio && !existente.anuncio_post_url) {
+        await tx.lead.update({
+          where: { id: existente.id },
+          data: {
+            ...dadosAnuncio,
+            ...(existente.origem === "NAO_INFORMADA" || existente.origem === "CLIENTE_ANTIGO"
+              ? { origem: "ANUNCIO" as const }
+              : {}),
+          },
+        })
+      }
+      return { lead_id: existente.id, criado: false }
     }
-    return NextResponse.json({ lead_id: existente.id, criado: false })
-  }
 
-  const cliente = await prisma.cliente.findFirst({
-    where: { telefone_e164: telefone },
-    orderBy: { id: "desc" },
-    select: { id: true },
-  })
+    const cliente = await tx.cliente.findFirst({
+      where: { telefone_e164: { in: telefones } },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    })
 
-  try {
-    const lead = await prisma.lead.create({
+    // O fluxo de anúncios pode ter criado o lead deste telefone segundos antes.
+    const daEvolution = await tx.lead.findFirst({
+      where: {
+        telefone: { in: telefones },
+        chatwoot_conversation_id: null,
+        primeiro_contato_em: janelaDoContato(recebida),
+      },
+      orderBy: { primeiro_contato_em: "desc" },
+      select: {
+        id: true,
+        nome: true,
+        cliente_id: true,
+        meta_ad_id: true,
+        anuncio_titulo: true,
+        anuncio_post_url: true,
+        origem: true,
+      },
+    })
+    if (daEvolution) {
+      await tx.lead.update({
+        where: { id: daEvolution.id },
+        data: dadosDaConversaParaLead(daEvolution, {
+          conversation_id: input.conversation_id,
+          contact_id: input.contact_id,
+          nome: input.nome,
+          anuncio,
+          cliente_id: cliente?.id ?? null,
+        }),
+      })
+      return { lead_id: daEvolution.id, criado: false }
+    }
+
+    const lead = await tx.lead.create({
       data: {
         telefone,
         nome: nomeUtil(input.nome),
@@ -124,23 +165,15 @@ export async function POST(req: Request) {
         chatwoot_conversation_id: input.conversation_id,
         chatwoot_contact_id: input.contact_id ?? null,
         cliente_id: cliente?.id ?? null,
-        primeiro_contato_em: input.recebida_em ?? new Date(),
+        primeiro_contato_em: recebida,
         ...dadosAnuncio,
       },
       select: { id: true },
     })
-    return NextResponse.json({ lead_id: lead.id, criado: true }, { status: 201 })
-  } catch (error) {
-    // Duas mensagens da mesma conversa chegando juntas: a outra já criou.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const lead = await prisma.lead.findUnique({
-        where: { chatwoot_conversation_id: input.conversation_id },
-        select: { id: true },
-      })
-      if (lead) return NextResponse.json({ lead_id: lead.id, criado: false })
-    }
-    throw error
-  }
+    return { lead_id: lead.id, criado: true }
+  })
+
+  return NextResponse.json(resultado, { status: resultado.criado ? 201 : 200 })
 }
 
 /** Completa o lead com o que a IA ou o time coletou na conversa. */

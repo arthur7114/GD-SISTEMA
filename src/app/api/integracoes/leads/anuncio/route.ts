@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
-import prisma from "@/lib/prisma"
-import { dadosDoAnuncioParaLead, tokenValido, variantesTelefone } from "@/services/leads/leads-captura"
+import {
+  chaveTelefone,
+  dadosDoAnuncioParaLead,
+  tokenValido,
+  variantesTelefone,
+} from "@/services/leads/leads-captura"
+import { comTravaDoTelefone, janelaDoContato } from "@/services/leads/leads-repo"
 
 // Anúncio de clique para WhatsApp que a Evolution entrega (id do anúncio e
 // ctwa_clid), chamado pelo fluxo "[GD] Registro de anúncios (Evolution)" do n8n.
-// O Chatwoot não traz o id do anúncio, então o lead é achado pelo telefone.
+// Chega junto com a IA do Chatwoot, em qualquer ordem: se o lead do telefone
+// ainda não existe, nasce aqui; se já existe, ganha o anúncio.
 export const dynamic = "force-dynamic"
 
 const textoOpcional = (max: number) =>
@@ -27,10 +33,6 @@ const anuncioSchema = z.object({
   recebido_em: z.coerce.date().optional().nullable(),
 })
 
-// O lead nasce da mesma conversa, segundos depois; uma janela de 1 dia cobre
-// atraso do n8n sem pegar um lead antigo da mesma pessoa.
-const JANELA_MS = 24 * 60 * 60 * 1000
-
 export async function POST(req: Request) {
   if (!tokenValido(req.headers.get("authorization"), process.env.LEADS_API_TOKEN)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
@@ -49,30 +51,50 @@ export async function POST(req: Request) {
   const input = parsed.data
 
   const telefones = variantesTelefone(input.telefone)
-  if (telefones.length === 0) return NextResponse.json({ error: "telefone inválido" }, { status: 422 })
+  const telefone = chaveTelefone(input.telefone)
+  if (!telefone) return NextResponse.json({ error: "telefone inválido" }, { status: 422 })
 
   const recebido = input.recebido_em ?? new Date()
-  const lead = await prisma.lead.findFirst({
-    where: {
-      telefone: { in: telefones },
-      primeiro_contato_em: {
-        gte: new Date(recebido.getTime() - JANELA_MS),
-        lte: new Date(recebido.getTime() + JANELA_MS),
-      },
-    },
-    orderBy: { primeiro_contato_em: "desc" },
-    select: { id: true, meta_ad_id: true, anuncio_titulo: true, anuncio_post_url: true, origem: true },
-  })
-  if (!lead) return NextResponse.json({ error: "lead não encontrado" }, { status: 404 })
-
-  const data = dadosDoAnuncioParaLead(lead, {
+  const anuncio = {
     meta_ad_id: input.meta_ad_id,
     ctwa_clid: input.ctwa_clid,
     titulo: input.titulo,
     post_url: input.post_url,
-  })
-  if (!data) return NextResponse.json({ lead_id: lead.id, atualizado: [] })
+  }
 
-  await prisma.lead.update({ where: { id: lead.id }, data })
-  return NextResponse.json({ lead_id: lead.id, atualizado: Object.keys(data) })
+  const resultado = await comTravaDoTelefone(telefone, async (tx) => {
+    const lead = await tx.lead.findFirst({
+      where: { telefone: { in: telefones }, primeiro_contato_em: janelaDoContato(recebido) },
+      orderBy: { primeiro_contato_em: "desc" },
+      select: { id: true, meta_ad_id: true, anuncio_titulo: true, anuncio_post_url: true, origem: true },
+    })
+
+    if (lead) {
+      const data = dadosDoAnuncioParaLead(lead, anuncio)
+      if (data) await tx.lead.update({ where: { id: lead.id }, data })
+      return { lead_id: lead.id, criado: false, atualizado: data ? Object.keys(data) : [] }
+    }
+
+    const cliente = await tx.cliente.findFirst({
+      where: { telefone_e164: { in: telefones } },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    })
+    const novo = await tx.lead.create({
+      data: {
+        telefone,
+        origem: "ANUNCIO",
+        meta_ad_id: anuncio.meta_ad_id,
+        ctwa_clid: anuncio.ctwa_clid ?? null,
+        anuncio_titulo: anuncio.titulo ?? null,
+        anuncio_post_url: anuncio.post_url ?? null,
+        cliente_id: cliente?.id ?? null,
+        primeiro_contato_em: recebido,
+      },
+      select: { id: true },
+    })
+    return { lead_id: novo.id, criado: true, atualizado: [] as string[] }
+  })
+
+  return NextResponse.json(resultado, { status: resultado.criado ? 201 : 200 })
 }
