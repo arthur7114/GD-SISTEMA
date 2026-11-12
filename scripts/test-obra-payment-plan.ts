@@ -6,7 +6,9 @@ import {
     divisaoAtual,
     isPagamentoIntegralNaEntrada,
     isQuitacaoObrigatoria,
+    percentualDoContrato,
     quitacaoRestante,
+    somaFechaContrato,
     validatePaymentPlan,
 } from "../src/app/obras/lib/payment-plan"
 
@@ -34,8 +36,20 @@ assert.equal(
     "entrada.valor",
 )
 
-// A gambiarra de R$ 1,00 continua salvando, mas deixa de ser necessária.
-assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: 8970, quitacaoValor: 1 }), null)
+// A gambiarra de R$ 1,00 deixou de passar: a soma não fecha o contrato.
+assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: 8970, quitacaoValor: 1 })?.field, "entrada.valor")
+
+// Soma que não fecha: a mais ou a menos.
+assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: 6000, quitacaoValor: 3588 })?.field, "entrada.valor")
+assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: 5000, quitacaoValor: 3588 })?.field, "entrada.valor")
+assert.equal(somaFechaContrato({ valorObra: 1000.01, entradaValor: 500.01, quitacaoValor: 500 }), true)
+assert.equal(somaFechaContrato({ valorObra: 0.3, entradaValor: 0.1, quitacaoValor: 0.2 }), true)
+
+// Percentual como o contrato imprime.
+assert.equal(percentualDoContrato(3588, 8970), "40%")
+assert.equal(percentualDoContrato(4250, 8500), "50%")
+assert.equal(percentualDoContrato(1000, 3000), "33,3%")
+assert.equal(percentualDoContrato(100, 0), "")
 
 // Atalhos de divisão: entrada + quitação sempre fecham o valor da obra.
 assert.deepEqual(dividirPagamento(8970, 60), { entrada: 5382, quitacao: 3588 })

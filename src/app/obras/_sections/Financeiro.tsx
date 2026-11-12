@@ -30,7 +30,15 @@ import { cn } from "@/lib/utils"
 import { formatDateOnlyPtBr, getTodayDateOnly } from "@/lib/date-only"
 import { Wallet, CreditCard, CheckCircle2, Clock, AlertTriangle, CirclePlus, Plus } from "lucide-react"
 import { StatusSelect, type StatusOption } from "@/components/ui/StatusSelect"
-import { DIVISOES_PAGAMENTO, dividirPagamento, divisaoAtual, isPagamentoIntegralNaEntrada } from "../lib/payment-plan"
+import {
+  DIVISOES_PAGAMENTO,
+  dividirPagamento,
+  divisaoAtual,
+  isPagamentoIntegralNaEntrada,
+  percentualDoContrato,
+  quitacaoRestante,
+  somaFechaContrato,
+} from "../lib/payment-plan"
 import { podeDesfazerAcrescimo, totalAcrescimos, valorContrato, type AcrescimoVM } from "../lib/acrescimos"
 import type { NovoAcrescimo } from "../lib/api"
 
@@ -133,27 +141,53 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
 
   // Entrada e quitação fecham sobre o contrato; os acréscimos têm conta própria.
   const totalContrato = valorContrato(Number(value.valorObra ?? 0), acrescimos)
-  const pagoIntegralNaEntrada = isPagamentoIntegralNaEntrada({
-    valorObra: totalContrato,
-    entradaValor: Number(entrada.valor ?? 0),
-  })
-  const divisao = divisaoAtual({
-    valorObra: totalContrato,
-    entradaValor: Number(entrada.valor ?? 0),
-    quitacaoValor: Number(quitacao.valor ?? 0),
-  })
+  const entradaValor = Number(entrada.valor ?? 0)
+  const quitacaoValor = Number(quitacao.valor ?? 0)
+  const plano = { valorObra: totalContrato, entradaValor, quitacaoValor }
+  const somaFecha = somaFechaContrato(plano)
+  const pagoIntegralNaEntrada = somaFecha && isPagamentoIntegralNaEntrada(plano)
+  const divisao = divisaoAtual(plano)
 
-  // Preenche entrada e quitação pela divisão escolhida. Sem quitação, forma e
-  // status dela também saem, para o contrato e o financeiro não verem um saldo.
+  // A quitação não é digitada: é sempre o contrato menos a entrada. Sem saldo,
+  // forma e status dela também saem, para o contrato e o financeiro não verem
+  // uma quitação que não existe.
+  function pagamentoCom(novaEntrada: number, contrato: number) {
+    const saldo = quitacaoRestante({ valorObra: contrato, entradaValor: novaEntrada, quitacaoValor: 0 })
+    return {
+      ...value.pagamento,
+      entrada: { ...entrada, valor: novaEntrada },
+      quitacao: saldo > 0 ? { ...quitacao, valor: saldo } : { valor: 0, forma: null, status: null },
+    }
+  }
+
+  const mudarEntrada = (v: number) => patch({ pagamento: pagamentoCom(v, totalContrato) })
+
+  function mudarValorObra(v: number) {
+    patch({ valorObra: v, pagamento: pagamentoCom(entradaValor, valorContrato(v, acrescimos)) })
+  }
+
   function aplicarDivisao(percentualEntrada: number) {
-    const v = dividirPagamento(totalContrato, percentualEntrada)
-    patch({
-      pagamento: {
-        ...value.pagamento,
-        entrada: { ...entrada, valor: v.entrada },
-        quitacao: v.quitacao > 0 ? { ...quitacao, valor: v.quitacao } : { valor: 0, forma: null, status: null },
-      },
-    })
+    mudarEntrada(dividirPagamento(totalContrato, percentualEntrada).entrada)
+  }
+
+  // Resumo que o contrato vai imprimir, ou o aviso de que a conta não fecha.
+  let resumo: { texto: string; alerta: boolean } | null = null
+  if (totalContrato > 0 && entradaValor > 0) {
+    if (entradaValor > totalContrato) {
+      resumo = { texto: `A entrada passa ${formatMoney(entradaValor - totalContrato)} do contrato.`, alerta: true }
+    } else if (!somaFecha) {
+      resumo = {
+        texto: `Entrada e quitação somam ${formatMoney(entradaValor + quitacaoValor)}, mas o contrato é ${formatMoney(totalContrato)}.`,
+        alerta: true,
+      }
+    } else if (pagoIntegralNaEntrada) {
+      resumo = { texto: "Pagamento único: o contrato sai sem quitação.", alerta: false }
+    } else {
+      resumo = {
+        texto: `Entrada ${percentualDoContrato(entradaValor, totalContrato)} · Quitação ${percentualDoContrato(quitacaoValor, totalContrato)} do contrato`,
+        alerta: false,
+      }
+    }
   }
 
   const podeLancarAcrescimo = !isEditing && !!onAddAcrescimo
@@ -208,13 +242,16 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
         {/* 1. Totais (Topo) */}
         <div className="grid grid-cols-1 @md:grid-cols-2 gap-6 p-4 bg-green/5 rounded-xl border border-green/10">
           <div className="flex min-w-0 flex-col gap-1">
-            <Label className={cn("text-green font-semibold mb-1")}>Valor da Obra</Label>
+            <Label htmlFor={isEditing ? "fin.valorObra" : undefined} className={cn("text-green font-semibold mb-1")}>
+              Valor da obra
+            </Label>
             {isEditing ? (
-              <Input
-                type="number"
+              <MoneyInput
+                id="fin.valorObra"
+                placeholder="0,00"
                 className={cn(inputWhite, "w-full text-lg h-11")}
-                value={Number(value.valorObra ?? 0)}
-                onChange={(e) => patch({ valorObra: Number(e.target.value || 0) })}
+                value={Number(value.valorObra ?? 0) || null}
+                onValueChange={(v) => mudarValorObra(v ?? 0)}
               />
             ) : (
               <span className="min-w-0 break-words text-2xl font-semibold text-green tracking-tight tabular-nums">
@@ -223,20 +260,22 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
             )}
             {totalAcrescido > 0 ? (
               <span className="text-xs text-muted-foreground tabular-nums">
-                Contrato <Money value={valorContrato(Number(value.valorObra ?? 0), acrescimos)} /> + acréscimos{" "}
-                <Money value={totalAcrescido} />
+                Contrato <Money value={totalContrato} /> + acréscimos <Money value={totalAcrescido} />
               </span>
             ) : null}
           </div>
 
           <div className="flex min-w-0 flex-col gap-1">
-            <Label className={cn("text-green font-semibold mb-1")}>Mão de Obra</Label>
+            <Label htmlFor={isEditing ? "fin.maoDeObra" : undefined} className={cn("text-green font-semibold mb-1")}>
+              Mão de obra
+            </Label>
             {isEditing ? (
-              <Input
-                type="number"
+              <MoneyInput
+                id="fin.maoDeObra"
+                placeholder="0,00"
                 className={cn(inputWhite, "w-full text-lg h-11")}
-                value={Number(value.maoDeObra ?? 0)}
-                onChange={(e) => patch({ maoDeObra: Number(e.target.value || 0) })}
+                value={Number(value.maoDeObra ?? 0) || null}
+                onValueChange={(v) => patch({ maoDeObra: v ?? 0 })}
               />
             ) : (
               <span className="min-w-0 break-words text-2xl font-semibold text-green tracking-tight tabular-nums">
@@ -254,8 +293,10 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
           </div>
 
           {isEditing ? (
-            <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label="Divisão do pagamento">
-              <span className={cn(labelText, "mr-1")}>Divisão</span>
+            <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-labelledby="fin-divisao-rotulo">
+              <span id="fin-divisao-rotulo" className={cn(labelText, "mr-1 tabular-nums")}>
+                {totalContrato > 0 ? `Dividir ${formatMoney(totalContrato)}` : "Divisão"}
+              </span>
               {DIVISOES_PAGAMENTO.map((d) => {
                 const ativa = divisao === d.id
                 return (
@@ -272,26 +313,56 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                   </Button>
                 )
               })}
-              {divisao === null && Number(entrada.valor ?? 0) > 0 ? (
+              {!(totalContrato > 0) ? (
+                <span className="text-xs text-muted-foreground">Preencha o valor da obra para usar a divisão.</span>
+              ) : divisao === null && somaFecha && entradaValor > 0 ? (
                 <span className="text-xs text-muted-foreground">Divisão própria</span>
               ) : null}
             </div>
           ) : null}
 
+          {/* O que o contrato vai imprimir; vira alerta quando a conta não fecha. */}
+          <p
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "mb-5 min-h-5 text-sm tabular-nums",
+              resumo?.alerta ? "font-medium text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {resumo?.texto}
+            {resumo?.alerta && isEditing && entradaValor <= totalContrato ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="font-medium text-green underline underline-offset-2 hover:no-underline"
+                  onClick={() => mudarEntrada(entradaValor)}
+                >
+                  Recalcular a quitação
+                </button>
+              </>
+            ) : null}
+          </p>
+
           <div className="grid grid-cols-1 @md:grid-cols-2 gap-8">
             {/* Coluna Entrada */}
             <div className="@container min-w-0 space-y-4">
-              <h4 className={subtituloParcela}>Entrada</h4>
+              <h4 id="fin-entrada-titulo" className={subtituloParcela}>Entrada</h4>
 
               <div className="space-y-3">
                 <div className={linhaParcela}>
-                  <Label className={labelText}>Valor</Label>
+                  <Label id="fin-entrada-valor-rotulo" htmlFor={isEditing ? "fin.entrada.valor" : undefined} className={labelText}>
+                    Valor
+                  </Label>
                   {isEditing ? (
-                    <Input
-                      type="number"
+                    <MoneyInput
+                      id="fin.entrada.valor"
+                      aria-labelledby="fin-entrada-titulo fin-entrada-valor-rotulo"
+                      placeholder="0,00"
                       className={cn(inputBase, "w-full bg-white")}
-                      value={Number(entrada.valor ?? 0)}
-                      onChange={(e) => patchEntrada({ valor: Number(e.target.value || 0) })}
+                      value={entradaValor || null}
+                      onValueChange={(v) => mudarEntrada(v ?? 0)}
                     />
                   ) : (
                     <span className={valueText}>
@@ -301,10 +372,12 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                 </div>
 
                 <div className={linhaParcela}>
-                  <Label className={labelText}>Forma</Label>
+                  <Label id="fin-entrada-forma-rotulo" className={labelText}>Forma</Label>
                   {isEditing ? (
                     <div className="w-full">
                       <ComboboxAdd
+                        id="fin.entrada.forma"
+                        aria-labelledby="fin-entrada-titulo fin-entrada-forma-rotulo"
                         widthClass="w-full"
                         placeholder="Selecionar…"
                         buttonText={entrada.forma || "Selecione"}
@@ -322,9 +395,11 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
                 </div>
 
                 <div className={linhaParcela}>
-                  <Label className={labelText}>Status</Label>
+                  <Label id="fin-entrada-status-rotulo" className={labelText}>Status</Label>
                   <div className="min-w-0">
                     <StatusSelect
+                      id="fin.entrada.status"
+                      aria-labelledby="fin-entrada-titulo fin-entrada-status-rotulo"
                       options={STATUS_OPTIONS}
                       value={entrada.status ?? null}
                       onChange={(v) => patchEntrada({ status: v })}
@@ -337,69 +412,64 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
               </div>
             </div>
 
-            {/* Coluna Quitação */}
+            {/* Coluna Quitação: o saldo é calculado (contrato − entrada), nunca digitado. */}
             <div className="@container min-w-0 space-y-4">
-              <h4 className={subtituloParcela}>Quitação</h4>
+              <h4 id="fin-quitacao-titulo" className={subtituloParcela}>Quitação</h4>
 
               {pagoIntegralNaEntrada ? (
-                <p className="text-xs text-muted-foreground">
-                  Entrada cobre o valor da obra. Pode deixar a quitação zerada — nenhuma conta a receber
-                  será gerada.
-                </p>
-              ) : null}
-
-              <div className="space-y-3">
-                <div className={linhaParcela}>
-                  <Label className={labelText}>Valor</Label>
-                  {isEditing ? (
-                    <Input
-                      type="number"
-                      className={cn(inputBase, "w-full bg-white")}
-                      value={Number(quitacao.valor ?? 0)}
-                      onChange={(e) => patchQuitacao({ valor: Number(e.target.value || 0) })}
-                    />
-                  ) : (
-                    <span className={valueText}>
-                      <Money value={quitacao.valor} />
+                <p className="text-sm text-muted-foreground">Sem quitação: pago 100% na entrada.</p>
+              ) : (
+                <div className="space-y-3">
+                  <div className={linhaParcela}>
+                    <span className={labelText}>Valor</span>
+                    <span id="fin.quitacao.valor" tabIndex={-1} className={cn(valueText, "outline-none")}>
+                      <Money value={quitacaoValor} />
+                      {isEditing && somaFecha ? (
+                        <span className="ml-1.5 text-xs text-muted-foreground">contrato menos entrada</span>
+                      ) : null}
                     </span>
-                  )}
-                </div>
+                  </div>
 
-                <div className={linhaParcela}>
-                  <Label className={labelText}>Forma</Label>
-                  {isEditing ? (
-                    <div className="w-full">
-                      <ComboboxAdd
-                        widthClass="w-full"
-                        placeholder="Selecionar…"
-                        buttonText={quitacao.forma || "Selecione"}
-                        items={FORMAS}
-                        onSelect={(v) => patchQuitacao({ forma: v as FormaPagamento })}
-                        showEmptyOption={false}
-                        colorVariant="white-green"
+                  <div className={linhaParcela}>
+                    <Label id="fin-quitacao-forma-rotulo" className={labelText}>Forma</Label>
+                    {isEditing ? (
+                      <div className="w-full">
+                        <ComboboxAdd
+                          id="fin.quitacao.forma"
+                          aria-labelledby="fin-quitacao-titulo fin-quitacao-forma-rotulo"
+                          widthClass="w-full"
+                          placeholder="Selecionar…"
+                          buttonText={quitacao.forma || "Selecione"}
+                          items={FORMAS}
+                          onSelect={(v) => patchQuitacao({ forma: v as FormaPagamento })}
+                          showEmptyOption={false}
+                          colorVariant="white-green"
+                        />
+                      </div>
+                    ) : (
+                      <span className={valueText}>
+                        {quitacao.forma || "-"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={linhaParcela}>
+                    <Label id="fin-quitacao-status-rotulo" className={labelText}>Status</Label>
+                    <div className="min-w-0">
+                      <StatusSelect
+                        id="fin.quitacao.status"
+                        aria-labelledby="fin-quitacao-titulo fin-quitacao-status-rotulo"
+                        options={STATUS_OPTIONS}
+                        value={quitacao.status ?? null}
+                        onChange={(v) => patchQuitacao({ status: v })}
+                        mode={isEditing ? "dynamic" : "static"}
+                        staticVariant="pill"
+                        size="sm"
                       />
                     </div>
-                  ) : (
-                    <span className={valueText}>
-                      {quitacao.forma || "-"}
-                    </span>
-                  )}
-                </div>
-
-                <div className={linhaParcela}>
-                  <Label className={labelText}>Status</Label>
-                  <div className="min-w-0">
-                    <StatusSelect
-                      options={STATUS_OPTIONS}
-                      value={quitacao.status ?? null}
-                      onChange={(v) => patchQuitacao({ status: v })}
-                      mode={isEditing ? "dynamic" : "static"}
-                      staticVariant="pill"
-                      size="sm"
-                    />
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

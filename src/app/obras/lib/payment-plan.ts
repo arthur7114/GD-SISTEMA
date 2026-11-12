@@ -94,5 +94,32 @@ export function validatePaymentPlan(input: PaymentPlanInput): PaymentPlanIssue |
         }
     }
 
+    // Entrada + quitação têm de fechar o contrato: um saldo a mais ou a menos vira
+    // conta a receber errada (era o caso da quitação de R$ 1,00 com entrada cheia).
+    if (!somaFechaContrato(input)) {
+        return {
+            field: "entrada.valor",
+            message: `Entrada e quitação somam ${formatarReais(entrada + quitacao)}, mas o contrato é ${formatarReais(valorObra)}. Use "Recalcular a quitação", em Pagamento.`,
+        }
+    }
+
     return null
+}
+
+const centavos = (v: number) => Math.round(Number(v) * 100)
+
+function formatarReais(v: number) {
+    return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/ /g, " ")
+}
+
+/** True quando entrada + quitação somam exatamente o valor do contrato (em centavos). */
+export function somaFechaContrato(input: PaymentPlanInput) {
+    return centavos(input.entradaValor) + centavos(input.quitacaoValor) === centavos(input.valorObra)
+}
+
+/** Percentual de uma parte sobre o contrato, como o contrato imprime: "40%", "33,3%". */
+export function percentualDoContrato(parte: number, valorObra: number) {
+    if (!(Number(valorObra) > 0)) return ""
+    const pct = Math.round((Number(parte) / Number(valorObra)) * 1000) / 10
+    return `${String(pct).replace(".", ",")}%`
 }

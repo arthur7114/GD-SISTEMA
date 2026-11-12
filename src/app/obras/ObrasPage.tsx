@@ -1068,7 +1068,7 @@ export default function ObrasPage({
         return false
       }
       if (isEmpty(qui?.status)) {
-        toast.error("Status da quitação é obrigatória.")
+        toast.error("Status da quitação é obrigatório.")
         focusById("fin.quitacao.status")
         return false
       }
