@@ -9,6 +9,50 @@ export function normalizarTelefone(raw: string | null | undefined): string | nul
   return null
 }
 
+/**
+ * O mesmo celular com e sem o 9º dígito. A Evolution (WhatsApp Web) costuma
+ * mandar sem o 9 e o Chatwoot com; para achar o lead, vale qualquer um dos dois.
+ * Fixo (número começando com 2 a 5) não tem 9 e volta sozinho.
+ */
+export function variantesTelefone(raw: string | null | undefined): string[] {
+  const t = normalizarTelefone(raw)
+  if (!t) return []
+  if (t.length === 13 && t[4] === "9") return [t, t.slice(0, 4) + t.slice(5)]
+  if (t.length === 12 && /[6-9]/.test(t[4])) return [t, `${t.slice(0, 4)}9${t.slice(4)}`]
+  return [t]
+}
+
+type LeadAnuncioAtual = {
+  meta_ad_id: string | null
+  anuncio_titulo: string | null
+  anuncio_post_url: string | null
+  origem: string
+}
+
+export type AnuncioDaEvolution = {
+  meta_ad_id: string
+  ctwa_clid?: string | null
+  titulo?: string | null
+  post_url?: string | null
+}
+
+/**
+ * O que gravar no lead quando a Evolution entrega o anúncio de clique para
+ * WhatsApp. O primeiro anúncio vale: lead que já tem id de anúncio volta null.
+ * Título e link lidos da mensagem ficam; origem só vira ANUNCIO se não havia
+ * uma informada (NAO_INFORMADA ou CLIENTE_ANTIGO, como na criação).
+ */
+export function dadosDoAnuncioParaLead(lead: LeadAnuncioAtual, anuncio: AnuncioDaEvolution) {
+  if (lead.meta_ad_id) return null
+  return {
+    meta_ad_id: anuncio.meta_ad_id,
+    ...(anuncio.ctwa_clid ? { ctwa_clid: anuncio.ctwa_clid } : {}),
+    ...(!lead.anuncio_titulo && anuncio.titulo ? { anuncio_titulo: anuncio.titulo } : {}),
+    ...(!lead.anuncio_post_url && anuncio.post_url ? { anuncio_post_url: anuncio.post_url } : {}),
+    ...(lead.origem === "NAO_INFORMADA" || lead.origem === "CLIENTE_ANTIGO" ? { origem: "ANUNCIO" as const } : {}),
+  }
+}
+
 export type AnuncioNaMensagem = {
   titulo: string
   corpo: string
