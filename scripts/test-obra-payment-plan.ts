@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 
 import {
+    DIVISOES_PAGAMENTO,
+    dividirPagamento,
+    divisaoAtual,
     isPagamentoIntegralNaEntrada,
     isQuitacaoObrigatoria,
     quitacaoRestante,
@@ -33,5 +36,23 @@ assert.equal(
 
 // A gambiarra de R$ 1,00 continua salvando, mas deixa de ser necessária.
 assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: 8970, quitacaoValor: 1 }), null)
+
+// Atalhos de divisão: entrada + quitação sempre fecham o valor da obra.
+assert.deepEqual(dividirPagamento(8970, 60), { entrada: 5382, quitacao: 3588 })
+assert.deepEqual(dividirPagamento(8500, 50), { entrada: 4250, quitacao: 4250 })
+assert.deepEqual(dividirPagamento(8970, 100), { entrada: 8970, quitacao: 0 })
+assert.deepEqual(dividirPagamento(1000.01, 50), { entrada: 500.01, quitacao: 500 })
+assert.deepEqual(dividirPagamento(0, 60), { entrada: 0, quitacao: 0 })
+for (const d of DIVISOES_PAGAMENTO) {
+    const v = dividirPagamento(8970, d.percentualEntrada)
+    assert.equal(validatePaymentPlan({ valorObra: 8970, entradaValor: v.entrada, quitacaoValor: v.quitacao }), null)
+}
+
+// Reconhece a divisão já lançada; divisão própria não marca nenhum atalho.
+assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 5382, quitacaoValor: 3588 }), "60-40")
+assert.equal(divisaoAtual({ valorObra: 8500, entradaValor: 4250, quitacaoValor: 4250 }), "50-50")
+assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 8970, quitacaoValor: 0 }), "100")
+assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 6000, quitacaoValor: 2970 }), null)
+assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 5382, quitacaoValor: 0 }), null)
 
 console.log("obra payment plan rules: ok")

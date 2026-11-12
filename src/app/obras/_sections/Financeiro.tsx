@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils"
 import { formatDateOnlyPtBr, getTodayDateOnly } from "@/lib/date-only"
 import { Wallet, CreditCard, CheckCircle2, Clock, AlertTriangle, CirclePlus, Plus } from "lucide-react"
 import { StatusSelect, type StatusOption } from "@/components/ui/StatusSelect"
-import { isPagamentoIntegralNaEntrada } from "../lib/payment-plan"
+import { DIVISOES_PAGAMENTO, dividirPagamento, divisaoAtual, isPagamentoIntegralNaEntrada } from "../lib/payment-plan"
 import { podeDesfazerAcrescimo, totalAcrescimos, valorContrato, type AcrescimoVM } from "../lib/acrescimos"
 import type { NovoAcrescimo } from "../lib/api"
 
@@ -132,10 +132,29 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
     patch({ pagamento: { ...value.pagamento, quitacao: { ...quitacao, ...p } } })
 
   // Entrada e quitação fecham sobre o contrato; os acréscimos têm conta própria.
+  const totalContrato = valorContrato(Number(value.valorObra ?? 0), acrescimos)
   const pagoIntegralNaEntrada = isPagamentoIntegralNaEntrada({
-    valorObra: valorContrato(Number(value.valorObra ?? 0), acrescimos),
+    valorObra: totalContrato,
     entradaValor: Number(entrada.valor ?? 0),
   })
+  const divisao = divisaoAtual({
+    valorObra: totalContrato,
+    entradaValor: Number(entrada.valor ?? 0),
+    quitacaoValor: Number(quitacao.valor ?? 0),
+  })
+
+  // Preenche entrada e quitação pela divisão escolhida. Sem quitação, forma e
+  // status dela também saem, para o contrato e o financeiro não verem um saldo.
+  function aplicarDivisao(percentualEntrada: number) {
+    const v = dividirPagamento(totalContrato, percentualEntrada)
+    patch({
+      pagamento: {
+        ...value.pagamento,
+        entrada: { ...entrada, valor: v.entrada },
+        quitacao: v.quitacao > 0 ? { ...quitacao, valor: v.quitacao } : { valor: 0, forma: null, status: null },
+      },
+    })
+  }
 
   const podeLancarAcrescimo = !isEditing && !!onAddAcrescimo
 
@@ -233,6 +252,31 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
             <CreditCard className="h-5 w-5 shrink-0 text-green" aria-hidden="true" />
             <h3 className="min-w-0 text-lg font-semibold text-green wrap-anywhere hyphens-auto">Pagamento</h3>
           </div>
+
+          {isEditing ? (
+            <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label="Divisão do pagamento">
+              <span className={cn(labelText, "mr-1")}>Divisão</span>
+              {DIVISOES_PAGAMENTO.map((d) => {
+                const ativa = divisao === d.id
+                return (
+                  <Button
+                    key={d.id}
+                    type="button"
+                    size="sm"
+                    variant={ativa ? "success" : "secondary"}
+                    aria-pressed={ativa}
+                    disabled={!(totalContrato > 0)}
+                    onClick={() => aplicarDivisao(d.percentualEntrada)}
+                  >
+                    {d.rotulo}
+                  </Button>
+                )
+              })}
+              {divisao === null && Number(entrada.valor ?? 0) > 0 ? (
+                <span className="text-xs text-muted-foreground">Divisão própria</span>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 @md:grid-cols-2 gap-8">
             {/* Coluna Entrada */}
