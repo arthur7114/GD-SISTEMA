@@ -7,6 +7,7 @@ import {
     isPagamentoIntegralNaEntrada,
     isQuitacaoObrigatoria,
     percentualDoContrato,
+    quitacaoParaEntrada,
     quitacaoRestante,
     somaFechaContrato,
     validatePaymentPlan,
@@ -68,5 +69,29 @@ assert.equal(divisaoAtual({ valorObra: 8500, entradaValor: 4250, quitacaoValor: 
 assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 8970, quitacaoValor: 0 }), "100")
 assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 6000, quitacaoValor: 2970 }), null)
 assert.equal(divisaoAtual({ valorObra: 8970, entradaValor: 5382, quitacaoValor: 0 }), null)
+
+// Quitação ao mudar a entrada: sem saldo, forma e status saem; com saldo de novo,
+// voltam os que a pessoa tinha escolhido (100% na entrada → 60/40 não apaga Pix/Pendente).
+const pixPendente = { forma: "Pix", status: "Pendente" }
+assert.deepEqual(quitacaoParaEntrada(8970, 8970, { valor: 3588, ...pixPendente }, pixPendente), {
+    valor: 0,
+    forma: null,
+    status: null,
+})
+assert.deepEqual(quitacaoParaEntrada(8970, 5382, { valor: 0, forma: null, status: null }, pixPendente), {
+    valor: 3588,
+    ...pixPendente,
+})
+// Escolha atual vale mais que a guardada.
+assert.deepEqual(
+    quitacaoParaEntrada(8970, 5382, { valor: 4485, forma: "3x", status: "Efetuado" }, pixPendente),
+    { valor: 3588, forma: "3x", status: "Efetuado" },
+)
+// Nada guardado: continua vazio para a pessoa escolher.
+assert.deepEqual(quitacaoParaEntrada(8970, 5382, { valor: 0, forma: null, status: null }, null), {
+    valor: 3588,
+    forma: null,
+    status: null,
+})
 
 console.log("obra payment plan rules: ok")
