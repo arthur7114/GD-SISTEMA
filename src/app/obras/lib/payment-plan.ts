@@ -62,6 +62,29 @@ export function divisaoAtual(input: PaymentPlanInput): DivisaoPagamentoId | null
     return achada?.id ?? null
 }
 
+type Parcela<F, S> = { valor?: number; forma?: F | null; status?: S | null }
+
+/**
+ * Quitação depois de a entrada mudar: o valor é sempre o contrato menos a entrada.
+ * Sem saldo, forma e status saem (não existe quitação). Quando o saldo volta
+ * (100% na entrada → 60/40, ou entrada digitada a mais e corrigida), voltam a
+ * forma e o status que a pessoa tinha escolhido, guardados em `guardada`.
+ */
+export function quitacaoParaEntrada<F, S>(
+    valorObra: number,
+    novaEntrada: number,
+    atual: Parcela<F, S>,
+    guardada: { forma?: F | null; status?: S | null } | null,
+): { valor: number; forma: F | null; status: S | null } {
+    const saldo = quitacaoRestante({ valorObra, entradaValor: novaEntrada, quitacaoValor: 0 })
+    if (!(saldo > 0)) return { valor: 0, forma: null, status: null }
+    return {
+        valor: saldo,
+        forma: atual.forma ?? guardada?.forma ?? null,
+        status: atual.status ?? guardada?.status ?? null,
+    }
+}
+
 export type PaymentPlanIssue = {
     field: "entrada.valor" | "quitacao.valor"
     message: string

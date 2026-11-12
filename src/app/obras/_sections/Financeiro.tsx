@@ -36,7 +36,7 @@ import {
   divisaoAtual,
   isPagamentoIntegralNaEntrada,
   percentualDoContrato,
-  quitacaoRestante,
+  quitacaoParaEntrada,
   somaFechaContrato,
 } from "../lib/payment-plan"
 import { podeDesfazerAcrescimo, totalAcrescimos, valorContrato, type AcrescimoVM } from "../lib/acrescimos"
@@ -148,15 +148,20 @@ export default function Financeiro({ value, onChange, isEditing, className, onAd
   const pagoIntegralNaEntrada = somaFecha && isPagamentoIntegralNaEntrada(plano)
   const divisao = divisaoAtual(plano)
 
+  // Última forma/status escolhidos para a quitação: sem saldo eles saem do
+  // pagamento, e voltam daqui quando o saldo reaparece.
+  const quitacaoGuardada = useRef({ forma: quitacao.forma ?? null, status: quitacao.status ?? null })
+  if (quitacao.forma) quitacaoGuardada.current.forma = quitacao.forma
+  if (quitacao.status) quitacaoGuardada.current.status = quitacao.status
+
   // A quitação não é digitada: é sempre o contrato menos a entrada. Sem saldo,
   // forma e status dela também saem, para o contrato e o financeiro não verem
   // uma quitação que não existe.
   function pagamentoCom(novaEntrada: number, contrato: number) {
-    const saldo = quitacaoRestante({ valorObra: contrato, entradaValor: novaEntrada, quitacaoValor: 0 })
     return {
       ...value.pagamento,
       entrada: { ...entrada, valor: novaEntrada },
-      quitacao: saldo > 0 ? { ...quitacao, valor: saldo } : { valor: 0, forma: null, status: null },
+      quitacao: quitacaoParaEntrada(contrato, novaEntrada, quitacao, quitacaoGuardada.current),
     }
   }
 
