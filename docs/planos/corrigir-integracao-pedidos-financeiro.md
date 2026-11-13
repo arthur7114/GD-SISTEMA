@@ -25,4 +25,4 @@ O estorno em produção só será executado depois de uma consulta somente leitu
 - Build, TypeScript, testes, Prisma validate/generate e lint dos arquivos alterados passaram. O checklist executou a verificação de segurança, mas parou no lint global por problemas preexistentes fora do escopo.
 - Pedidos 297 e 303 estornados operacionalmente: contas 621 e 634 canceladas, sem pagamentos ou lançamentos bancários. Resultado verificado no banco.
 - Contas já pagas e integrações manuais posteriores foram preservadas.
-- Acesso SSH validado e procedimento registrado em `docs/acesso-banco-gd-via-ssh.md`.
+- Acesso SSH validado e procedimento registrado em `docs/operacao/acesso-banco-gd-via-ssh.md`.

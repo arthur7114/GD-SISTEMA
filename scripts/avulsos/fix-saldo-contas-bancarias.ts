@@ -52,7 +52,7 @@ function resolveDatabaseUrl() {
     )
 }
 
-/** Aponta para o túnel SSH local (ver docs/acesso-banco-gd-via-ssh.md). */
+/** Aponta para o túnel SSH local (ver docs/operacao/acesso-banco-gd-via-ssh.md). */
 function comTunel(databaseUrl: string) {
     const url = new URL(databaseUrl)
     url.hostname = "127.0.0.1"

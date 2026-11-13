@@ -3,7 +3,7 @@
  * Gera hash de senha e snippets SQL para aplicar manualmente no banco.
  *
  * Uso:
- *   node scripts/reset-password-cli.js --password "NovaSenha123!" --email user@exemplo.com --user-id 42
+ *   node scripts/avulsos/reset-password-cli.js --password "NovaSenha123!" --email user@exemplo.com --user-id 42
  *
  * Saídas:
  * - hash pronto para salvar em users.password_hash
