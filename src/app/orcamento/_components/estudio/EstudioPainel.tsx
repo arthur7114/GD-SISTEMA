@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useMemo, useState } from "react"
-import { AlertTriangle, ChevronDown, RotateCcw } from "lucide-react"
+import { AlertTriangle, ChevronDown, Plus, RotateCcw, Trash2, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,9 +11,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import {
     PADRAO_AVANCADO,
+    apoiosDoProjeto,
     calcularProjeto,
     type Apoio,
     type ApoioTraseiro,
+    type LinhaApoio,
     type Espessura,
     type ParametrosAvancados,
     type Projeto,
@@ -63,7 +65,18 @@ const CAMPOS_AVANCADOS: CampoAvancado[] = [
     { chave: "alturaFrente", rotulo: "Altura na frente", unidade: "m", passo: 0.1, minimo: 1.8, soDesenho: true },
 ]
 
-const ORDEM_LEGENDA: TipoPeca[] = ["linha-parede", "coluna", "pontalete", "pranchao", "terca", "caibro", "beiral"]
+const MAO_FRANCESA = "mao-francesa"
+const PERSONALIZADA = "personalizada"
+const ROTULO_APOIO: Record<Apoio, string> = { coluna: "Coluna", pontalete: "Pontalete" }
+
+/** Traseiro, Meio e Frente, pela posição do apoio na lista. */
+const nomeApoio = (i: number, total: number) => {
+    if (i === 0) return total === 1 ? "Apoio" : "Traseiro"
+    if (i === total - 1) return "Frente"
+    return total === 3 ? "Meio" : `Meio ${i}`
+}
+
+const ORDEM_LEGENDA: TipoPeca[] = ["linha-parede", "mao-francesa", "coluna", "pontalete", "pranchao", "terca", "barrote", "caibro", "beiral"]
 
 /**
  * Campo numérico que deixa digitar à vontade: só repassa o valor quando ele é
@@ -111,7 +124,6 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
     const resultado = useMemo(() => (medidasOk ? calcularProjeto(projeto) : null), [projeto, medidasOk])
 
     const avancado = projeto.avancado ?? {}
-    const alterados = Object.keys(avancado).length
     const ajustar = (parcial: Partial<Projeto>) => onChange((atual) => ({ ...atual, ...parcial }))
     const setAvancado = (chave: keyof ParametrosAvancados, valor: number | null) =>
         onChange((atual) => {
@@ -121,13 +133,34 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
             return { ...atual, avancado: Object.keys(proximo).length ? proximo : undefined }
         })
 
-    const estruturaAtual = `${projeto.apoioTraseiro}|${projeto.apoio}`
+    const maoFrancesa = projeto.estrutura === "mao-francesa"
+    const apoiosNaMao = Boolean(projeto.apoios)
+    const apoios = maoFrancesa ? [] : apoiosDoProjeto(projeto)
+    const estruturaAtual = maoFrancesa ? MAO_FRANCESA : apoiosNaMao ? PERSONALIZADA : `${projeto.apoioTraseiro}|${projeto.apoio}`
     const contagem = (tipo: TipoPeca) => resultado?.pecas.filter((p) => p.tipo === tipo).length ?? 0
-    // O apoio que não está em uso some do avançado, para não parecer que vale.
+
+    // Qualquer mexida nos apoios parte dos que estão valendo e passa a valer no lugar da regra.
+    const mudarApoios = (mudar: (lista: LinhaApoio[]) => LinhaApoio[]) =>
+        onChange((atual) => ({ ...atual, apoios: mudar(apoiosDoProjeto(atual).map((a) => (a.tipo === "pranchao" ? { ...a, pecas: [...a.pecas] } : a))) }))
+    const mudarApoio = (i: number, novo: LinhaApoio) => mudarApoios((lista) => lista.map((a, j) => (j === i ? novo : a)))
+    const adicionarApoio = () =>
+        mudarApoios((lista) => {
+            const ultimo = [...lista].reverse().find((a) => a.tipo === "pranchao")
+            return [...lista, { tipo: "pranchao", pecas: ultimo?.tipo === "pranchao" ? [...ultimo.pecas] : ["coluna", "coluna"] }]
+        })
+
+    // Parâmetro que não está em uso some do avançado, para não parecer que vale.
+    const temPeca = (tipo: Apoio) => apoios.some((a) => a.tipo === "pranchao" && a.pecas.includes(tipo))
     const camposVisiveis = CAMPOS_AVANCADOS.filter((c) => {
-        if (projeto.apoio === "coluna") return c.chave !== "pontaletesPorPranchao" && c.chave !== "pecaPontalete"
-        return c.chave !== "colunasPorPranchao" && c.chave !== "pecaColunaTraseira" && c.chave !== "pecaColunaFrontal"
+        if (maoFrancesa) return c.chave === "espacamentoCaibro" || c.chave === "inclinacao" || c.chave === "alturaFrente"
+        if (c.chave === "comprimentoTerceiroPranchao") return !apoiosNaMao
+        if (c.chave === "colunasPorPranchao") return !apoiosNaMao && projeto.apoio === "coluna"
+        if (c.chave === "pontaletesPorPranchao") return !apoiosNaMao && projeto.apoio === "pontalete"
+        if (c.chave === "pecaColunaTraseira" || c.chave === "pecaColunaFrontal") return temPeca("coluna")
+        if (c.chave === "pecaPontalete") return temPeca("pontalete")
+        return true
     })
+    const alterados = camposVisiveis.filter((c) => c.chave in avancado).length
 
     return (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -185,13 +218,16 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                     <Select
                         value={estruturaAtual}
                         onValueChange={(v) => {
+                            if (v === MAO_FRANCESA) return ajustar({ estrutura: "mao-francesa", apoios: undefined })
                             const e = ESTRUTURAS.find((x) => x.valor === v)
-                            if (e) ajustar({ apoioTraseiro: e.apoioTraseiro, apoio: e.apoio })
+                            if (e) ajustar({ estrutura: undefined, apoios: undefined, apoioTraseiro: e.apoioTraseiro, apoio: e.apoio })
                         }}
                     >
                         <SelectTrigger id={`${uid}-estrutura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             {ESTRUTURAS.map((e) => <SelectItem key={e.valor} value={e.valor}>{e.rotulo}</SelectItem>)}
+                            <SelectItem value={MAO_FRANCESA}>Mão Francesa</SelectItem>
+                            {apoiosNaMao && <SelectItem value={PERSONALIZADA}>Apoios montados à mão</SelectItem>}
                         </SelectContent>
                     </Select>
                 </div>
@@ -205,39 +241,102 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                     ))}
                 </div>
 
-                <div className="grid gap-3">
-                    <div className="flex flex-col gap-1">
-                        <Label htmlFor={`${uid}-traseiro`}>Apoio traseiro</Label>
-                        <Select value={projeto.apoioTraseiro} onValueChange={(v) => ajustar({ apoioTraseiro: v as ApoioTraseiro })}>
-                            <SelectTrigger id={`${uid}-traseiro`} className="w-full bg-white"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="pranchao">Pranchão</SelectItem>
-                                <SelectItem value="linha-parede">Linha na parede</SelectItem>
-                            </SelectContent>
-                        </Select>
+                {!maoFrancesa && (
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">Apoios</span>
+                            {apoiosNaMao && (
+                                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => ajustar({ apoios: undefined })}>
+                                    <RotateCcw className="h-3.5 w-3.5" /> Voltar à regra
+                                </Button>
+                            )}
+                        </div>
+                        <ol className="space-y-2">
+                            {apoios.map((apoio, i) => {
+                                const nome = nomeApoio(i, apoios.length)
+                                return (
+                                    <li key={i} className="space-y-1.5 rounded-md border p-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="min-w-0 flex-1 truncate text-xs font-medium">{nome}</span>
+                                            {i === 0 ? (
+                                                <Select
+                                                    value={apoio.tipo}
+                                                    onValueChange={(v) =>
+                                                        mudarApoio(i, v === "linha-parede"
+                                                            ? { tipo: "linha-parede" }
+                                                            : { tipo: "pranchao", pecas: [projeto.apoio, projeto.apoio] })
+                                                    }
+                                                >
+                                                    <SelectTrigger aria-label={`Tipo do apoio ${nome}`} className="h-7 w-[8.5rem] bg-white text-xs"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="pranchao">Pranchão</SelectItem>
+                                                        <SelectItem value="linha-parede">Linha na parede</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            ) : <span className="text-xs text-muted-foreground">Pranchão</span>}
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-7 w-7 shrink-0"
+                                                disabled={apoios.length === 1}
+                                                aria-label={`Remover apoio ${nome}`}
+                                                onClick={() => mudarApoios((lista) => lista.filter((_, j) => j !== i))}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </div>
+                                        {apoio.tipo === "pranchao" && (
+                                            <div className="flex flex-wrap items-center gap-1">
+                                                {apoio.pecas.map((peca, j) => (
+                                                    <button
+                                                        key={j}
+                                                        type="button"
+                                                        aria-label={`Remover ${ROTULO_APOIO[peca].toLowerCase()} ${j + 1} do apoio ${nome}`}
+                                                        onClick={() => mudarApoio(i, { tipo: "pranchao", pecas: apoio.pecas.filter((_, x) => x !== j) })}
+                                                        className="flex items-center gap-1 rounded border bg-white px-1.5 py-0.5 text-xs hover:bg-cinza"
+                                                    >
+                                                        <span aria-hidden className="h-2 w-2 rounded-sm" style={{ backgroundColor: ESTILO_PECA[peca].cor }} />
+                                                        {ROTULO_APOIO[peca]}
+                                                        <X aria-hidden className="h-3 w-3 text-muted-foreground" />
+                                                    </button>
+                                                ))}
+                                                {apoio.pecas.length === 0 && <span className="text-xs text-amber-900">Pranchão sem apoio.</span>}
+                                                {(["coluna", "pontalete"] as const).map((peca) => (
+                                                    <button
+                                                        key={peca}
+                                                        type="button"
+                                                        onClick={() => mudarApoio(i, { tipo: "pranchao", pecas: [...apoio.pecas, peca] })}
+                                                        className="flex items-center gap-0.5 rounded border border-dashed px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-cinza hover:text-foreground"
+                                                    >
+                                                        <Plus aria-hidden className="h-3 w-3" />
+                                                        {ROTULO_APOIO[peca]}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </li>
+                                )
+                            })}
+                        </ol>
+                        <Button type="button" variant="outline" size="sm" className="h-8 w-full text-xs" onClick={adicionarApoio}>
+                            <Plus className="h-3.5 w-3.5" /> Adicionar apoio na frente
+                        </Button>
                     </div>
-                    <div className="flex flex-col gap-1">
-                        <Label htmlFor={`${uid}-apoio`}>Apoio</Label>
-                        <Select value={projeto.apoio} onValueChange={(v) => ajustar({ apoio: v as Apoio })}>
-                            <SelectTrigger id={`${uid}-apoio`} className="w-full bg-white"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="coluna">Coluna</SelectItem>
-                                <SelectItem value="pontalete">Pontalete</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                </div>
+                )}
 
-                <div className="flex flex-col gap-1">
-                    <Label htmlFor={`${uid}-espessura`}>Espessura</Label>
-                    <Select value={projeto.espessura} onValueChange={(v) => ajustar({ espessura: v as Espessura })}>
-                        <SelectTrigger id={`${uid}-espessura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="15">15 cm</SelectItem>
-                            <SelectItem value="11,5">11,5 cm</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
+                {!maoFrancesa && (
+                    <div className="flex flex-col gap-1">
+                        <Label htmlFor={`${uid}-espessura`}>Espessura</Label>
+                        <Select value={projeto.espessura} onValueChange={(v) => ajustar({ espessura: v as Espessura })}>
+                            <SelectTrigger id={`${uid}-espessura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="15">15 cm</SelectItem>
+                                <SelectItem value="11,5">11,5 cm</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
 
                 <div className="border-t pt-2">
                     <button

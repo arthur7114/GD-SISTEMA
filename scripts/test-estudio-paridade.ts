@@ -93,7 +93,7 @@ async function main() {
             }
         }
     }
-    assert.equal(casosComPreco, 80)
+    assert.equal(casosComPreco, 90)
 
     // Toda predefinição volta ao tipo de obra de origem.
     for (const pre of PREDEFINICOES) assert.equal(tipoObraDoProjeto(pre), pre.tipoObra)
@@ -101,7 +101,9 @@ async function main() {
     // O desenho tem uma peça para cada unidade da lista.
     const base: Projeto = { versao: 1, apoioTraseiro: "pranchao", apoio: "coluna", espessura: "15", largura: 6, comprimento: 7 }
     const r = calcularProjeto(base)
-    const qtd = (componente: string) => r.madeira.filter((m) => m.componente === componente).reduce((s, m) => s + m.quantidade, 0)
+    const qtdDe = (res: typeof r, componente: string) =>
+        res.madeira.filter((m) => m.componente === componente).reduce((s, m) => s + m.quantidade, 0)
+    const qtd = (componente: string) => qtdDe(r, componente)
     const pecas = (tipo: string) => r.pecas.filter((p) => p.tipo === tipo).length
     assert.equal(pecas("pranchao"), qtd("Pranchão"))
     assert.equal(pecas("terca"), qtd("Terças"))
@@ -113,6 +115,7 @@ async function main() {
     const lp = calcularProjeto({ ...base, apoioTraseiro: "linha-parede", apoio: "pontalete" })
     assert.equal(lp.pecas.filter((p) => p.tipo === "pranchao").length, 2)
     assert.equal(lp.pecas.find((p) => p.tipo === "linha-parede")?.y1, 0)
+    assert.equal(tipoObraDoProjeto({ ...base, apoioTraseiro: "linha-parede", apoio: "pontalete" }), "Linha na Parede 15")
     assert.equal(lp.pecas.filter((p) => p.tipo === "pontalete").length, 4)
     assert.ok(lp.pecas.filter((p) => p.tipo === "pranchao").every((p) => p.y1 > 0))
 
@@ -129,6 +132,49 @@ async function main() {
     const tresColunas = calcularProjeto({ ...base, avancado: { colunasPorPranchao: 3 } })
     assert.equal(tresColunas.pecas.filter((p) => p.tipo === "coluna").length, 9)
     assert.equal(tresColunas.materiais.find((m) => m.descricao === "Parafusos Franceses")?.quantidade, 9 * 3 + 3)
+
+    // Apoios montados à mão: linha na parede atrás, pontalete com coluna no meio, colunas na frente.
+    const misto = calcularProjeto({
+        ...base,
+        apoios: [
+            { tipo: "linha-parede" },
+            { tipo: "pranchao", pecas: ["pontalete", "coluna", "pontalete"] },
+            { tipo: "pranchao", pecas: ["coluna", "coluna"] },
+        ],
+    })
+    assert.equal(misto.colunas, 3)
+    assert.equal(qtdDe(misto, "Pranchão"), 2)
+    assert.equal(qtdDe(misto, "Pontalete"), 2)
+    assert.equal(qtdDe(misto, "Coluna"), 3 * 2)
+    assert.equal(qtdDe(misto, "Linha na Parede"), 1)
+    assert.equal(misto.pecas.filter((p) => p.tipo === "coluna").length, 3)
+    assert.deepEqual(misto.pecas.filter((p) => p.tipo === "pranchao").map((p) => p.y1), [3.5, 7])
+    assert.equal(misto.materiais.find((m) => m.descricao === "Parafusos Franceses")?.quantidade, 3 * 3 + 3)
+    assert.equal(misto.materiais.find((m) => m.descricao === "Parafuso Sextavado")?.quantidade, 2 * 3 + 6 + 2)
+    assert.equal(
+        tipoObraDoProjeto({ ...base, apoios: [{ tipo: "linha-parede" }, { tipo: "pranchao", pecas: ["pontalete", "coluna"] }] }),
+        "Linha na Parede + Coluna 15",
+    )
+    assert.equal(tipoObraDoProjeto({ ...base, apoios: [{ tipo: "pranchao", pecas: ["pontalete"] }] }), "Pontalete 15")
+    // Sem linha na parede, só o primeiro apoio tem coluna traseira.
+    const semParede = calcularProjeto({
+        ...base,
+        apoios: [
+            { tipo: "pranchao", pecas: ["coluna", "coluna", "coluna"] },
+            { tipo: "pranchao", pecas: ["pontalete", "coluna"] },
+        ],
+    })
+    assert.equal(qtdDe(semParede, "Colunas Traseiras"), 6)
+    assert.equal(qtdDe(semParede, "Colunas Frontais"), 2)
+    assert.equal(semParede.pecas.find((p) => p.id === "coluna-1-1")?.x1, 6)
+    assert.throws(() => calcularProjeto({ ...base, apoios: [] }))
+
+    // Mão francesa: um triângulo a cada 2 m, sem apoio no chão.
+    const mf = calcularProjeto({ ...base, estrutura: "mao-francesa", largura: 5, comprimento: 2 })
+    assert.equal(mf.pecas.filter((p) => p.tipo === "mao-francesa").length, 3)
+    assert.equal(mf.pecas.filter((p) => p.tipo === "barrote").length, qtdDe(mf, "barrote"))
+    assert.equal(mf.pecas.some((p) => p.tipo === "coluna" || p.tipo === "pranchao" || p.tipo === "terca"), false)
+    assert.equal(mf.colunas, 0)
 
     // Medida inválida não passa calada.
     assert.throws(() => calcularProjeto({ ...base, largura: 0 }))

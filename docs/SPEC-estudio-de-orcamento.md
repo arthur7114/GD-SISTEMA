@@ -199,6 +199,22 @@ Muda só a Etapa 2: no lugar de "tipo de obra, largura e comprimento" entram o d
 | Rascunho | guarda desenho e parâmetros no navegador, separado do rascunho da tela atual |
 | Celular | bandeja abaixo do desenho; o desenho rola de lado |
 
+### Apoios e mão francesa (13/11/2026)
+
+Pedido do Arthur depois do primeiro teste: a coberta real mistura apoios.
+
+| Item | Como ficou |
+|---|---|
+| Apoios | lista de trás para a frente; cada apoio é um pranchão com as suas peças |
+| Peças do apoio | coluna e pontalete podem se misturar no mesmo pranchão (pontalete, coluna, pontalete) |
+| Linha na parede | só no apoio traseiro; faz o papel do pranchão, como no cálculo de hoje |
+| Regra atual | vira o ponto de partida; mexeu nos apoios, vale a lista montada ("Voltar à regra" desfaz) |
+| Coluna fora do apoio traseiro | usa a peça frontal (3,5 m), como a regra de hoje já faz com o pranchão do meio |
+| Tipo de obra gravado | o mais próximo: tem linha na parede ou não, tem coluna ou não |
+| Mão francesa | estrutura própria, sozinha: triângulos na parede e barrotes, com a regra do cálculo atual |
+
+A paridade cobre os 8 tipos de coberta e a mão francesa. O desenho da mão francesa é esquema: o encaixe da diagonal é suposição, a confirmar com a equipe.
+
 Ficou para a próxima etapa:
 
 - Gravar o `projeto` no banco. Hoje os parâmetros avançados valem para a lista calculada, mas não reabrem junto com o orçamento. Precisa de coluna nova e migração em produção.
