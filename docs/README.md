@@ -1,5 +1,7 @@
 # Documentação do GD
 
+Comece por [CONTEXTO.md](CONTEXTO.md): campanhas, motor de atendimento, follow-ups e sistema em uma página.
+
 | Pasta | O que tem |
 |---|---|
 | [arquitetura/](arquitetura/README.md) | como GD, n8n, Chatwoot e Evolution se ligam; desenho alvo e ordem |

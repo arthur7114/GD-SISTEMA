@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa do sistema GD</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{
+  --bg:#f5f6f7;--surface:#ffffff;--surface-1:#eef0f2;--border:rgba(16,24,32,.12);--border-strong:rgba(16,24,32,.22);
+  --text:#14181c;--text-2:#4a545e;--muted:#87909a;
+  --accent:#1d5fd1;--accent-bg:#e7effc;--accent-border:#9dbbef;
+  --wa:#1a8f4e;--wa-border:#8fd1ab;
+  --pro:#5b3fc4;--pro-bg:#efebfc;--pro-border:#c3b5f2;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1113;--surface:#171a1d;--surface-1:#1f2327;--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.22);
+  --text:#e9ebee;--text-2:#aab2bb;--muted:#6e7781;
+  --accent:#7aa9ff;--accent-bg:#152540;--accent-border:#2f4f86;
+  --wa:#45c47f;--wa-border:#2a6b47;
+  --pro:#b6a2ff;--pro-bg:#221b3d;--pro-border:#4a3b82;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+header{max-width:1210px;margin:0 auto;padding:28px 20px 8px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}
+h1{font-size:22px;font-weight:600;margin:0}
+.sub{font-size:13px;color:var(--text-2);margin-top:4px}
+.leg{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:13px;color:var(--text-2);margin-left:auto}
+.leg i{font-size:17px;vertical-align:-3px;margin-right:3px}
+button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);cursor:pointer}
+button:hover{background:var(--surface-1)}
+main{max-width:1210px;margin:0 auto;padding:8px 20px 140px}
+#wrap{width:100%;overflow:hidden}
+#st{position:relative;width:1170px;height:848px;transform-origin:0 0}
+.n{position:absolute;background:var(--surface);border:1px solid var(--border-strong);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.4;color:var(--text-2);cursor:pointer;z-index:3;transition:opacity .15s,box-shadow .15s;overflow:hidden}
+.n:hover{box-shadow:0 0 0 2px var(--accent-border)}
+.n .t{font-size:14px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.n .t i{font-size:19px}
+.g{position:absolute;background:var(--surface-1);border:1px dashed var(--border-strong);border-radius:14px;z-index:1;font-size:13px;font-weight:600;color:var(--text-2);padding:9px 12px;cursor:pointer}
+.g i{font-size:17px;vertical-align:-3px;margin-right:5px}
+.wa{border:1.5px solid var(--wa-border)}
+.wa .num{font-family:var(--mono);font-size:21px;font-weight:600;color:var(--text);letter-spacing:.5px}
+.ia{background:var(--pro-bg);border-color:var(--pro-border);color:var(--pro)}
+.ia .t,.ia .t i{color:var(--pro)}
+.fw{padding:5px 10px;border-radius:8px;display:flex;align-items:center;gap:8px;color:var(--text);font-size:13px}
+.fw i{font-size:16px;color:var(--text-2)}
+.gdc{border:2px solid var(--accent);padding:14px 16px}
+.ch{display:inline-block;font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:5px;background:var(--surface-1);color:var(--text-2);margin:4px 4px 0 0}
+.ch.a{background:var(--accent-bg);color:var(--accent)}
+.sec{font-size:12px;color:var(--muted);margin-top:12px}
+.ap{font-family:var(--mono);font-size:12px;color:var(--text-2);line-height:1.75;margin-top:2px}
+.ly{position:absolute;left:0;top:0;pointer-events:none}
+#det{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100% - 32px));background:var(--surface);border:1px solid var(--border-strong);border-radius:14px;padding:14px 18px;font-size:14px;line-height:1.55;color:var(--text-2);box-shadow:0 8px 28px rgba(0,0,0,.14);z-index:10}
+#det b{display:block;font-size:15px;color:var(--text);margin-bottom:2px}
+#det .io{margin-top:6px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Mapa do sistema GD</h1>
+    <div class="sub">Estado de 13/11/2026. No centro, o sistema e o banco: tudo que vira fato de negócio passa por eles.<br>Clique num bloco para acender as conexões dele; Esc volta a mostrar tudo.</div>
+  </div>
+  <div class="leg">
+    <span><i class="ti ti-brand-whatsapp" style="color:var(--wa)"></i>número de WhatsApp</span>
+    <span><i class="ti ti-robot" style="color:var(--pro)"></i>IA</span>
+    <span><i class="ti ti-layout-dashboard" style="color:var(--accent)"></i>sistema GD</span>
+    <span>tracejado: plataforma que agrupa</span>
+    <button id="rs">Mostrar tudo</button>
+  </div>
+</header>
+<main>
+  <div id="wrap"><div id="st">
+    <svg id="es" class="ly" width="1170" height="848" style="z-index:2">
+      <defs>
+        <marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker>
+        <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker>
+      </defs>
+    </svg>
+    <svg id="ls" class="ly" width="1170" height="848" style="z-index:4"></svg>
+  </div></div>
+</main>
+<div id="det"></div>
+<script>
+const SX=1.72,SY=1.3,W=1170,H=848;
+const st=document.getElementById('st');
+const G=[
+['evo',22,156,140,214,'ti-plug-connected','Evolution API','Liga os números de WhatsApp ao Chatwoot e ao n8n (wapi.grandesignce.com.br). O alerta de conexão vigia as duas instâncias.'],
+['n8n',472,84,200,484,'ti-route','Motor n8n','Executa tudo que é automático: as três IAs e oito fluxos (n8n.grandesignce.com.br). Não guarda fato de negócio; lê e grava no GD pela API de integração.']
+];
+const N=[
+['cliente',22,8,140,52,'p','ti-user','Cliente final','anúncio e WhatsApp','Vê o anúncio no Meta, chama no ···3078, conversa com a IA Edson e depois com a equipe. Recebe proposta e lembretes.'],
+['comercial',186,8,128,52,'p','ti-users','Equipe comercial','Chatwoot e orçamentos','Assume a conversa quando a IA pausa (etiqueta ia_offline), monta o orçamento no GD e dispara a macro de proposta no Chatwoot.'],
+['obra',320,8,128,52,'p','ti-tool','Obra e financeiro','obras, OS, pagamentos','Usa o GD para obras, contratos, ordens de serviço e pagamentos.'],
+['arthur',472,8,200,52,'p','ti-user','Arthur','alertas no 5576 · cuida do n8n','Recebe aviso de orçamento atrasado, queda de número e erro de fluxo pelo WhatsApp (instância do ···5576), com e-mail de reserva. Lê o relatório mensal.'],
+['meta',22,84,140,52,'c','ti-brand-meta','Meta Ads','clique para WhatsApp','Conta 439936412696278. Anúncio de clique para WhatsApp leva ao ···3078. Métrica que vale: conversas iniciadas. O clique fica gravado no lead (meta_ad_id, ctwa_clid).'],
+['wa3078',30,184,124,80,'wa','···3078','Funil de anúncios','gd-zapwoot · caixa 11','Número dos anúncios. Toda conversa cai na caixa 11 do Chatwoot, onde a IA Edson atende. Cada mensagem também vai ao fluxo de registro de anúncio.'],
+['wa5576',30,278,124,84,'wa','···5576','Prospecção e alertas','gdcomercial · caixa 12','Número da prospecção fria de condomínios (caixa 12, IA da prospecção) e remetente dos avisos internos ao Arthur.'],
+['condo',22,392,140,52,'p','ti-building','Condomínios','abordagem fria','Síndicos e administradoras abordados pela prospecção. A GD se apresenta como GD Multisserviços. Não vira lead no GD; a fila fica numa tabela do n8n.'],
+['rel',22,470,140,56,'c','ti-report-analytics','Relatório mensal','gasto × resultado','Junta o gasto do Meta (lançado à mão) com leads, orçamentos e obras do banco. Gerado fora do repo, em _privado/relatorios.'],
+['gd',186,84,262,250,'gd'],
+['db',186,354,262,130,'db'],
+['cw',186,504,262,64,'c','ti-messages','Chatwoot','caixas 11 e 12 · onde a equipe atende','zap.grandesignce.com.br. Caixa 11: funil com a IA Edson. Caixa 12: prospecção. Etiquetas que mudam o fluxo: ia_offline, sem_interesse, nao_contatar. A macro "proposta" dispara o pós-orçamento.'],
+['ia',480,116,184,52,'ia','ti-robot','IA Edson','atende a caixa 11','Fluxo OecPlRL3BqSG604K. Coleta nome, bairro, medidas e foto, cria o lead e grava CONVERSA_ABERTA, CLIENTE_RESPONDEU, DADOS_COLETADOS e IA_PAUSADA. Pausa e deixa nota com resumo quando a equipe precisa entrar.'],
+['iaf',480,174,184,52,'ia','ti-sparkles','IA dos follow-ups','manda, pula ou espera','Dentro dos fluxos de follow-up. Lê o fim da conversa e escreve um texto só para aquele cliente, ou responde PULAR (encerra) ou ESPERAR (a próxima ação é da GD). Texto cortado não sai.'],
+['iap',480,232,184,52,'ia','ti-robot','IA da prospecção','caixa 12','Fluxo riQhk18pIAxO4tDv. Conversa com condomínios abordados pelo disparo Kpw0d5XWrh8eDZsx.'],
+['f-anuncio',480,308,184,24,'f','ti-target','Registro de anúncio','4Cuk6qdJ8a4Au5IJ. Recebe cada mensagem do ···3078 e grava o anúncio de origem no lead (ANUNCIO_CLICADO).'],
+['f-medidas',480,335,184,24,'f','ti-ruler','Follow-up das medidas','ytJLKEhIvprbHTj5. Lembra o cliente com 3, 18 e 72 h de silêncio antes de mandar as medidas. Relógio no Redis.'],
+['f-follow',480,362,184,24,'f','ti-repeat','Follow-ups de fechamento e equipe','K878l6lnEK2T1CQv. A cada 30 min, das 8h às 20h. Fechamento: 2, 5 e 10 dias depois da proposta. Equipe: 1 e 3 dias de silêncio depois da pausa. A fila vem do GD.'],
+['f-pos',480,389,184,24,'f','ti-send','Pós-orçamento','pEaf96N9ii0eoIDM. Disparado pela macro do Chatwoot; grava PROPOSTA_ENVIADA, que liga o relógio do fechamento.'],
+['f-prop',480,416,184,24,'f','ti-file-invoice','Gerar proposta','kfu9NF0Ginghy4v1. O GD pede a proposta de um orçamento; o fluxo chama o Apps Script.'],
+['f-aviso',480,443,184,24,'f','ti-clock','Aviso de orçamento atrasado','Skyd6akX2efFdB6l. Dados coletados há 12 h sem orçamento: avisa o Arthur e grava AVISO_EQUIPE.'],
+['f-conex',480,470,184,24,'f','ti-wifi-off','Alerta de conexão','kQtONRPjftBKqOyO. Número caído ou parado na Evolution: avisa por WhatsApp e e-mail.'],
+['f-erro',480,497,184,24,'f','ti-alert-triangle','Alerta de erro','m8GjtrbICTfYWfLv. Qualquer um dos 8 fluxos ligados falha: WhatsApp se houver número conectado, senão e-mail.'],
+['apps',186,592,128,52,'c','ti-file-text','Apps Script','proposta e contrato','Monta proposta e contrato no Drive da GD.'],
+['mail',320,592,128,52,'c','ti-mail','E-mail','reserva dos alertas','Resend. Usado quando o WhatsApp não está conectado ou o envio falha.'],
+['redis',472,592,200,52,'c','ti-bolt','Redis','estado curto da IA','Chaves gd_lead_*: em que ponto a conversa está e o relógio do follow-up das medidas. Memória da IA em n8n_chat_histories. Fato de negócio não fica aqui.']
+];
+const DET={
+gd:'O centro. Tudo que vira fato de negócio passa por aqui: lead, orçamento, obra, pagamento. A equipe usa as telas; o n8n usa a API de integração (token LEADS_API_TOKEN). As filas dos follow-ups e do aviso são consultas do GD, não estado do n8n.',
+db:'Postgres, banco gdprod_clone (homologação usa o banco gd). lead_evento é a linha do tempo do cliente: cada evento tem chave_externa, então mandar duas vezes grava uma linha. ORCAMENTO_CRIADO e OBRA_FECHADA só o GD grava.'};
+const E=[
+[['cliente','meta'],[[92,60],[92,84]],'vê o anúncio',[128,72]],
+[['meta','wa3078'],[[92,136],[92,184]],'clique',[122,160]],
+[['cliente','wa3078'],[[22,34],[9,34],[9,224],[30,224]],'conversa',[44,150],{b:1}],
+[['wa5576','condo'],[[92,362],[92,392]],'abordagem fria',[92,381],{b:1}],
+[['evo','wa3078','wa5576','cw'],[[162,320],[179,320],[179,532],[186,532]],'mensagens',[179,500],{b:1}],
+[['comercial','cw'],[[186,40],[172,40],[172,556],[186,556]],'atende aqui',[150,575]],
+[['cw','ia','f-medidas','f-follow','f-pos','n8n'],[[448,520],[458,520],[458,142],[480,142]],'caixa 11 · macro · lembretes',[440,575],{b:1}],
+[['cw','iap'],[[448,552],[466,552],[466,258],[480,258]],'caixa 12',[466,295],{b:1}],
+[['ia','gd'],[[480,150],[448,150]],'lead e eventos',[455,105]],
+[['iaf','f-follow','gd'],[[480,200],[448,200]],'fila e eventos',[455,232],{b:1}],
+[['f-anuncio','f-medidas','f-pos','f-aviso','f-follow','gd','n8n'],[[480,320],[448,320]],'eventos e filas',[420,312],{b:1}],
+[['gd','db'],[[317,334],[317,354]],'grava e lê',[317,344],{b:1}],
+[['n8n','f-aviso','f-conex','f-erro','arthur','wa5576'],[[572,84],[572,60]],'avisos e alertas pelo 5576',[572,72]],
+[['n8n','ia','f-medidas','redis'],[[572,568],[572,592]],'estado da IA',[620,580],{b:1}],
+[['f-prop','apps','gd'],[[490,568],[490,578],[250,578],[250,592]],'proposta e contrato',[360,578]],
+[['f-erro','f-conex','mail'],[[530,568],[530,586],[384,586],[384,592]],'e-mail de reserva',[450,596]],
+[['db','rel'],[[186,474],[166,474],[166,498],[162,498]],'leads × orçamentos × obras',[100,540]],
+[['meta','rel'],[[22,110],[14,110],[14,512],[22,512]],'gasto do Meta, à mão',[64,455],{d:1}],
+[['comercial','gd'],[[250,60],[250,84]],'orçamentos',[250,72]],
+[['obra','gd'],[[384,60],[384,84]],'obras e pagamentos',[384,72]]
+];
+const el={};
+const P=(x,y,w,h)=>`left:${x*SX}px;top:${y*SY}px;width:${w*SX}px;height:${h*SY}px`;
+const add=(h,s,cls)=>{const d=document.createElement('div');d.className=cls;d.style.cssText=s;d.innerHTML=h;st.appendChild(d);return d};
+G.forEach(g=>{const d=add(`<i class="ti ${g[5]}"></i>${g[6]}`,P(g[1],g[2],g[3],g[4]),'g');d.onclick=()=>pick(g[0],g[6],g[7]);el[g[0]]=d});
+N.forEach(n=>{const[id,x,y,w,h,k]=n;let d,t,txt;
+ if(k==='gd'){d=add(`<div class="t"><i class="ti ti-layout-dashboard" style="color:var(--accent)"></i>Sistema GD</div><div style="font-family:var(--mono)">app.grandesignce.com.br</div><div class="sec">telas que a equipe usa</div><div><span class="ch a">Leads</span><span class="ch a">Orçamentos</span><span class="ch a">Obras</span><span class="ch a">Financeiro</span><span class="ch a">Contratos e OS</span></div><div class="sec">API de integração, que o n8n usa</div><div class="ap">/api/integracoes/leads<br>/leads/anuncio<br>/leads/eventos<br>/leads/followups<br>/leads/orcamentos-atrasados</div>`,P(x,y,w,h),'n gdc');t='Sistema GD';txt=DET.gd}
+ else if(k==='db'){d=add(`<div class="t"><i class="ti ti-database" style="color:var(--accent)"></i>Banco do GD</div><div style="font-family:var(--mono)">Postgres · gdprod_clone</div><div style="margin-top:6px"><span class="ch a">lead</span><span class="ch a">lead_evento</span><span class="ch">orcamento</span><span class="ch">obra</span><span class="ch">contrato</span><span class="ch">financeiro</span></div><div class="sec">lead_evento: a linha do tempo de cada cliente</div>`,P(x,y,w,h),'n');t='Banco do GD';txt=DET.db}
+ else if(k==='wa'){d=add(`<div style="display:flex;align-items:center;gap:7px"><i class="ti ti-brand-whatsapp" style="font-size:24px;color:var(--wa)"></i><span class="num">${n[6]}</span></div><div style="color:var(--text);font-weight:600;font-size:13px;margin-top:4px">${n[7]}</div><div style="font-family:var(--mono);margin-top:2px">${n[8]}</div>`,P(x,y,w,h),'n wa');t='WhatsApp '+n[6];txt=n[9]}
+ else if(k==='f'){d=add(`<i class="ti ${n[6]}"></i>${n[7]}`,P(x,y,w,h),'n fw');t=n[7];txt=n[8]}
+ else{d=add(`<div class="t"><i class="ti ${n[6]}"></i>${n[7]}</div><div>${n[8]}</div>`,P(x,y,w,h),'n'+(k==='ia'?' ia':''));t=n[7];txt=n[9]}
+ d.onclick=e=>{e.stopPropagation();pick(id,t,txt)};el[id]=d});
+const note=add('modelos das IAs: OpenRouter',P(480,530,184,20),'');note.style.cssText+=';position:absolute;z-index:3;font-size:12px;color:var(--muted);padding-left:4px';
+const NM={};G.forEach(g=>NM[g[0]]=g[6]);N.forEach(n=>NM[n[0]]=n[0]==='gd'?'Sistema GD':n[0]==='db'?'Banco do GD':n[5]==='wa'?'WhatsApp '+n[6]:n[7]);
+const ns='http://www.w3.org/2000/svg',es=document.getElementById('es'),ls=document.getElementById('ls');
+const mk=(t,a,p)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const sc=q=>[q[0]*SX,q[1]*SY];
+const EP=E.map(e=>{const o=e[4]||{};const p=mk('polyline',{points:e[1].map(q=>sc(q).join(',')).join(' '),fill:'none','stroke-linejoin':'round'},es);p.dataset.b=o.b?1:'';if(o.d)p.setAttribute('stroke-dasharray','5 4');return p});
+function lab(e){const[a,b]=sc(e[3]);const w=e[2].length*6.6+16;const x=Math.min(W-w/2-2,Math.max(w/2+2,a));
+ mk('rect',{x:x-w/2,y:b-10,width:w,height:20,rx:5,style:'fill:var(--surface);stroke:var(--accent)','stroke-width':1},ls);
+ const t=mk('text',{x,y:b+4.5,'text-anchor':'middle',style:'font-size:12px;fill:var(--accent);font-family:var(--sans);font-weight:500'},ls);t.textContent=e[2]}
+function show(fn,isAll){ls.innerHTML='';const on=new Set();
+ E.forEach((e,i)=>{const a=fn(e),p=EP[i],m=a?'url(#aa)':'url(#am)';
+  p.style.stroke=a?'var(--accent)':'var(--muted)';p.style.opacity=a?1:(isAll?0.7:0.14);p.setAttribute('stroke-width',a?2.2:1.4);
+  p.setAttribute('marker-end',m);p.dataset.b?p.setAttribute('marker-start',m):p.removeAttribute('marker-start');
+  if(a){e[0].forEach(x=>on.add(x));lab(e)}});
+ for(const k in el)el[k].style.opacity=(isAll||on.has(k)||k==='evo'||k==='n8n')?1:0.32;return on}
+const det=document.getElementById('det');
+function pick(id,t,d){show(e=>e[0].includes(id));el[id].style.opacity=1;
+ const nb=new Set();E.forEach(e=>{if(e[0].includes(id))e[0].forEach(x=>{if(x!==id)nb.add(NM[x])})});
+ det.style.display='block';det.innerHTML=`<b>${t}</b>${d}${nb.size?`<div class="io">Fala com: ${[...nb].join(', ')}</div>`:''}`}
+function all(){show(()=>false,true);det.style.display='none'}
+document.getElementById('rs').onclick=all;document.addEventListener('keydown',e=>{if(e.key==='Escape')all()});all();
+const wrap=document.getElementById('wrap');
+function fit(){const s=Math.min(1,wrap.clientWidth/W);st.style.transform=`scale(${s})`;wrap.style.height=(H*s)+'px'}
+fit();new ResizeObserver(fit).observe(wrap);
+</script>
+</body>
+</html>
