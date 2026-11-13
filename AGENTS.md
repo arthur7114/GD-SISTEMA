@@ -9,7 +9,7 @@ All behavior is governed by:
 
 This is NOT optional.
 
-Business context (leads, campaigns, the WhatsApp AI, follow-ups, n8n flows, events): read `docs/CONTEXTO.md` before touching any of them.
+Business context (leads, campaigns, the WhatsApp AI, follow-ups, n8n flows, events): read `docs/CONTEXTO.md` before touching any of them, and update it and `docs/arquitetura/mapa-do-sistema.html` in the same change whenever a number, AI, n8n flow, route, table, event or user role changes.
 
 ---
 

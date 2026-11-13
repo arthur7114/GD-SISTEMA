@@ -136,3 +136,4 @@ Fluxos antigos ainda têm chave escrita em nós HTTP (IA, pós-orçamento, gerar
 3. Mensagem ao cliente nunca sai sem a IA ou a pessoa ter lido a conversa.
 4. Segredo só em credencial. Nada de senha, token ou endereço de gatilho em arquivo versionado.
 5. Mudança em produção (migração, publicar fluxo, escrita no banco) pede ok explícito.
+6. Mudou número, IA, fluxo do n8n, rota, tabela, evento ou quem usa o quê: atualize este arquivo e o [mapa do sistema](arquitetura/mapa-do-sistema.html) na mesma entrega.
