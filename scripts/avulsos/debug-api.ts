@@ -1,7 +1,7 @@
 
 // scripts/debug-api.ts
-import { listarObrasTableDB } from "../src/actions/obras/listar-obras-table-db";
-import { listarOrcamentosTableSearch } from "../src/actions/orcamentos-table-search/orcamentos-table-search";
+import { listarObrasTableDB } from "../../src/actions/obras/listar-obras-table-db";
+import { listarOrcamentosTableSearch } from "../../src/actions/orcamentos-table-search/orcamentos-table-search";
 
 async function main() {
   console.log("--- Testing Obras ---");

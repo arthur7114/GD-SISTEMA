@@ -6,7 +6,15 @@ echo "   Deploy em Homologação - EasyPanel"
 echo "=========================================="
 echo ""
 
-DEPLOY_URL="http://109.199.108.241:3000/api/deploy/97fc0182fae47153f27712ca3c31697a0b6c64708b1f7830"
+# O gatilho de implantação da homologação fica fora do repositório.
+# Easypanel → sistema-gd-hml → Implantações → copiar o "Deploy webhook".
+# Guardar no shell (ex.: ~/.zshrc): export GD_HML_DEPLOY_URL="..."
+DEPLOY_URL="${GD_HML_DEPLOY_URL:-}"
+
+if [ -z "$DEPLOY_URL" ]; then
+    echo "❌ Defina GD_HML_DEPLOY_URL com o gatilho de implantação do sistema-gd-hml"
+    exit 1
+fi
 
 if ! command -v curl &> /dev/null; then
     echo "❌ Erro: curl não está instalado"

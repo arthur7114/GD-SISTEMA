@@ -7,7 +7,7 @@
  * 2. ressincroniza as contas a pagar só das obras pedidas em --contas.
  *
  * Simula por padrão. Grava só com --aplicar.
- *   DATABASE_URL=... RESEND_API_KEY= npx tsx scripts/backfill-budget-snapshots.ts --contas=139 [--aplicar]
+ *   DATABASE_URL=... RESEND_API_KEY= npx tsx scripts/avulsos/backfill-budget-snapshots.ts --contas=139 [--aplicar]
  */
 import { prisma, withAuditUser } from "@/lib/prisma"
 import { syncObraPayables } from "@/actions/financeiro/payables/sync-obra-payables"
