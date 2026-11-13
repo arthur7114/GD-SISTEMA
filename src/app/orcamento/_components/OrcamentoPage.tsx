@@ -2273,7 +2273,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     /* ===================================================================
      *                              JSX
      * =================================================================== */
-    const pageTitle = isEdit ? "Editar Orçamento" : estudio ? "Estúdio de Orçamento" : "Gerar Orçamento"
+    const pageTitle = isEdit ? "Editar Orçamento" : estudio ? "Novo orçamento" : "Gerar Orçamento"
 
     const campoFornecedor = (
         <>
@@ -3370,7 +3370,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 className="hidden text-2xl font-bold tracking-tight text-[#393316] sm:block">
-                    {isEdit ? "Editar orçamento" : "Estúdio de orçamento"}
+                    {isEdit ? "Editar orçamento" : "Novo orçamento"}
                 </h1>
                 <p className="text-sm text-muted-foreground sm:mt-1">Desenhe a coberta, confira a lista e gere a proposta.</p>
             </div>
@@ -3424,7 +3424,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             links={[
                 { label: "Home", href: "/" },
                 { label: "Listar Orçamentos", href: "/orcamento" },
-                { label: isEdit ? "Editar Orçamento" : estudio ? "Estúdio de orçamento" : "Gerar Orçamento", href: isEdit && orcamentoId ? `/Orcamento/edit/${orcamentoId}` : estudio ? "/orcamento/estudio" : "/Orcamento/new" },
+                { label: isEdit ? "Editar Orçamento" : estudio ? "Novo orçamento" : "Gerar Orçamento", href: isEdit && orcamentoId ? `/Orcamento/edit/${orcamentoId}` : estudio ? "/orcamento/estudio" : "/Orcamento/new" },
             ]}
             headerActions={
                 <>
