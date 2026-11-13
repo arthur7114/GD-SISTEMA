@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { headers as nextHeaders } from "next/headers"
 import { notFound } from "next/navigation"
 import DetalheOrcamento from "./DetalheOrcamento"
+import { conversaChatwootDoTelefone } from "@/services/leads/conversa-do-cliente"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -223,5 +224,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const detailUrl = `${base}/orcamento/detalhes/${id}`
 
   const vm = normalize(data)
-  return <DetalheOrcamento detalhe={vm} detailUrl={detailUrl} />
+  const conversaChatwootId = await conversaChatwootDoTelefone(vm.cliente.telefone)
+  return <DetalheOrcamento detalhe={vm} detailUrl={detailUrl} conversaChatwootId={conversaChatwootId} />
 }

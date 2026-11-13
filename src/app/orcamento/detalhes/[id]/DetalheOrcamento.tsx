@@ -11,10 +11,20 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import CopyLinkButton from "@/components/ui/CopyLinkButton"
 import { Edit, ArrowUpRight } from "lucide-react"
+import ContatoClienteLinks from "@/components/contato/ContatoClienteLinks"
 import { PageLayout } from "@/components/ui/pageLayout"
 import { ShinyButton } from "@/components/ui/shiny-button"
 
-export default function DetalheOrcamento({ detalhe, detailUrl }: { detalhe: DetalheVM; detailUrl: string }) {
+export default function DetalheOrcamento({
+  detalhe,
+  detailUrl,
+  conversaChatwootId = null,
+}: {
+  detalhe: DetalheVM
+  detailUrl: string
+  /** Conversa do Chatwoot do cliente (achada pelo lead), para o atalho. */
+  conversaChatwootId?: number | null
+}) {
   const router = useRouter()
 
   const fmtBRL = (n: unknown) => {
@@ -136,6 +146,11 @@ export default function DetalheOrcamento({ detalhe, detailUrl }: { detalhe: Deta
               <p><b>Bairro:</b> {safeCell(detalhe.cliente.bairro)}</p>
               <p><b>Cidade:</b> {safeCell(detalhe.cliente.cidade)}</p>
               <p><b>CPF:</b> {fmtCPF((detalhe.cliente as any)?.cpf)}</p>
+              <ContatoClienteLinks
+                className="pt-2"
+                telefone={detalhe.cliente.telefone}
+                conversaChatwootId={conversaChatwootId}
+              />
             </CardContent>
           </Card>
 
