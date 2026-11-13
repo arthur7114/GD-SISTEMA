@@ -22,6 +22,16 @@ export function variantesTelefone(raw: string | null | undefined): string[] {
   return [t]
 }
 
+/**
+ * Um telefone por pessoa: o celular sempre com o 9º dígito (como o Chatwoot
+ * manda). É a forma gravada no lead que nasce da Evolution e a chave da trava.
+ */
+export function chaveTelefone(raw: string | null | undefined): string | null {
+  const variantes = variantesTelefone(raw)
+  if (variantes.length === 0) return null
+  return variantes.find((t) => t.length === 13) ?? variantes[0]
+}
+
 type LeadAnuncioAtual = {
   meta_ad_id: string | null
   anuncio_titulo: string | null
@@ -50,6 +60,39 @@ export function dadosDoAnuncioParaLead(lead: LeadAnuncioAtual, anuncio: AnuncioD
     ...(!lead.anuncio_titulo && anuncio.titulo ? { anuncio_titulo: anuncio.titulo } : {}),
     ...(!lead.anuncio_post_url && anuncio.post_url ? { anuncio_post_url: anuncio.post_url } : {}),
     ...(lead.origem === "NAO_INFORMADA" || lead.origem === "CLIENTE_ANTIGO" ? { origem: "ANUNCIO" as const } : {}),
+  }
+}
+
+type LeadSemConversa = LeadAnuncioAtual & {
+  nome: string | null
+  cliente_id: number | null
+}
+
+export type ConversaDoChatwoot = {
+  conversation_id: number
+  contact_id?: number | null
+  nome?: string | null
+  anuncio?: AnuncioNaMensagem | null
+  cliente_id?: number | null
+}
+
+/**
+ * O que gravar quando a conversa do Chatwoot encontra o lead que a Evolution
+ * já criou para o mesmo telefone: liga a conversa e só preenche o que falta.
+ */
+export function dadosDaConversaParaLead(lead: LeadSemConversa, conversa: ConversaDoChatwoot) {
+  const nome = lead.nome ? null : nomeUtil(conversa.nome)
+  const anuncio = conversa.anuncio
+  return {
+    chatwoot_conversation_id: conversa.conversation_id,
+    ...(conversa.contact_id ? { chatwoot_contact_id: conversa.contact_id } : {}),
+    ...(nome ? { nome } : {}),
+    ...(!lead.anuncio_titulo && anuncio ? { anuncio_titulo: anuncio.titulo } : {}),
+    ...(!lead.anuncio_post_url && anuncio ? { anuncio_post_url: anuncio.postUrl } : {}),
+    ...(anuncio && (lead.origem === "NAO_INFORMADA" || lead.origem === "CLIENTE_ANTIGO")
+      ? { origem: "ANUNCIO" as const }
+      : {}),
+    ...(!lead.cliente_id && conversa.cliente_id ? { cliente_id: conversa.cliente_id } : {}),
   }
 }
 
