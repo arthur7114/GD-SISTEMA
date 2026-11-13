@@ -62,6 +62,8 @@ type Props = {
 
   clienteId: number | null
   isSavingClient: boolean
+  /** Troca o selo "Etapa 1" e o título do card (o estúdio numera as seções de outro jeito). */
+  cabecalho?: React.ReactNode
   openClienteModalCreate: () => void
   openClienteModalEdit: () => void
 }
@@ -92,6 +94,7 @@ export default function DadosPessoaisCard({
 
   clienteId,
   isSavingClient,
+  cabecalho,
   openClienteModalCreate,
   openClienteModalEdit,
 }: Props) {
@@ -103,15 +106,19 @@ export default function DadosPessoaisCard({
       <CardHeader className="p-4">
         <div className="flex justify-between items-start sm:items-center gap-3">
           <div className="flex flex-col gap-1">
+            {cabecalho ?? (
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="text-xs">
                 Etapa 1
               </Badge>
               <CardTitle className="text-lg">Dados Pessoais</CardTitle>
             </div>
+            )}
 
             <p className="text-xs text-muted-foreground">
-              Para alterar cidade/bairro, use <b>Cadastrar/Editar cliente</b>.
+              {cabecalho
+                ? "Cidade e bairro vêm do cadastro. Para mudar, edite o cliente."
+                : <>Para alterar cidade/bairro, use <b>Cadastrar/Editar cliente</b>.</>}
             </p>
           </div>
 

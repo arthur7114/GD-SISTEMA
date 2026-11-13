@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useId, useMemo, useState } from "react"
-import { AlertTriangle, ChevronDown, Minus, Plus, RotateCcw, Trash2 } from "lucide-react"
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
+import { AlertTriangle, ChevronDown, Loader2, Minus, Plus, RotateCcw, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -150,15 +150,22 @@ function Segmento({ rotulo, valor, opcoes, onValor, compacto }: {
     )
 }
 
+/** Como a lista de materiais está em relação ao desenho. */
+export type StatusLista = "em-dia" | "atualizando" | "sem-fornecedor" | "erro"
+
 type Props = {
     projeto: Projeto
     /** Recebe uma função sobre o projeto atual, para dois ajustes seguidos não se atropelarem. */
     onChange: (atualizar: (atual: Projeto) => Projeto) => void
-    /** A lista de materiais na tela foi calculada com outro desenho. */
-    desatualizado: boolean
+    status: StatusLista
+    onTentarDeNovo?: () => void
+    /** Total e margem, acima da bandeja. */
+    resumo?: ReactNode
+    /** Campos que também definem a lista (fornecedor, stain), dentro da bandeja. */
+    extras?: ReactNode
 }
 
-export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
+export function EstudioPainel({ projeto, onChange, status, onTentarDeNovo, resumo, extras }: Props) {
     const uid = useId()
     const [vista, setVista] = useState<Vista>("aerea")
     const [destaque, setDestaque] = useState<TipoPeca | null>(null)
@@ -217,12 +224,28 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                             <TabsTrigger value="lateral">Lateral</TabsTrigger>
                         </TabsList>
                     </Tabs>
-                    {desatualizado && (
-                        <span role="status" className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
-                            <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
-                            O desenho mudou. Calcule de novo para atualizar a lista.
-                        </span>
-                    )}
+                    <span role="status" className="flex min-h-7 items-center text-xs">
+                        {status === "atualizando" && (
+                            <span className="flex items-center gap-1.5 text-muted-foreground">
+                                <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> Atualizando a lista…
+                            </span>
+                        )}
+                        {status === "sem-fornecedor" && (
+                            <span className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 font-medium text-amber-900">
+                                <AlertTriangle aria-hidden className="h-3.5 w-3.5" /> Escolha o fornecedor para calcular a lista.
+                            </span>
+                        )}
+                        {status === "erro" && (
+                            <span className="flex items-center gap-2 rounded-md bg-red-50 px-2 py-1 font-medium text-red-800">
+                                <AlertTriangle aria-hidden className="h-3.5 w-3.5" /> A lista não foi calculada.
+                                {onTentarDeNovo && (
+                                    <button type="button" onClick={onTentarDeNovo} className="rounded underline underline-offset-2 hover:no-underline">
+                                        Tentar de novo
+                                    </button>
+                                )}
+                            </span>
+                        )}
+                    </span>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -256,6 +279,8 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                 )}
             </div>
 
+            <div className="space-y-3">
+            {resumo}
             <div className="divide-y rounded-lg border bg-white [&>section]:p-3">
                 <section className="space-y-3">
                     <div className="flex flex-col gap-1">
@@ -298,6 +323,8 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                         </div>
                     )}
                 </section>
+
+                {extras && <section className="space-y-3 [&>div]:col-span-full">{extras}</section>}
 
                 {!maoFrancesa && (
                     <section className="space-y-2">
@@ -436,7 +463,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                     >
                         <span className="flex items-center gap-2">
                             <span className={ROTULO_SECAO}>Avançado</span>
-                            {alterados > 0 && <span className="rounded bg-bege/60 px-1.5 py-0.5 text-xs">{alterados} fora do padrão</span>}
+                            {alterados > 0 && <span className="rounded bg-bege/60 px-1.5 py-0.5 text-xs">{alterados} {alterados === 1 ? "ajuste manual" : "ajustes manuais"}</span>}
                         </span>
                         <ChevronDown aria-hidden className={cn("h-4 w-4 text-muted-foreground transition-transform", avancadoAberto && "rotate-180")} />
                     </button>
@@ -450,8 +477,8 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                                 return (
                                     <div key={c.chave} className="grid grid-cols-[minmax(0,1fr)_5.5rem_1.75rem] items-center gap-2">
                                         <Label htmlFor={`${uid}-${c.chave}`} className="text-xs font-normal leading-tight">
-                                            {c.rotulo} ({c.unidade})
-                                            {c.soDesenho && <span className="block text-muted-foreground">só no desenho</span>}
+                                            {maoFrancesa && c.chave === "espacamentoCaibro" ? "Espaço entre barrotes" : c.rotulo} ({c.unidade})
+                                            {c.soDesenho && <span className="block text-muted-foreground">não altera a lista</span>}
                                         </Label>
                                         <CampoNumero
                                             id={`${uid}-${c.chave}`}
@@ -479,6 +506,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                         </div>
                     )}
                 </section>
+            </div>
             </div>
         </div>
     )

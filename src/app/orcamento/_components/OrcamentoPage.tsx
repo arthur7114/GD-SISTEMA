@@ -21,6 +21,12 @@ import {
 } from "lucide-react"
 import { contarItens, linhaSemPreco, linhasSemPreco, resumoSemPreco } from "@/lib/orcamento/itens-sem-preco"
 import { cn } from "@/lib/utils"
+import {
+    operationalListMutedButtonClass,
+    operationalListPrimaryButtonClass,
+    operationalListShellClass,
+    operationalListSubtlePanelClass,
+} from "@/components/ui/operational-list-styles"
 
 import DadosPessoaisCard from "./DadosPessoaisCard"
 import { FATOR_10X, FATOR_18X } from "@/app/orcamento/_utils/fatoresCartao"
@@ -31,7 +37,7 @@ import { calcularMateriais } from "@/actions/calcular-materiais/calcularMateriai
 import type { MaterialCalculado } from "@/actions/calcular-materiais/calcularMateriais"
 import { tipoObraDoProjeto, type Projeto } from "@/lib/estudio/motor"
 import { precificarProjeto } from "@/lib/estudio/precificar"
-import { EstudioPainel, PROJETO_INICIAL } from "./estudio/EstudioPainel"
+import { EstudioPainel, PROJETO_INICIAL, type StatusLista } from "./estudio/EstudioPainel"
 
 import CopyLinkButton from "@/components/ui/CopyLinkButton"
 
@@ -243,6 +249,33 @@ type EditProps = BaseProps & {
 }
 
 type OrcamentoPageProps = CreateProps | EditProps
+
+/** Estúdio: muda sempre que muda algo que define a lista de materiais. */
+const chaveDoCalculo = (projeto: Projeto, fornecedorId: number | null, corStain: string) =>
+    JSON.stringify([projeto, fornecedorId ?? null, corStain || ""])
+
+/** Estúdio: título de seção numerado, no padrão das telas do Financeiro. */
+function TituloSecao({ n, titulo, nota }: { n: number; titulo: string; nota?: ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#393316] text-xs font-semibold tabular-nums text-[#faf3e0]">{n}</span>
+            <h2 className="text-base font-semibold text-[#2c201b]">{titulo}</h2>
+            {nota ? <span className="text-sm text-muted-foreground">{nota}</span> : null}
+        </div>
+    )
+}
+
+function SecaoEstudio({ n, titulo, nota, acoes, children }: { n: number; titulo: string; nota?: ReactNode; acoes?: ReactNode; children: ReactNode }) {
+    return (
+        <section className={cn(operationalListShellClass, "mt-4")}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#efe8dc] px-4 py-3">
+                <TituloSecao n={n} titulo={titulo} nota={nota} />
+                {acoes}
+            </div>
+            <div className="p-4">{children}</div>
+        </section>
+    )
+}
 
 
 /* ===================================================================
@@ -1181,9 +1214,9 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
     // Estúdio: o projeto desenhado e o retrato dele na hora do último cálculo.
     const [projeto, setProjeto] = useState<Projeto>({ ...PROJETO_INICIAL })
+    // Retrato de tudo o que define a lista (desenho, fornecedor e stain) no último cálculo.
     const [projetoCalculado, setProjetoCalculado] = useState<string | null>(null)
-    const desenhoMudou =
-        estudio && materiais.madeiras.length > 0 && projetoCalculado !== JSON.stringify(projeto)
+    const [chaveFalhou, setChaveFalhou] = useState<string | null>(null)
 
     // Derivado da tabela, por linha: some sozinho quando alguém digita o preço.
     // Alimenta a faixa de cada tabela, o aviso da Etapa 3 e a confirmação do
@@ -1268,8 +1301,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         // A lista salva é a do desenho salvo: nada de aviso de "desenho mudou" ao abrir.
         const projetoSalvo = initialData.parametros.projeto
         if (projetoSalvo) {
+            const fornecedorSalvo = Number(initialData.fornecedorId)
             setProjeto(projetoSalvo)
-            setProjetoCalculado(JSON.stringify(projetoSalvo))
+            setProjetoCalculado(chaveDoCalculo(
+                projetoSalvo,
+                initialData.fornecedorId != null && Number.isFinite(fornecedorSalvo) ? fornecedorSalvo : null,
+                initialData.corStain ?? "",
+            ))
         }
 
         setMateriais(initialData.materiais)
@@ -1416,8 +1454,20 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         setMateriais({ madeiras: [], materiaisGerais: [], telhas: [] })
     }
 
-    const calcular = async (): Promise<void> => {
+    const chaveAtual = useMemo(() => chaveDoCalculo(projeto, fornecedorSel ?? null, corStain), [projeto, fornecedorSel, corStain])
+    const listaDesatualizada = estudio && projetoCalculado !== chaveAtual
+    const statusLista: StatusLista = !fornecedorSel
+        ? "sem-fornecedor"
+        : chaveFalhou === chaveAtual
+            ? "erro"
+            : loadingCalc || listaDesatualizada
+                ? "atualizando"
+                : "em-dia"
+
+    const calcular = async (opcoes?: { silencioso?: boolean }): Promise<void> => {
         if (!tipoObra || loadingCalc) return
+        // A chave é a de quando o cálculo começou: se o desenho mudar no meio, a lista sai velha e recalcula.
+        const chave = chaveAtual
         setLoadingCalc(true)
         try {
             let resultado: { madeira: MaterialCalculado[]; materiais: MaterialCalculado[]; telhas: MaterialCalculado[] }
@@ -1459,7 +1509,21 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 fornecedorNome: r.fornecedorNome ?? null,
             })
 
-            const madeirasNew = madeira.map(mapRow)
+            let madeirasNew = madeira.map(mapRow)
+            if (estudio) {
+                // A lista se refaz a cada ajuste do desenho: preço digitado à mão fica na peça que continuou.
+                // o tamanho vem "6,0" do cálculo e 6 da edição: compara pelo número
+                const tamanhoNum = (t: Material["tamanho"]) => {
+                    const n = Number(String(t ?? "").replace(",", "."))
+                    return Number.isFinite(n) ? n : String(t ?? "")
+                }
+                const chaveLinha = (m: Material) => `${m.nome}|${m.componente}|${tamanhoNum(m.tamanho)}`
+                const manuais = new Map(materiais.madeiras.filter(m => m.precoManual).map(m => [chaveLinha(m), m.preco]))
+                madeirasNew = madeirasNew.map(m => {
+                    const preco = manuais.get(chaveLinha(m))
+                    return preco === undefined ? m : { ...m, preco, precoManual: true }
+                })
+            }
             const materGNew = mats.map(mapRow)
             let telhasNew = telhas.map(mapRow)
 
@@ -1470,7 +1534,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             ) as typeof telhasNew
 
             setMateriais({ madeiras: madeirasNew, materiaisGerais: materGNew, telhas: telhasNew })
-            if (estudio) setProjetoCalculado(JSON.stringify(projeto))
+            if (estudio) {
+                setProjetoCalculado(chave)
+                setChaveFalhou(null)
+            }
 
             const madeirasSubtotal = subtotalMadeiras(madeirasNew)
             const materiaisSubtotal = subtotalGeral(materGNew)
@@ -1504,7 +1571,9 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 .map(([cat, lista]) => [cat, linhasSemPreco(lista).length] as const)
                 .filter(([, n]) => n > 0)
             const qtdSemPreco = semPreco.reduce((s, [, n]) => s + n, 0)
-            if (qtdSemPreco > 0) {
+            if (opcoes?.silencioso) {
+                // recálculo automático: a faixa de cada tabela já diz o que está sem preço
+            } else if (qtdSemPreco > 0) {
                 toast(`Cálculo concluído, com ${contarItens(qtdSemPreco)} sem preço em ${semPreco.map(([cat]) => CATEGORIA_LABEL[cat]).join(" e ")}.`)
             } else {
                 toast.success("Cálculo concluído com sucesso!")
@@ -1513,6 +1582,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             const message = err instanceof Error ? err.message : "Erro inesperado no cálculo."
             toast.error(message)
             console.error(err)
+            if (estudio) setChaveFalhou(chave)
         } finally {
             setLoadingCalc(false)
         }
@@ -1798,6 +1868,18 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         setDim(p => ({ ...p, largura: projeto.largura, comprimento: projeto.comprimento }))
     }, [estudio, projeto])
 
+    // Estúdio: a lista acompanha o desenho. Espera o rascunho (ou o orçamento salvo) carregar,
+    // junta ajustes seguidos num cálculo só e não insiste na mesma combinação que deu erro.
+    const calcularRef = useRef(calcular)
+    useEffect(() => { calcularRef.current = calcular })
+    const telaPronta = isEdit ? hydrated : draftLido
+    useEffect(() => {
+        if (!estudio || !telaPronta || loadingCalc) return
+        if (!fornecedorSel || !tipoObra || !listaDesatualizada || chaveFalhou === chaveAtual) return
+        const t = setTimeout(() => { void calcularRef.current({ silencioso: true }) }, 350)
+        return () => clearTimeout(t)
+    }, [estudio, telaPronta, loadingCalc, fornecedorSel, tipoObra, listaDesatualizada, chaveFalhou, chaveAtual])
+
 
     /* ===================================================================
      *                         Handlers (Fluxos)
@@ -2000,8 +2082,23 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     const gatilhoConfirmRef = useRef<HTMLElement | null>(null)
 
     // Clique no botão "Gerar Proposta" → valida antes do modal
+    /** Estúdio: enquanto a lista não reflete o desenho, nada sai para proposta ou rascunho. */
+    const listaEmDia = () => {
+        if (!estudio || statusLista === "em-dia") return true
+        if (statusLista === "sem-fornecedor") {
+            toast.warning("Escolha o fornecedor para calcular a lista.")
+            scrollToField(FIELD_IDS.fornecedor)
+        } else if (statusLista === "erro") {
+            toast.error("A lista não foi calculada para este desenho. Tente de novo no aviso ao lado do desenho.")
+        } else {
+            toast.info("A lista está sendo atualizada pelo desenho. Tente de novo em um instante.")
+        }
+        return false
+    }
+
     const onClickGerarAgora = (e?: ReactMouseEvent<HTMLElement>) => {
         if (loadingPDF) return
+        if (!listaEmDia()) return
         const res = validatePreGerar(form, tipoObra, materiais)
         if (!res.ok) {
             toast.warning(res.msg)
@@ -2058,6 +2155,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     }
 
     const abrirModalSalvar = () => {
+        if (!listaEmDia()) return
         const inicial = titulo.trim() || gerarTituloAutomatico()
         setModalMode("salvar")
         setTituloTemporario(inicial)
@@ -2171,263 +2269,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
      * =================================================================== */
     const pageTitle = isEdit ? "Editar Orçamento" : estudio ? "Estúdio de Orçamento" : "Gerar Orçamento"
 
-    return (
-        <PageLayout
-            links={[
-                { label: "Home", href: "/" },
-                { label: "Listar Orçamentos", href: "/orcamento" },
-                { label: isEdit ? "Editar Orçamento" : "Gerar Orçamento", href: isEdit && orcamentoId ? `/Orcamento/edit/${orcamentoId}` : "/Orcamento/new" },
-            ]}
-            headerActions={
-                <>
-                    {isEdit && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 min-w-[130px]"
-                            onClick={abrirModalSalvarCopia}
-                            disabled={loadingSave || loadingPDF}
-                            title="Cria um novo orçamento a partir deste"
-                        >
-                            <Copy className="h-4 w-4 mr-1" />
-                            Salvar Cópia
-                        </Button>
-                    )}
-
-                    <Button
-                        size="sm"
-                        className="h-8 min-w-[150px] bg-bege text-marromEscuro hover:bg-bege/80"
-                        onClick={isEdit ? showEditBlockedInfo : abrirModalSalvar}
-                        disabled={loadingSave || loadingPDF}
-                        title={
-                            isEdit
-                                ? "Edição temporariamente bloqueada. Use 'Salvar Cópia' para criar uma nova versão."
-                                : "Salvar novo orçamento como rascunho"
-                        }
-                    >
-                        <Save className="h-4 w-4 mr-1" />
-                        {isEdit ? "Salvar Edição" : "Salvar Orçamento"}
-                    </Button>
-                </>
-            }
-        >
-
-
-
-            {/* ---------------------------------------------------------------
-       *                          Cabeçalho
-       * --------------------------------------------------------------- */}
-            <Card className="mb-4 shadow-md rounded-2xl">
-                <CardHeader className="p-4">
-                    <div className="flex items-center justify-between">
-                        <CardTitle className="text-xl font-bold whitespace-nowrap">{pageTitle}</CardTitle>
-
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={clearAll}
-                            className="text-red-500 hover:text-red-700 whitespace-nowrap"
-                        >
-                            <Trash className="h-4 w-4 mr-1" />
-                            Limpar
-                        </Button>
-                    </div>
-
-                    <CardDescription className="text-sm text-muted-foreground mt-1">
-                        Siga as quatro etapas abaixo.
-                    </CardDescription>
-
-                    {/* Título do orçamento */}
-                    <div className="flex flex-col gap-1 mt-2">
-                        <Label htmlFor="titulo" className="text-sm font-medium">
-                            Título
-                        </Label>
-                        <Input
-                            id="titulo"
-                            type="text"
-                            placeholder="ex.: Cobertura madeira 123"
-                            value={titulo}
-                            onChange={e => setTitulo(e.target.value)}
-                            className="h-8 w-56 sm:w-64"
-                        />
-                    </div>
-
-                    <Progress value={progresso} className="mt-3" />
-                </CardHeader>
-            </Card>
-
-            {/* ---------------------------------------------------------------
- *                          ETAPA 1
- * --------------------------------------------------------------- */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {/* Card: Dados Pessoais */}
-                <DadosPessoaisCard
-                    fieldIds={FIELD_IDS}
-                    form={form}
-                    onFormChange={onFormChange}
-                    nomeBoxRef={nomeBoxRef}
-                    telBoxRef={telBoxRef}
-                    qNome={qNome}
-                    setQNome={setQNome}
-                    loadingNome={loadingNome}
-                    resNome={resNome}
-                    setResNome={setResNome}
-                    qTel={qTel}
-                    setQTel={setQTel}
-                    loadingTel={loadingTel}
-                    resTel={resTel}
-                    setResTel={setResTel}
-                    onPickCliente={onPickCliente}
-                    clearEtapa1={clearEtapa1}
-                    clienteId={clienteId}
-                    openClienteModalCreate={openClienteModalCreate}
-                    openClienteModalEdit={openClienteModalEdit}
-                    isSavingClient={false}
-                />
-
-
-
-
-
-                {/* Card: Observações (acompanha a Etapa 1; não é uma etapa própria) */}
-                <Card>
-                    <CardHeader className="p-4">
-                        <div className="flex justify-between items-start sm:items-center">
-                            <div className="flex items-center gap-2">
-                                <Badge variant="outline" className="text-xs">
-                                    Opcional
-                                </Badge>
-                                <CardTitle className="text-lg">Observações</CardTitle>
-                            </div>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setObservacoes("")}
-                                className="text-red-500 hover:text-red-700"
-                                title="Limpar observações"
-                            >
-                                <Trash className="h-4 w-4 mr-1" /> Limpar
-                            </Button>
-                        </div>
-                        <CardDescription className="text-sm text-muted-foreground mt-1">
-                            Campo opcional para notas internas do orçamento (não aparece para o cliente).
-                        </CardDescription>
-                    </CardHeader>
-
-                    <CardContent className="p-4">
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="obs-textarea">Observações</Label>
-                            <Textarea
-                                id="obs-textarea"
-                                placeholder="Ex.: Cliente prefere contato à tarde; telhas devem ser entregues pela fornecedora X..."
-                                className="min-h-[180px] resize-y border-0 bg-cinza rounded-xl px-3 py-2 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
-                                value={observacoes}
-                                onChange={(e) => setObservacoes(e.target.value)}
-                            />
-                            <div className="text-xs text-muted-foreground text-right">
-                                {observacoes.length} caractere{observacoes.length === 1 ? "" : "s"}
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-
-
-
-            {/* ---------------------------------------------------------------
-       *                          ETAPA 2
-       * --------------------------------------------------------------- */}
-            <Card className="mt-4">
-                <CardHeader className="p-4">
-                    <div className="flex justify-between items-start sm:items-center">
-                        <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="text-xs">Etapa 2</Badge>
-                            <CardTitle className="text-lg">Materiais</CardTitle>
-                        </div>
-                        <Button variant="ghost" size="sm" onClick={clearEtapa2} className="text-red-500 hover:text-red-700">
-                            <Trash className="h-4 w-4 mr-1" /> Limpar
-                        </Button>
-                    </div>
-                </CardHeader>
-
-                <CardContent className="p-4 space-y-6">
-                    {estudio && <EstudioPainel projeto={projeto} onChange={setProjeto} desatualizado={desenhoMudou} />}
-
-                    {/* Filtros / parâmetros: quebram linha em vez de rolar (em 1366 com a
-                        lateral aberta o "Calcular" ficava fora da tela); no celular, as
-                        medidas ficam lado a lado e o resto ocupa a largura toda */}
-                    <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
-                        {!estudio && (<>
-                        <div className="col-span-2 flex flex-col gap-1">
-                            <Label htmlFor={FIELD_IDS.tipoObra}>Tipo de Obra</Label>
-                            <Select key={obraResetKey} value={tipoObra ?? undefined} onValueChange={v => setTipoObra(v)}>
-                                <SelectTrigger id={FIELD_IDS.tipoObra} className={cn("w-full sm:w-56", styleForTriggerId(selectedTipoId))}>
-                                    <SelectValue placeholder="Selecione" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {tiposObra.map((t) => (
-                                        <SelectItem
-                                            key={t.id}
-                                            value={t.tipo_obra}
-                                            className={styleForItemId(t.id)}
-                                        >
-                                            {t.tipo_obra}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-
-
-                        {isCobertaL ? (
-                            ([
-                                ["larguraMaior", "Largura maior"],
-                                ["larguraMenor", "Largura menor"],
-                                ["comprimentoMaior", "Comprimento maior"],
-                                ["comprimentoMenor", "Comprimento menor"],
-                            ] as const).map(([k, label]) => (
-                                <div key={k} className="flex flex-col gap-1">
-                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
-                                    <Input
-                                        id={FIELD_IDS[k]}
-                                        type="number"
-                                        min={0}
-                                        step={0.5}
-                                        value={dim[k]}
-                                        onChange={e => {
-                                            const v = Math.max(0, Number(e.target.value))
-                                            setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
-                                        }}
-                                        className="w-full sm:w-32"
-                                    />
-                                </div>
-                            ))
-                        ) : (
-                            ([
-                                ["largura", "Largura"],
-                                ["comprimento", "Comprimento"],
-                            ] as const).map(([k, label]) => (
-                                <div key={k} className="flex flex-col gap-1">
-                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
-                                    <Input
-                                        id={FIELD_IDS[k]}
-                                        type="number"
-                                        min={0}
-                                        step={0.5}
-                                        value={dim[k]}
-                                        onChange={e => {
-                                            const v = Math.max(0, Number(e.target.value))
-                                            setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
-                                        }}
-                                        className="w-full sm:w-32"
-                                    />
-                                </div>
-                            ))
-                        )}
-                        </>)}
-
+    const campoFornecedor = (
+        <>
                         <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.fornecedor}>Fornecedor</Label>
                             {/* sem key por fornecedor: remontar ao escolher jogava o foco no body */}
@@ -2440,7 +2283,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     || "Selecione"
                                 }
                                 placeholder="Buscar fornecedor..."
-                                widthClass="w-full sm:w-56"
+                                widthClass={estudio ? "w-full" : "w-full sm:w-56"}
                                 buttonClassName={`h-9 rounded-md border border-input bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
                                 disabled={!fornecedores.length}
                                 items={fornecedores
@@ -2450,11 +2293,15 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 showEmptyOption={false}
                             />
                         </div>
+        </>
+    )
 
+    const campoStain = (
+        <>
                         <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.corStain}>Cor do Stain</Label>
                             <Select value={corStain} onValueChange={setCorStain}>
-                                <SelectTrigger id={FIELD_IDS.corStain} className="w-full sm:w-56 bg-white shrink-0 shadow-none">
+                                <SelectTrigger id={FIELD_IDS.corStain} className={cn("w-full bg-white shrink-0 shadow-none", !estudio && "sm:w-56")}>
                                     <SelectValue placeholder="Selecione..." />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -2467,29 +2314,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 </SelectContent>
                             </Select>
                         </div>
+        </>
+    )
 
-
-                        {/* aria-disabled em vez de disabled: botão desabilitado perde o foco
-                            e quem calcula pelo teclado ia parar no body */}
-                        <Button
-                            onClick={handleCalcular}
-                            aria-disabled={loadingCalc}
-                            className="col-span-2 w-full sm:w-auto sm:min-w-[132px] aria-disabled:cursor-progress aria-disabled:opacity-70"
-                        >
-                            {loadingCalc ? (
-                                <>
-                                    <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Calculando…
-                                </>
-                            ) : (
-                                <>
-                                    <Calculator className="h-4 w-4 mr-1" /> Calcular
-                                </>
-                            )}
-                        </Button>
-                    </div>
-
-
-
+    const tabelasPorCategoria = (
+        <>
                     {/* Tabelas por categoria */}
                     {(
                         [
@@ -2855,18 +2684,274 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             </div>
                         </div>
                     ))}
-                </CardContent>
-            </Card>
+        </>
+    )
 
+    const blocoCabecalho = (
+        <>
             {/* ---------------------------------------------------------------
-       *                          ETAPA 3
+       *                          Cabeçalho
+       * --------------------------------------------------------------- */}
+            <Card className="mb-4 shadow-md rounded-2xl">
+                <CardHeader className="p-4">
+                    <div className="flex items-center justify-between">
+                        <CardTitle className="text-xl font-bold whitespace-nowrap">{pageTitle}</CardTitle>
+
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={clearAll}
+                            className="text-red-500 hover:text-red-700 whitespace-nowrap"
+                        >
+                            <Trash className="h-4 w-4 mr-1" />
+                            Limpar
+                        </Button>
+                    </div>
+
+                    <CardDescription className="text-sm text-muted-foreground mt-1">
+                        Siga as quatro etapas abaixo.
+                    </CardDescription>
+
+                    {/* Título do orçamento */}
+                    <div className="flex flex-col gap-1 mt-2">
+                        <Label htmlFor="titulo" className="text-sm font-medium">
+                            Título
+                        </Label>
+                        <Input
+                            id="titulo"
+                            type="text"
+                            placeholder="ex.: Cobertura madeira 123"
+                            value={titulo}
+                            onChange={e => setTitulo(e.target.value)}
+                            className="h-8 w-56 sm:w-64"
+                        />
+                    </div>
+
+                    <Progress value={progresso} className="mt-3" />
+                </CardHeader>
+            </Card>
+        </>
+    )
+
+    const blocoCliente = (
+        <>
+            {/* ---------------------------------------------------------------
+ *                          ETAPA 1
+ * --------------------------------------------------------------- */}
+            <div className={cn("grid grid-cols-1 xl:grid-cols-2 gap-4", estudio && "mt-4")}>
+                {/* Card: Dados Pessoais */}
+                <DadosPessoaisCard
+                    fieldIds={FIELD_IDS}
+                    form={form}
+                    onFormChange={onFormChange}
+                    nomeBoxRef={nomeBoxRef}
+                    telBoxRef={telBoxRef}
+                    qNome={qNome}
+                    setQNome={setQNome}
+                    loadingNome={loadingNome}
+                    resNome={resNome}
+                    setResNome={setResNome}
+                    qTel={qTel}
+                    setQTel={setQTel}
+                    loadingTel={loadingTel}
+                    resTel={resTel}
+                    setResTel={setResTel}
+                    onPickCliente={onPickCliente}
+                    clearEtapa1={clearEtapa1}
+                    clienteId={clienteId}
+                    openClienteModalCreate={openClienteModalCreate}
+                    openClienteModalEdit={openClienteModalEdit}
+                    isSavingClient={false}
+                    cabecalho={estudio ? <TituloSecao n={4} titulo="Cliente" /> : undefined}
+                />
+
+
+
+
+
+                {/* Card: Observações (acompanha a Etapa 1; não é uma etapa própria) */}
+                <Card>
+                    <CardHeader className="p-4">
+                        <div className="flex justify-between items-start sm:items-center">
+                            <div className="flex items-center gap-2">
+                                {estudio ? <h2 className="text-base font-semibold text-[#2c201b]">Observações</h2> : (<>
+                                <Badge variant="outline" className="text-xs">
+                                    Opcional
+                                </Badge>
+                                <CardTitle className="text-lg">Observações</CardTitle>
+                                </>)}
+                            </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setObservacoes("")}
+                                className="text-red-500 hover:text-red-700"
+                                title="Limpar observações"
+                            >
+                                <Trash className="h-4 w-4 mr-1" /> Limpar
+                            </Button>
+                        </div>
+                        <CardDescription className="text-sm text-muted-foreground mt-1">
+                            {estudio ? "Opcional. Notas internas: o cliente não vê." : "Campo opcional para notas internas do orçamento (não aparece para o cliente)."}
+                        </CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="p-4">
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="obs-textarea">Observações</Label>
+                            <Textarea
+                                id="obs-textarea"
+                                placeholder="Ex.: Cliente prefere contato à tarde; telhas devem ser entregues pela fornecedora X..."
+                                className="min-h-[180px] resize-y border-0 bg-cinza rounded-xl px-3 py-2 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
+                                value={observacoes}
+                                onChange={(e) => setObservacoes(e.target.value)}
+                            />
+                            <div className="text-xs text-muted-foreground text-right">
+                                {observacoes.length} caractere{observacoes.length === 1 ? "" : "s"}
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
+        </>
+    )
+
+    const blocoMateriais = (
+        <>
+            {/* ---------------------------------------------------------------
+       *                          ETAPA 2
        * --------------------------------------------------------------- */}
             <Card className="mt-4">
                 <CardHeader className="p-4">
+                    <div className="flex justify-between items-start sm:items-center">
+                        <div className="flex items-center gap-2">
+                            <Badge variant="outline" className="text-xs">Etapa 2</Badge>
+                            <CardTitle className="text-lg">Materiais</CardTitle>
+                        </div>
+                        <Button variant="ghost" size="sm" onClick={clearEtapa2} className="text-red-500 hover:text-red-700">
+                            <Trash className="h-4 w-4 mr-1" /> Limpar
+                        </Button>
+                    </div>
+                </CardHeader>
+
+                <CardContent className="p-4 space-y-6">
+                    {/* Filtros / parâmetros: quebram linha em vez de rolar (em 1366 com a
+                        lateral aberta o "Calcular" ficava fora da tela); no celular, as
+                        medidas ficam lado a lado e o resto ocupa a largura toda */}
+                    <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
+                        {!estudio && (<>
+                        <div className="col-span-2 flex flex-col gap-1">
+                            <Label htmlFor={FIELD_IDS.tipoObra}>Tipo de Obra</Label>
+                            <Select key={obraResetKey} value={tipoObra ?? undefined} onValueChange={v => setTipoObra(v)}>
+                                <SelectTrigger id={FIELD_IDS.tipoObra} className={cn("w-full sm:w-56", styleForTriggerId(selectedTipoId))}>
+                                    <SelectValue placeholder="Selecione" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tiposObra.map((t) => (
+                                        <SelectItem
+                                            key={t.id}
+                                            value={t.tipo_obra}
+                                            className={styleForItemId(t.id)}
+                                        >
+                                            {t.tipo_obra}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+
+
+                        {isCobertaL ? (
+                            ([
+                                ["larguraMaior", "Largura maior"],
+                                ["larguraMenor", "Largura menor"],
+                                ["comprimentoMaior", "Comprimento maior"],
+                                ["comprimentoMenor", "Comprimento menor"],
+                            ] as const).map(([k, label]) => (
+                                <div key={k} className="flex flex-col gap-1">
+                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
+                                    <Input
+                                        id={FIELD_IDS[k]}
+                                        type="number"
+                                        min={0}
+                                        step={0.5}
+                                        value={dim[k]}
+                                        onChange={e => {
+                                            const v = Math.max(0, Number(e.target.value))
+                                            setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
+                                        }}
+                                        className="w-full sm:w-32"
+                                    />
+                                </div>
+                            ))
+                        ) : (
+                            ([
+                                ["largura", "Largura"],
+                                ["comprimento", "Comprimento"],
+                            ] as const).map(([k, label]) => (
+                                <div key={k} className="flex flex-col gap-1">
+                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
+                                    <Input
+                                        id={FIELD_IDS[k]}
+                                        type="number"
+                                        min={0}
+                                        step={0.5}
+                                        value={dim[k]}
+                                        onChange={e => {
+                                            const v = Math.max(0, Number(e.target.value))
+                                            setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
+                                        }}
+                                        className="w-full sm:w-32"
+                                    />
+                                </div>
+                            ))
+                        )}
+                        </>)}
+
+                        {campoFornecedor}
+                        {campoStain}
+
+                        {/* aria-disabled em vez de disabled: botão desabilitado perde o foco
+                            e quem calcula pelo teclado ia parar no body */}
+                        <Button
+                            onClick={handleCalcular}
+                            aria-disabled={loadingCalc}
+                            className="col-span-2 w-full sm:w-auto sm:min-w-[132px] aria-disabled:cursor-progress aria-disabled:opacity-70"
+                        >
+                            {loadingCalc ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Calculando…
+                                </>
+                            ) : (
+                                <>
+                                    <Calculator className="h-4 w-4 mr-1" /> Calcular
+                                </>
+                            )}
+                        </Button>
+                    </div>
+
+
+
+                    {tabelasPorCategoria}
+                </CardContent>
+            </Card>
+        </>
+    )
+
+    const blocoPreco = (
+        <>
+            {/* ---------------------------------------------------------------
+       *                          ETAPA 3
+       * --------------------------------------------------------------- */}
+            <Card className={cn("mt-4", estudio && operationalListShellClass)}>
+                <CardHeader className="p-4">
+                    {estudio ? <TituloSecao n={3} titulo="Preço e margem" /> : (
                     <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-xs">Etapa 3</Badge>
                         <CardTitle className="text-lg">Resumo do Pedido</CardTitle>
                     </div>
+                    )}
                 </CardHeader>
 
                 <CardContent className="p-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -2949,7 +3034,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                                     {/* Margem Indicator */}
                                     <TableRow>
-                                        <TableCell className="whitespace-normal font-medium text-muted-foreground">Margem Bruta (aprox)</TableCell>
+                                        <TableCell className="whitespace-normal font-medium text-muted-foreground">{estudio ? "Margem bruta estimada (meta 15%)" : "Margem Bruta (aprox)"}</TableCell>
                                         <TableCell className="text-right">
                                             {(() => {
                                                 if (hideTotals) return "••••••"
@@ -3058,33 +3143,53 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     </Card>
                 </CardContent>
             </Card>
+        </>
+    )
 
+    const blocoProposta = (
+        <>
             {/* ---------------------------------------------------------------
        *                          ETAPA 4
        * --------------------------------------------------------------- */}
-            <Card className="mt-4">
+            <Card className={cn("mt-4", estudio && operationalListShellClass)}>
                 <CardHeader className="p-4">
+                    {estudio ? <TituloSecao n={5} titulo="Proposta" /> : (
                     <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-xs">Etapa 4</Badge>
                         <CardTitle className="text-lg">Gerar Proposta</CardTitle>
                     </div>
-                    <CardDescription className="text-sm mt-1 text-black">
-                        Ao gerar, a proposta será criada e os links aparecerão abaixo. O título pode ser automático ou manual.
+                    )}
+                    <CardDescription className={cn("text-sm mt-1", estudio ? "text-muted-foreground" : "text-black")}>
+                        {estudio
+                            ? "Gera o slide e o PDF e salva o orçamento. Os links aparecem aqui."
+                            : "Ao gerar, a proposta será criada e os links aparecerão abaixo. O título pode ser automático ou manual."}
                     </CardDescription>
                 </CardHeader>
 
                 <CardContent className="p-4 space-y-5">
+                    {estudio && (
+                        <div className="flex max-w-md flex-col gap-1">
+                            <Label htmlFor="titulo" className="text-sm font-medium">Título do orçamento</Label>
+                            <Input
+                                id="titulo"
+                                type="text"
+                                placeholder="Em branco, usa cliente e tipo de obra"
+                                value={titulo}
+                                onChange={e => setTitulo(e.target.value)}
+                            />
+                        </div>
+                    )}
                     <div className="flex items-center gap-2">
                         <div className="flex items-center gap-2">
                             <Button
-                                className="bg-bege text-marromEscuro hover:bg-marromEscuro/90 min-w-[140px]"
+                                className={cn("min-w-[140px]", estudio ? operationalListPrimaryButtonClass : "bg-bege text-marromEscuro hover:bg-marromEscuro/90")}
                                 onClick={onClickGerarAgora}
                                 disabled={loadingPDF}
                             >
-                                {loadingPDF ? "Gerando…" : "Gerar Proposta"}
+                                {loadingPDF ? "Gerando…" : estudio ? "Gerar proposta" : "Gerar Proposta"}
                             </Button>
 
-                            <span className="text-xs text-marromEscuro/70">Salva automaticamente</span>
+                            <span className={cn("text-xs", estudio ? "text-muted-foreground" : "text-marromEscuro/70")}>{estudio ? "Salva o orçamento junto" : "Salva automaticamente"}</span>
 
                         </div>
                     </div>
@@ -3155,13 +3260,161 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     </div>
                 </CardContent>
             </Card>
+        </>
+    )
+
+    // ----- Estúdio: desenho primeiro, com o preço ao lado; cliente e proposta no fim -----
+    const margemEstudio = (() => {
+        const vals = Object.values(telhaValores).flatMap(v => [v.pix, v.x10, v.x18])
+        const maior = vals.length ? Math.max(...vals) : 0
+        return maior > 0 && totEdit.empresaGD > 0 ? Math.round((totEdit.empresaGD / maior) * 100) : null
+    })()
+    const temLista = materiais.madeiras.length > 0
+    const rotuloTile = "text-[11px] font-medium uppercase tracking-[0.08em] text-[#7b705f]"
+    const resumoEstudio = (
+        <dl className="grid grid-cols-2 gap-2" aria-live="polite">
+            <div className={cn(operationalListSubtlePanelClass, "px-3 py-2")}>
+                <dt className={rotuloTile}>Total geral</dt>
+                <dd className="mt-0.5 text-lg font-semibold tabular-nums text-[#2c201b]">
+                    {!temLista ? "—" : hideTotals ? "••••••" : formatBR(somaTotal)}
+                </dd>
+            </div>
+            <div className={cn(operationalListSubtlePanelClass, "px-3 py-2")}>
+                <dt className={rotuloTile}>Margem bruta</dt>
+                <dd className={cn(
+                    "mt-0.5 text-lg font-semibold tabular-nums",
+                    margemEstudio === null || hideTotals ? "text-[#2c201b]" : margemEstudio >= 15 ? "text-green-700" : margemEstudio >= 10 ? "text-amber-700" : "text-red-700",
+                )}>
+                    {margemEstudio === null ? "—" : hideTotals ? "••••••" : `${margemEstudio}%`}
+                </dd>
+            </div>
+        </dl>
+    )
+    const qtdItens = materiais.madeiras.length + materiais.materiaisGerais.length
+    const notaLista = !temLista
+        ? null
+        : `${qtdItens} ${qtdItens === 1 ? "item" : "itens"}${totalSemPreco > 0 ? ` · ${contarItens(totalSemPreco)} sem preço` : ""}`
+
+    const cabecalhoEstudio = (
+        <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h1 className="hidden text-2xl font-bold tracking-tight text-[#393316] sm:block">
+                    {isEdit ? "Editar orçamento" : "Estúdio de orçamento"}
+                </h1>
+                <p className="text-sm text-muted-foreground sm:mt-1">Desenhe a coberta, confira a lista e gere a proposta.</p>
+            </div>
+            <Button variant="outline" size="sm" className={operationalListMutedButtonClass} onClick={clearAll}>
+                <Trash className="mr-1 h-4 w-4" /> Limpar tudo
+            </Button>
+        </header>
+    )
+
+    const blocoProjetoEstudio = (
+        <>
+            <SecaoEstudio
+                n={1}
+                titulo="Projeto"
+                acoes={
+                    <Button variant="outline" size="sm" className={operationalListMutedButtonClass} onClick={clearEtapa2}>
+                        <Trash className="mr-1 h-4 w-4" /> Limpar desenho
+                    </Button>
+                }
+            >
+                <EstudioPainel
+                    projeto={projeto}
+                    onChange={setProjeto}
+                    status={statusLista}
+                    onTentarDeNovo={() => { setChaveFalhou(null) }}
+                    resumo={resumoEstudio}
+                    extras={<>{campoFornecedor}{campoStain}</>}
+                />
+            </SecaoEstudio>
+
+            <SecaoEstudio n={2} titulo="Lista de materiais" nota={notaLista}>
+                <div
+                    aria-busy={statusLista === "atualizando"}
+                    className={cn("space-y-6 transition-opacity", temLista && statusLista !== "em-dia" && "opacity-50")}
+                >
+                    {!temLista && (
+                        <p className="rounded-lg border border-dashed border-[#ddd7cc] px-4 py-6 text-center text-sm text-muted-foreground">
+                            {statusLista === "sem-fornecedor"
+                                ? "Escolha o fornecedor ao lado do desenho. A lista e o preço saem na hora."
+                                : "Calculando a lista do desenho…"}
+                        </p>
+                    )}
+                    {tabelasPorCategoria}
+                </div>
+            </SecaoEstudio>
+        </>
+    )
+
+    return (
+        <PageLayout
+            links={[
+                { label: "Home", href: "/" },
+                { label: "Listar Orçamentos", href: "/orcamento" },
+                { label: isEdit ? "Editar Orçamento" : estudio ? "Estúdio de orçamento" : "Gerar Orçamento", href: isEdit && orcamentoId ? `/Orcamento/edit/${orcamentoId}` : estudio ? "/orcamento/estudio" : "/Orcamento/new" },
+            ]}
+            headerActions={
+                <>
+                    {isEdit && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 min-w-[130px]"
+                            onClick={abrirModalSalvarCopia}
+                            disabled={loadingSave || loadingPDF}
+                            title="Cria um novo orçamento a partir deste"
+                        >
+                            <Copy className="h-4 w-4 mr-1" />
+                            Salvar Cópia
+                        </Button>
+                    )}
+
+                    <Button
+                        size="sm"
+                        className={cn("h-8 min-w-[150px]", estudio ? operationalListPrimaryButtonClass : "bg-bege text-marromEscuro hover:bg-bege/80")}
+                        onClick={isEdit ? showEditBlockedInfo : abrirModalSalvar}
+                        disabled={loadingSave || loadingPDF}
+                        title={
+                            isEdit
+                                ? "Edição temporariamente bloqueada. Use 'Salvar Cópia' para criar uma nova versão."
+                                : "Salvar novo orçamento como rascunho"
+                        }
+                    >
+                        <Save className="h-4 w-4 mr-1" />
+                        {isEdit ? "Salvar Edição" : estudio ? "Salvar rascunho" : "Salvar Orçamento"}
+                    </Button>
+                </>
+            }
+        >
+
+
+
+            {estudio ? (
+                <>
+                    {cabecalhoEstudio}
+                    {blocoProjetoEstudio}
+                    {blocoPreco}
+                    {blocoCliente}
+                    {blocoProposta}
+                </>
+            ) : (
+                <>
+                    {blocoCabecalho}
+                    {blocoCliente}
+                    {blocoMateriais}
+                    {blocoPreco}
+                    {blocoProposta}
+                </>
+            )}
 
             {/* ---------------------------------------------------------------
        *                       Botões finais + Modal
        * --------------------------------------------------------------- */}
             <div className="flex justify-between mt-4">
-                <Button variant="secondary" onClick={() => router.push("/")}>
-                    Voltar
+                <Button variant="secondary" onClick={() => router.push(estudio ? "/orcamento" : "/")}>
+                    {estudio ? "Voltar para orçamentos" : "Voltar"}
                 </Button>
             </div>
 
