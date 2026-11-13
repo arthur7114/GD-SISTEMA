@@ -122,7 +122,7 @@ O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por 
 
 | Necessidade | Como fica |
 |---|---|
-| Orçamento esperando há mais de 12 h | fluxo a cada 30 min consulta no GD lead com `DADOS_COLETADOS` sem `ORCAMENTO_CRIADO` há 12 h e sem `AVISO_EQUIPE` no dia; manda para o WhatsApp do Arthur |
+| Orçamento esperando há mais de 12 h | `GET /api/integracoes/leads/orcamentos-atrasados` devolve quem tem `DADOS_COLETADOS` (WhatsApp) há 12 h ou mais, sem `ORCAMENTO_CRIADO` nem `PROPOSTA_ENVIADA` depois, sem aviso nas últimas 24 h e com até 7 dias; o fluxo do n8n manda ao WhatsApp do Arthur e grava `AVISO_EQUIPE` |
 | Follow-up de fechamento | lead com `PROPOSTA_ENVIADA` sem resposta: lembretes em 2, 5 e 10 dias, das 8h às 20h, escritos pela IA com o contexto da conversa |
 | Efetividade dos lembretes | `LEMBRETE_ENVIADO` seguido de `CLIENTE_RESPONDEU` em 24 h, por etapa e por motivo; depois, quantos chegaram a `ORCAMENTO_CRIADO` e `OBRA_FECHADA` |
 | Qualidade do atendimento da IA | fluxo diário avalia as conversas encerradas do dia com rubrica fixa (perguntou o necessário, tom, erro de informação, passou para o time na hora certa) e grava `AVALIACAO_IA`; as piores viram exemplos para ajustar o prompt no harness `BDezsssSO9vlSD69` |
