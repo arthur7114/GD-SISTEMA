@@ -9,6 +9,8 @@ All behavior is governed by:
 
 This is NOT optional.
 
+Business context (leads, campaigns, the WhatsApp AI, follow-ups, n8n flows, events): read `docs/CONTEXTO.md` before touching any of them.
+
 ---
 
 ## 🔴 MANDATORY EXECUTION FLOW
