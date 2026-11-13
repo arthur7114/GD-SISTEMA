@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 
 import { calcularMateriais } from "../src/actions/calcular-materiais/calcularMateriais"
+import { precificarProjeto } from "../src/lib/estudio/precificar"
 import {
     PREDEFINICOES,
     calcularProjeto,
@@ -45,6 +46,55 @@ async function main() {
     }
     assert.ok(casos > 30000)
 
+    // Com catálogo e receitas fixas de verdade, o resultado final (preço e
+    // fornecedor incluídos) também tem que ser o mesmo do cálculo atual.
+    const catalogo = [
+        { id: 1, descricao: "Linha 30cm", tipo: "madeira", preco_unitario: 210.5 },
+        { id: 2, descricao: "Linha 15cm", tipo: "madeira", preco_unitario: 98 },
+        { id: 3, descricao: "Linha 11,5cm", tipo: "madeira", preco_unitario: 71.25 },
+        { id: 4, descricao: "Linha 10cm", tipo: "madeira", preco_unitario: 60 },
+        { id: 5, descricao: "Caibro", tipo: "madeira", preco_unitario: 12.3 },
+        { id: 6, descricao: "Impermeabilizante", tipo: "material", preco_unitario: 35 },
+        { id: 7, descricao: "Parafusos Franceses", tipo: "material", preco_unitario: 4.5 },
+        { id: 8, descricao: "Stain Imbuia", tipo: "material", preco_unitario: 180 },
+        { id: 9, descricao: "Stain Proteção UV", tipo: "material", preco_unitario: 150 },
+        { id: 10, descricao: "Prego", tipo: "material", preco_unitario: 22 },
+        { id: 11, descricao: "Parafuso Sextavado", tipo: "material", preco_unitario: 3 },
+        { id: 20, descricao: "Colonial", tipo: "Telha", preco_unitario: 1.9, fornecedorId: 50, fornecedorNome: "Cerâmica A" },
+        { id: 21, descricao: "Colonial", tipo: "Telha", preco_unitario: 2.1, fornecedorId: 51, fornecedorNome: "Cerâmica B" },
+        { id: 22, descricao: "Maxxi", tipo: "telha", preco_unitario: 7.4, fornecedorId: 50, fornecedorNome: "Cerâmica A" },
+    ].map((m) => ({ unidade_de_medida: "un", fornecedorId: null, fornecedorNome: null, ...m }))
+    const receitas = [
+        { material_id: 10, quantidade: 2 },
+        { material_id: 9, quantidade: 1 },
+        { material_id: 11, quantidade: 99 },
+    ]
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        const alvo = String(url)
+        const body = init?.body ? JSON.parse(String(init.body)) : {}
+        let data: unknown = []
+        if (alvo.includes("ReceitasFixas")) data = receitas
+        else if (alvo.includes("ByIds")) data = catalogo.filter((m) => body.ids.includes(m.id))
+        else if (alvo.includes("ByDescricoes")) data = catalogo.filter((m) => body.descricoes.includes(m.descricao))
+        return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as typeof fetch
+
+    let casosComPreco = 0
+    for (const pre of PREDEFINICOES) {
+        for (const [largura, comprimento] of [[3, 4], [6, 6], [5.5, 7.5], [9, 4.6], [2.3, 11.95]]) {
+            for (const corStain of [null, "Imbuia"]) {
+                const antigo = await calcularMateriais(pre.tipoObra, largura, comprimento, { fornecedorId: 1, corStain })
+                const novo = await precificarProjeto({ versao: 1, ...pre, largura, comprimento, corStain }, 1)
+                const ctx = `com preço: ${pre.tipoObra} ${largura} x ${comprimento} stain=${corStain}`
+                assert.deepEqual(novo.madeira, antigo.madeira, ctx)
+                assert.deepEqual(novo.materiais, antigo.materiais, ctx)
+                assert.deepEqual(novo.telhas, antigo.telhas, ctx)
+                casosComPreco++
+            }
+        }
+    }
+    assert.equal(casosComPreco, 80)
+
     // Toda predefinição volta ao tipo de obra de origem.
     for (const pre of PREDEFINICOES) assert.equal(tipoObraDoProjeto(pre), pre.tipoObra)
 
@@ -83,7 +133,7 @@ async function main() {
     // Medida inválida não passa calada.
     assert.throws(() => calcularProjeto({ ...base, largura: 0 }))
 
-    console.log(`test-estudio-paridade: ok (${casos} casos de paridade)`)
+    console.log(`test-estudio-paridade: ok (${casos} casos de lista, ${casosComPreco} com preço)`)
 }
 
 main().catch((err) => {

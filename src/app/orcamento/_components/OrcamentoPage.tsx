@@ -29,6 +29,9 @@ import { Toaster, toast } from "sonner"
 
 import { calcularMateriais } from "@/actions/calcular-materiais/calcularMateriais"
 import type { MaterialCalculado } from "@/actions/calcular-materiais/calcularMateriais"
+import { tipoObraDoProjeto, type Projeto } from "@/lib/estudio/motor"
+import { precificarProjeto } from "@/lib/estudio/precificar"
+import { EstudioPainel, PROJETO_INICIAL } from "./estudio/EstudioPainel"
 
 import CopyLinkButton from "@/components/ui/CopyLinkButton"
 
@@ -226,6 +229,8 @@ type BaseProps = {
 
 type CreateProps = BaseProps & {
     mode?: "create"
+    /** Estúdio: o desenho da coberta define tipo de obra, medidas e a lista. */
+    estudio?: boolean
 }
 
 
@@ -755,6 +760,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
     const isEdit = props.mode === "edit"
+    const estudio = props.mode !== "edit" && Boolean(props.estudio)
 
     // props comuns (existem em ambos os ramos)
     const {
@@ -1170,6 +1176,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         telhas: [],
     })
 
+    // Estúdio: o projeto desenhado e o retrato dele na hora do último cálculo.
+    const [projeto, setProjeto] = useState<Projeto>({ ...PROJETO_INICIAL })
+    const [projetoCalculado, setProjetoCalculado] = useState<string | null>(null)
+    const desenhoMudou =
+        estudio && materiais.madeiras.length > 0 && projetoCalculado !== JSON.stringify(projeto)
+
     // Derivado da tabela, por linha: some sozinho quando alguém digita o preço.
     // Alimenta a faixa de cada tabela, o aviso da Etapa 3 e a confirmação do
     // "Gerar Proposta" (telha desmarcada não conta: não vai para a proposta).
@@ -1325,7 +1337,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     }
 
 
-    const STORAGE_KEY = "orcamento-draft"
+    const STORAGE_KEY = estudio ? "orcamento-draft-estudio" : "orcamento-draft"
 
     const clearAll = () => {
         setForm({ nome: "", telefone: "", cidade: "", bairro: "" })
@@ -1374,6 +1386,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
      *                         Cálculo (Etapa 2)
      * =================================================================== */
     const clearEtapa2 = () => {
+        if (estudio) {
+            setProjeto({ ...PROJETO_INICIAL })
+            setProjetoCalculado(null)
+            setMateriais({ madeiras: [], materiaisGerais: [], telhas: [] })
+            return
+        }
         setTipoObra(null)
         setObraResetKey(k => k + 1)
         setDim({
@@ -1394,7 +1412,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         try {
             let resultado: { madeira: MaterialCalculado[]; materiais: MaterialCalculado[]; telhas: MaterialCalculado[] }
 
-            if (isCobertaL) {
+            if (estudio) {
+                const r = await precificarProjeto({ ...projeto, corStain: corStain || null }, Number(fornecedorSel))
+                resultado = { madeira: r.madeira, materiais: r.materiais, telhas: r.telhas }
+            } else if (isCobertaL) {
                 // Para coberta em L, respeita o texto escolhido no select (pode ser "Coberta em L - Linha na Parede 15" ou "Coberta em L com linha na parede")
                 const tipoSelecionado = tipoObra ?? "Coberta em L"
                 resultado = await calcularMateriais(tipoSelecionado, undefined, undefined, {
@@ -1439,6 +1460,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             ) as typeof telhasNew
 
             setMateriais({ madeiras: madeirasNew, materiaisGerais: materGNew, telhas: telhasNew })
+            if (estudio) setProjetoCalculado(JSON.stringify(projeto))
 
             const madeirasSubtotal = subtotalMadeiras(madeirasNew)
             const materiaisSubtotal = subtotalGeral(materGNew)
@@ -1718,8 +1740,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             try {
                 const d = JSON.parse(raw)
                 setForm(d.form ?? form)
-                setTipoObra(d.tipoObra ?? null)
-                setDim(d.dim ?? dim)
+                if (estudio) {
+                    // tipo de obra e medidas saem do desenho (efeito logo abaixo)
+                    if (d.projeto?.versao === 1) setProjeto(d.projeto)
+                    setProjetoCalculado(typeof d.projetoCalculado === "string" ? d.projetoCalculado : null)
+                } else {
+                    setTipoObra(d.tipoObra ?? null)
+                    setDim(d.dim ?? dim)
+                }
                 setMateriais(d.materiais ?? materiais)
                 setTotEdit(normalizeTotais(d.totEdit))
                 setTelhaValores(d.telhaValores ?? telhaValores)
@@ -1747,9 +1775,18 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         const draft = {
             form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap,
             fornecedorId: fornecedorSel, corStain,
+            ...(estudio ? { projeto, projetoCalculado } : {}),
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
-    }, [isEdit, draftLido, form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap, fornecedorSel, corStain])
+    }, [isEdit, draftLido, form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap, fornecedorSel, corStain, estudio, projeto, projetoCalculado])
+
+    // Estúdio: o desenho manda no tipo de obra e nas medidas, que seguem sendo
+    // o que o orçamento grava e o que a validação confere.
+    useEffect(() => {
+        if (!estudio) return
+        setTipoObra(tipoObraDoProjeto(projeto))
+        setDim(p => ({ ...p, largura: projeto.largura, comprimento: projeto.comprimento }))
+    }, [estudio, projeto])
 
 
     /* ===================================================================
@@ -2121,7 +2158,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     /* ===================================================================
      *                              JSX
      * =================================================================== */
-    const pageTitle = isEdit ? "Editar Orçamento" : "Gerar Orçamento"
+    const pageTitle = isEdit ? "Editar Orçamento" : estudio ? "Estúdio de Orçamento" : "Gerar Orçamento"
 
     return (
         <PageLayout
@@ -2304,10 +2341,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 </CardHeader>
 
                 <CardContent className="p-4 space-y-6">
+                    {estudio && <EstudioPainel projeto={projeto} onChange={setProjeto} desatualizado={desenhoMudou} />}
+
                     {/* Filtros / parâmetros: quebram linha em vez de rolar (em 1366 com a
                         lateral aberta o "Calcular" ficava fora da tela); no celular, as
                         medidas ficam lado a lado e o resto ocupa a largura toda */}
                     <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
+                        {!estudio && (<>
                         <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.tipoObra}>Tipo de Obra</Label>
                             <Select key={obraResetKey} value={tipoObra ?? undefined} onValueChange={v => setTipoObra(v)}>
@@ -2375,6 +2415,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 </div>
                             ))
                         )}
+                        </>)}
 
                         <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.fornecedor}>Fornecedor</Label>

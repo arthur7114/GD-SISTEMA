@@ -92,6 +92,8 @@ export type Peca = {
 export type ResultadoMotor = {
     parametros: ParametrosAvancados
     pecas: Peca[]
+    /** Quantas colunas a estrutura tem (cada uma usa `linhasPorColuna` peças). */
+    colunas: number
     madeira: LinhaLista[]
     materiais: LinhaLista[]
     telhas: LinhaLista[]
@@ -257,5 +259,5 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
         return descricoes.map((descricao) => ({ descricao, componente: "", quantidade }))
     })
 
-    return { parametros: par, pecas, madeira, materiais, telhas }
+    return { parametros: par, pecas, colunas, madeira, materiais, telhas }
 }

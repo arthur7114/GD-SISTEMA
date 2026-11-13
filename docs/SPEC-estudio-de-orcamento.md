@@ -169,18 +169,43 @@ ajustes à mão ─▶ ficam por cima da lista, com selo e "voltar ao calculado"
 Para as 8 predefinições, em larguras e comprimentos de 1,5 a 12 m de 0,25 em 0,25, nas bordas das regras (4,5, 6 e 7 m) e em medidas quebradas, com e sem stain:
 o motor novo, com os padrões, devolve a mesma madeira, os mesmos materiais e as mesmas telhas que o `calcularMateriais` atual.
 São 46.656 casos. O preço fica de fora: o teste compara peças, quantidades e tamanhos.
-Sem paridade verde, o estúdio não salva orçamento.
+A parte com preço compara o resultado final (receitas fixas, preço, fornecedor da telha) em mais 80 casos.
 
 ## Fases
 
 | Fase | Entrega | Onde |
 |---|---|---|
 | 1 | Motor por parâmetros + paridade (`src/lib/estudio/motor.ts`), feito em 13/11/2026 | código, sem tela |
-| 2 | Estúdio: desenho, bandeja, tabelas, salvar | homologação |
+| 2 | Estúdio em `/orcamento/estudio`: desenho, bandeja, tabelas, salvar. Feito em 13/11/2026, ver abaixo | homologação |
 | 3 | Alertas com corrigir e ignorar | homologação |
 | 4 | Equipe testa e ajusta | homologação |
 | 5 | Inclinação mexendo na lista; desenho na proposta e na OS | produção, por etapa |
 | 6 | Demais tipos de obra; arrastar coluna; plano de corte no pedido de compra | depois |
+
+## Como a fase 2 foi feita
+
+O estúdio é um modo da tela de orçamento que já existe, não uma tela paralela.
+Cliente, tabelas, totais, valores de telha, salvar e gerar proposta são os mesmos de hoje.
+Muda só a Etapa 2: no lugar de "tipo de obra, largura e comprimento" entram o desenho e a bandeja.
+
+| Item | Como ficou |
+|---|---|
+| Endereço | `/orcamento/estudio`, sem link no menu por enquanto |
+| Desenho | 3 vistas em abas; a legenda destaca cada tipo de peça |
+| Bandeja | estrutura, medidas, apoio traseiro, apoio, espessura e o Avançado recolhido |
+| Lista | sai do motor ao clicar em Calcular, com receitas fixas e preço do fornecedor como hoje |
+| Aviso | "O desenho mudou" quando a lista na tela é de outro desenho |
+| O que grava | tipo de obra equivalente, medidas e a lista, como qualquer orçamento |
+| Rascunho | guarda desenho e parâmetros no navegador, separado do rascunho da tela atual |
+| Celular | bandeja abaixo do desenho; o desenho rola de lado |
+
+Ficou para a próxima etapa:
+
+- Gravar o `projeto` no banco. Hoje os parâmetros avançados valem para a lista calculada, mas não reabrem junto com o orçamento. Precisa de coluna nova e migração em produção.
+- Reabrir um orçamento no estúdio. Hoje ele reabre na tela de edição normal, com a lista intacta.
+- Clicar numa peça e destacar a linha dela na tabela.
+- Telha em chapa e seletor de telha em vista. Toda cerâmica usa 30%, então o caimento ficou como campo do Avançado.
+- Pontalete: o desenho mostra um apoio existente a 0,90 m abaixo do pranchão. É suposição, a confirmar com a equipe.
 
 ## Homologação
 
