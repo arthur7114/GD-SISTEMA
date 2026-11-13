@@ -2,6 +2,7 @@
 
 Leia antes de mexer em lead, campanha, IA, follow-up ou fluxo do n8n. Estado de 13/11/2026.
 Desenho e decisões em [arquitetura/README.md](arquitetura/README.md); ids de todos os fluxos em [arquitetura/fluxos-n8n.md](arquitetura/fluxos-n8n.md).
+Mapa visual e interativo: [arquitetura/mapa-do-sistema.html](arquitetura/mapa-do-sistema.html) (abrir no navegador).
 
 ## Em uma tela
 
