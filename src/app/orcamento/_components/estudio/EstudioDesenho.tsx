@@ -17,8 +17,15 @@ export const ESTILO_PECA: Record<TipoPeca, { cor: string; rotulo: string; espess
     barrote: { cor: "#B98A5E", rotulo: "Barrote", espessura: 0.07 },
 }
 
-const PAREDE = "#CFC8BC"
-const COTA = "#6B6257"
+const PAPEL = "#FBF8F2"
+const GRADE = "#EDE5D8"
+const PAREDE = "url(#estudio-parede)"
+const PAREDE_TRACO = "#A99F8F"
+const COTA = "#5F564B"
+const TELHA = "#B4553A"
+const CONTORNO = "rgba(46, 33, 23, 0.4)"
+// Halo da cor do papel: o texto continua legível por cima da grade e das peças.
+const HALO = { stroke: PAPEL, strokeWidth: 4, paintOrder: "stroke", strokeLinejoin: "round" } as const
 const W = 800
 const H = 440
 const MARGEM = { topo: 46, direita: 124, base: 58, esquerda: 84 }
@@ -49,29 +56,48 @@ function CotaH({ x1, x2, y, texto }: { x1: number; x2: number; y: number; texto:
     return (
         <g stroke={COTA} strokeWidth={1} fill="none">
             <line x1={x1} y1={y} x2={x2} y2={y} />
-            <line x1={x1} y1={y - 5} x2={x1} y2={y + 5} />
-            <line x1={x2} y1={y - 5} x2={x2} y2={y + 5} />
-            <text x={(x1 + x2) / 2} y={y + 17} textAnchor="middle" className={TXT} fill={COTA} stroke="none">{texto}</text>
+            {[x1, x2].map((x) => (
+                <g key={x}>
+                    <line x1={x} y1={y - 9} x2={x} y2={y + 4} strokeOpacity={0.6} />
+                    <line x1={x - 4} y1={y + 4} x2={x + 4} y2={y - 4} strokeWidth={1.5} />
+                </g>
+            ))}
+            <text x={(x1 + x2) / 2} y={y + 18} textAnchor="middle" className={`${TXT} tabular-nums`} fill={COTA} {...HALO}>{texto}</text>
         </g>
     )
 }
 
 function CotaV({ y1, y2, x, texto, lado = "direita" }: { y1: number; y2: number; x: number; texto: string; lado?: "direita" | "esquerda" }) {
+    const chamada = lado === "direita" ? -9 : 9
     return (
         <g stroke={COTA} strokeWidth={1} fill="none">
             <line x1={x} y1={y1} x2={x} y2={y2} />
-            <line x1={x - 5} y1={y1} x2={x + 5} y2={y1} />
-            <line x1={x - 5} y1={y2} x2={x + 5} y2={y2} />
+            {[y1, y2].map((y) => (
+                <g key={y}>
+                    <line x1={x + chamada} y1={y} x2={x - chamada / 2} y2={y} strokeOpacity={0.6} />
+                    <line x1={x - 4} y1={y + 4} x2={x + 4} y2={y - 4} strokeWidth={1.5} />
+                </g>
+            ))}
             <text
-                x={lado === "direita" ? x + 9 : x - 9}
+                x={lado === "direita" ? x + 10 : x - 10}
                 y={(y1 + y2) / 2 + 4}
                 textAnchor={lado === "direita" ? "start" : "end"}
-                className={TXT}
+                className={`${TXT} tabular-nums`}
                 fill={COTA}
-                stroke="none"
+                {...HALO}
             >
                 {texto}
             </text>
+        </g>
+    )
+}
+
+/** Chão: linha firme com hachura embaixo, como em corte. */
+function Chao({ x1, x2, y }: { x1: number; x2: number; y: number }) {
+    return (
+        <g stroke="none">
+            <rect x={x1} y={y} width={x2 - x1} height={9} fill="url(#estudio-chao)" />
+            <line x1={x1} y1={y} x2={x2} y2={y} stroke={COTA} strokeWidth={1.5} />
         </g>
     )
 }
@@ -106,8 +132,8 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
         const eMao = Math.max(7, ESTILO_PECA["mao-francesa"].espessura * k)
         return (
             <>
-                <rect x={px(0) - 14} y={py(0) - 16} width={L * k + 28} height={12} fill={PAREDE} />
-                <text x={px(0) - 14} y={py(0) - 22} className={TXT_MENOR} fill={COTA}>parede</text>
+                <rect x={px(0) - 14} y={py(0) - 16} width={L * k + 28} height={12} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} />
+                <text x={px(0) - 14} y={py(0) - 22} className={TXT_MENOR} fill={COTA} {...HALO}>parede</text>
                 <g opacity={opacidade("barrote")} fill={corBarrote}>
                     {barrotes("inclinado").map((p) => <rect key={p.id} x={px(p.x1) - 2.5} y={py(0)} width={5} height={C * k} />)}
                     {barrotes("telha").map((p) => <rect key={p.id} x={px(0)} y={py(p.y1) - 1} width={L * k} height={2} />)}
@@ -130,8 +156,8 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
         const eMao = Math.max(8, ESTILO_PECA["mao-francesa"].espessura * k)
         return (
             <>
-                <rect x={px(0) - 14} y={pz(zParede + 0.3)} width={L * k + 28} height={(zParede + 0.3) * k} fill={PAREDE} opacity={0.45} />
-                <text x={px(0) - 10} y={pz(zParede + 0.3) - 6} className={TXT_MENOR} fill={COTA}>parede, ao fundo</text>
+                <rect x={px(0) - 14} y={pz(zParede + 0.3)} width={L * k + 28} height={(zParede + 0.3) * k} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} opacity={0.5} />
+                <text x={px(0) - 10} y={pz(zParede + 0.3) - 6} className={TXT_MENOR} fill={COTA} {...HALO}>parede, ao fundo</text>
                 <g opacity={opacidade("mao-francesa")} fill={corMao}>
                     {maos.map((p) => <rect key={p.id} x={px(p.x1) - eMao / 2} y={pz(zParede)} width={eMao} height={(zParede - zPe) * k} />)}
                 </g>
@@ -139,7 +165,7 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
                     <rect x={px(0)} y={pz(zBraco) - 7} width={L * k} height={7} />
                     <rect x={px(0)} y={pz(z(C)) - 4} width={L * k} height={4} />
                 </g>
-                <line x1={px(0) - 30} y1={pz(0)} x2={px(L) + 30} y2={pz(0)} stroke={COTA} strokeWidth={1.5} />
+                <Chao x1={px(0) - 30} x2={px(L) + 30} y={pz(0)} />
                 <CotaH x1={px(0)} x2={px(L)} y={pz(0) + 20} texto={`largura ${m(L)}`} />
                 <CotaV y1={pz(z(C))} y2={pz(0)} x={px(L) + 34} texto={m(z(C))} />
             </>
@@ -153,8 +179,8 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
     const eBarrote = Math.max(5, 0.1 * k)
     return (
         <>
-            <rect x={px(-0.3)} y={pz(zParede + 0.4)} width={0.3 * k} height={(zParede + 0.4) * k} fill={PAREDE} />
-            <text x={px(-0.3)} y={pz(zParede + 0.4) - 8} className={TXT_MENOR} fill={COTA}>parede</text>
+            <rect x={px(-0.3)} y={pz(zParede + 0.4)} width={0.3 * k} height={(zParede + 0.4) * k} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} />
+            <text x={px(-0.3) - 6} y={pz(zParede + 0.4) + 10} textAnchor="end" className={TXT_MENOR} fill={COTA} {...HALO}>parede</text>
             <g opacity={opacidade("mao-francesa")} stroke={corMao} strokeWidth={eMao} strokeLinecap="square" fill="none">
                 <line x1={px(0) + eMao / 2} y1={pz(zParede)} x2={px(0) + eMao / 2} y2={pz(zPe)} />
                 <line x1={px(0)} y1={pz(zBraco)} x2={px(yBraco)} y2={pz(zBraco)} />
@@ -166,11 +192,16 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
                     <circle key={p.id} cx={px(p.y1)} cy={pz(z(p.y1)) - eMao / 2 - eBarrote - 3} r={2.5} fill={corBarrote} stroke="#8B5E3C" strokeWidth={0.5} />
                 ))}
             </g>
-            <line x1={px(-0.3) - 10} y1={pz(0)} x2={px(C) + 30} y2={pz(0)} stroke={COTA} strokeWidth={1.5} />
+            <line
+                x1={px(-0.05)} y1={pz(z(-0.05)) - eMao / 2 - eBarrote - 9}
+                x2={px(C + 0.12)} y2={pz(z(C + 0.12)) - eMao / 2 - eBarrote - 9}
+                stroke={TELHA} strokeWidth={5} strokeLinecap="round"
+            />
+            <Chao x1={px(-0.3) - 10} x2={px(C) + 30} y={pz(0)} />
             <CotaH x1={px(0)} x2={px(C)} y={pz(0) + 20} texto={`comprimento ${m(C)}`} />
             <CotaV y1={pz(zParede)} y2={pz(0)} x={px(-0.3) - 16} texto={m(zParede)} lado="esquerda" />
             <CotaV y1={pz(z(C))} y2={pz(0)} x={px(C) + 18} texto={m(z(C))} />
-            <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - eMao / 2 - eBarrote - 30} textAnchor="middle" className={TXT} fill={COTA}>
+            <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - eMao / 2 - eBarrote - 30} textAnchor="middle" className={TXT} fill={COTA} {...HALO}>
                 caimento {Math.round(par.inclinacao * 100)}%
             </text>
         </>
@@ -209,8 +240,8 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
         }
         conteudo = (
             <>
-                <rect x={px(0) - 14} y={py(0) - 16} width={L * k + 28} height={12} fill={PAREDE} />
-                <text x={px(0) - 14} y={py(0) - 22} className={TXT_MENOR} fill={COTA}>parede</text>
+                <rect x={px(0) - 14} y={py(0) - 16} width={L * k + 28} height={12} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} />
+                <text x={px(0) - 14} y={py(0) - 22} className={TXT_MENOR} fill={COTA} {...HALO}>parede</text>
                 {doTipo("pranchao").map((p) => barraH(p, 6))}
                 {doTipo("terca").map((p) => barraV(p, 3))}
                 {doTipo("caibro").map((p) => barraH(p, 1.5))}
@@ -236,8 +267,8 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
         const zFrente = z(yFrente)
         conteudo = (
             <>
-                <rect x={px(0) - 14} y={pz(zParede + 0.3)} width={L * k + 28} height={(zParede + 0.3) * k} fill={PAREDE} opacity={0.45} />
-                <text x={px(0) - 10} y={pz(zParede + 0.3) - 6} className={TXT_MENOR} fill={COTA}>parede, ao fundo</text>
+                <rect x={px(0) - 14} y={pz(zParede + 0.3)} width={L * k + 28} height={(zParede + 0.3) * k} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} opacity={0.5} />
+                <text x={px(0) - 10} y={pz(zParede + 0.3) - 6} className={TXT_MENOR} fill={COTA} {...HALO}>parede, ao fundo</text>
                 {naFrente.map((p) => {
                     const e = Math.max(8, ESTILO_PECA[p.tipo].espessura * k)
                     const base = p.tipo === "pontalete" ? basePontalete(zFrente) : 0
@@ -246,7 +277,7 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
                 {naFrente.some((p) => p.tipo === "pontalete") && (
                     <g>
                         <line x1={px(0) - 14} y1={pz(basePontalete(zFrente))} x2={px(L) + 14} y2={pz(basePontalete(zFrente))} stroke={COTA} strokeDasharray="5 4" />
-                        <text x={px(L) + 14} y={pz(basePontalete(zFrente)) + 16} textAnchor="end" className={TXT_MENOR} fill={COTA}>apoio existente</text>
+                        <text x={px(L) + 14} y={pz(basePontalete(zFrente)) + 16} textAnchor="end" className={TXT_MENOR} fill={COTA} {...HALO}>apoio existente</text>
                     </g>
                 )}
                 <rect x={px(0)} y={pz(zFrente) - hPranchao} width={L * k} height={hPranchao} fill={ESTILO_PECA.pranchao.cor} opacity={opacidade("pranchao")} />
@@ -255,7 +286,8 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
                     return <rect key={p.id} x={px(p.x1) - e / 2} y={pz(zFrente) - hPranchao - e * 1.6} width={e} height={e * 1.6} fill={ESTILO_PECA.terca.cor} opacity={opacidade("terca")} />
                 })}
                 <rect x={px(0)} y={pz(zFrente) - hPranchao - Math.max(4, 0.09 * k) * 1.6 - 4} width={L * k} height={4} fill={ESTILO_PECA.caibro.cor} opacity={opacidade("caibro")} />
-                <line x1={px(0) - 30} y1={pz(0)} x2={px(L) + 30} y2={pz(0)} stroke={COTA} strokeWidth={1.5} />
+                <rect x={px(0) - 6} y={pz(zFrente) - hPranchao - Math.max(4, 0.09 * k) * 1.6 - 10} width={L * k + 12} height={6} rx={2} fill={TELHA} opacity={destaque ? 0.18 : 1} />
+                <Chao x1={px(0) - 30} x2={px(L) + 30} y={pz(0)} />
                 <CotaH x1={px(0)} x2={px(L)} y={pz(0) + 20} texto={`largura ${m(L)}`} />
                 <CotaV y1={pz(zFrente)} y2={pz(0)} x={px(L) + 34} texto={m(zFrente)} />
             </>
@@ -268,8 +300,8 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
         const eTerca = Math.max(5, 0.12 * k)
         conteudo = (
             <>
-                <rect x={px(-0.3)} y={pz(zParede + 0.4)} width={0.3 * k} height={(zParede + 0.4) * k} fill={PAREDE} />
-                <text x={px(-0.3)} y={pz(zParede + 0.4) - 8} className={TXT_MENOR} fill={COTA}>parede</text>
+                <rect x={px(-0.3)} y={pz(zParede + 0.4)} width={0.3 * k} height={(zParede + 0.4) * k} fill={PAREDE} stroke={PAREDE_TRACO} strokeWidth={1} />
+                <text x={px(-0.3) - 6} y={pz(zParede + 0.4) + 10} textAnchor="end" className={TXT_MENOR} fill={COTA} {...HALO}>parede</text>
                 {[...new Map(emPe.map((p) => [`${p.y1}|${p.tipo}`, p])).values()].map((p) => {
                     const e = Math.max(8, ESTILO_PECA[p.tipo].espessura * k)
                     const topo = z(p.y1)
@@ -296,11 +328,16 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
                 {doTipo("caibro").map((p) => (
                     <circle key={p.id} cx={px(p.y1)} cy={pz(z(p.y1)) - Math.max(10, 0.3 * k) - eTerca - 3} r={2.5} fill={ESTILO_PECA.caibro.cor} stroke="#8B5E3C" strokeWidth={0.5} opacity={opacidade("caibro")} />
                 ))}
-                <line x1={px(-0.3) - 10} y1={pz(0)} x2={px(pontaTerca) + 30} y2={pz(0)} stroke={COTA} strokeWidth={1.5} />
+                <line
+                    x1={px(-0.05)} y1={pz(z(-0.05)) - Math.max(10, 0.3 * k) - eTerca - 9}
+                    x2={px(pontaTerca + 0.12)} y2={pz(z(pontaTerca + 0.12)) - Math.max(10, 0.3 * k) - eTerca - 9}
+                    stroke={TELHA} strokeWidth={5} strokeLinecap="round" opacity={destaque ? 0.18 : 1}
+                />
+                <Chao x1={px(-0.3) - 10} x2={px(pontaTerca) + 30} y={pz(0)} />
                 <CotaH x1={px(0)} x2={px(C)} y={pz(0) + 20} texto={`comprimento ${m(C)}`} />
                 <CotaV y1={pz(zParede)} y2={pz(0)} x={px(-0.3) - 16} texto={m(zParede)} lado="esquerda" />
                 <CotaV y1={pz(z(C))} y2={pz(0)} x={px(pontaTerca) + 18} texto={m(z(C))} />
-                <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - Math.max(10, 0.3 * k) - eTerca - 30} textAnchor="middle" className={TXT} fill={COTA}>
+                <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - Math.max(10, 0.3 * k) - eTerca - 30} textAnchor="middle" className={TXT} fill={COTA} {...HALO}>
                     caimento {Math.round(par.inclinacao * 100)}%
                 </text>
             </>
@@ -309,8 +346,23 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
 
     const titulo = { aerea: "Vista aérea", frontal: "Vista frontal", lateral: "Vista lateral" }[vista]
     return (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${titulo} da coberta de ${m(L)} por ${m(C)}`} className="h-auto w-full min-w-[600px] sm:min-w-0">
-            {conteudo}
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${titulo} da coberta de ${m(L)} por ${m(C)}`} className="block h-auto w-full min-w-[600px] sm:min-w-0">
+            <defs>
+                <pattern id="estudio-grade" width={20} height={20} patternUnits="userSpaceOnUse">
+                    <path d="M20 0H0V20" fill="none" stroke={GRADE} strokeWidth={1} />
+                </pattern>
+                <pattern id="estudio-parede" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width={7} height={7} fill="#E4DDD0" />
+                    <line x1={0} y1={0} x2={0} y2={7} stroke={PAREDE_TRACO} strokeWidth={1.2} />
+                </pattern>
+                <pattern id="estudio-chao" width={8} height={9} patternUnits="userSpaceOnUse">
+                    <line x1={8} y1={0} x2={2} y2={9} stroke={COTA} strokeWidth={1} strokeOpacity={0.55} />
+                </pattern>
+            </defs>
+            <rect width={W} height={H} fill={PAPEL} />
+            <rect width={W} height={H} fill="url(#estudio-grade)" />
+            {/* Toda peça ganha um contorno fino, para madeira clara não sumir no papel. */}
+            <g stroke={CONTORNO} strokeWidth={0.75}>{conteudo}</g>
         </svg>
     )
 }
