@@ -281,3 +281,13 @@ Regras do recálculo:
 - Orçamento salvo reabre sem recalcular (a chave é remontada com o fornecedor e o stain gravados).
 
 Fica para depois: copy e visual das tabelas da lista, e o desenho cortado na largura do celular.
+
+## O comprimento vai até a ponta da coberta (13/11/2026)
+
+Regra do Arthur: o comprimento informado é da parede até a ponta da última telha, não até a coluna.
+
+- O apoio da frente fica em `comprimento − beiral` (nunca antes da metade). Os apoios do meio se distribuem até ele.
+- Terça, beiral e telha acabam no comprimento.
+- A altura da frente é medida no apoio da frente.
+- O desenho mostra o trecho apoiado e o beiral, e o comprimento total à esquerda. Na mão francesa, o beiral é da ponta da mão francesa até a ponta da coberta.
+- A lista não mudou: a terça segue comprada com `comprimento + beiral`, como no cálculo de hoje. Se a peça também deve seguir a regra nova, é decisão à parte, porque muda a paridade.

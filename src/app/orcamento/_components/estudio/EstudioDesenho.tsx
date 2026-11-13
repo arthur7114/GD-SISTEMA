@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { MAO_FRANCESA, type Peca, type Projeto, type ResultadoMotor, type TipoPeca } from "@/lib/estudio/motor"
+import { MAO_FRANCESA, apoioDaFrente, type Peca, type Projeto, type ResultadoMotor, type TipoPeca } from "@/lib/estudio/motor"
 
 export type Vista = "aerea" | "frontal" | "lateral"
 
@@ -199,7 +199,7 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
             </g>
             <line
                 x1={px(-0.05)} y1={pz(z(-0.05)) - eMao / 2 - eBarrote - 9}
-                x2={px(C + 0.12)} y2={pz(z(C + 0.12)) - eMao / 2 - eBarrote - 9}
+                x2={px(C)} y2={pz(z(C)) - eMao / 2 - eBarrote - 9}
                 stroke={TELHA} strokeWidth={5} strokeLinecap="round"
             />
             <Chao x1={px(-0.3) - 10} x2={px(C) + 30} y={pz(0)} />
@@ -217,9 +217,12 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
 export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
     const { largura: L, comprimento: C } = projeto
     const par = resultado.parametros
-    const pontaTerca = C + par.sobraTerca
+    // O comprimento vai até a ponta da coberta; o apoio da frente fica recuado pelo beiral.
+    const pontaTerca = C
+    const yApoioFrente = apoioDaFrente(C, par.sobraTerca)
+    const beiral = Math.round((C - yApoioFrente) * 100) / 100
     // Altura do topo da estrutura: cai da parede para a frente, beiral incluído.
-    const z = (y: number) => par.alturaFrente + (C - y) * par.inclinacao
+    const z = (y: number) => par.alturaFrente + (yApoioFrente - y) * par.inclinacao
     const zParede = z(0)
     const opacidade = (tipo: TipoPeca) => (destaque && destaque !== tipo ? 0.18 : 1)
     const doTipo = (tipo: TipoPeca) => resultado.pecas.filter((p) => p.tipo === tipo)
@@ -258,8 +261,9 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
                     return <rect key={p.id} x={px(p.x1) - e / 2} y={py(p.y1) - e / 2} width={e} height={e} fill={ESTILO_PECA[p.tipo].cor} stroke="#fff" strokeWidth={1.5} opacity={opacidade(p.tipo)} />
                 })}
                 <CotaH x1={px(0)} x2={px(L)} y={py(pontaTerca) + 22} texto={`largura ${m(L)}`} />
-                <CotaV y1={py(0)} y2={py(C)} x={px(L) + 20} texto={m(C)} />
-                <CotaV y1={py(C)} y2={py(pontaTerca)} x={px(L) + 20} texto={`beiral ${m(par.sobraTerca)}`} />
+                <CotaV y1={py(0)} y2={py(C)} x={px(0) - 24} texto={m(C)} lado="esquerda" />
+                <CotaV y1={py(0)} y2={py(yApoioFrente)} x={px(L) + 20} texto={m(yApoioFrente)} />
+                <CotaV y1={py(yApoioFrente)} y2={py(C)} x={px(L) + 20} texto={`beiral ${m(beiral)}`} />
             </>
         )
     } else if (vista === "frontal") {
@@ -336,13 +340,14 @@ export function EstudioDesenho({ projeto, resultado, vista, destaque }: Props) {
                 ))}
                 <line
                     x1={px(-0.05)} y1={pz(z(-0.05)) - Math.max(10, 0.3 * k) - eTerca - 9}
-                    x2={px(pontaTerca + 0.12)} y2={pz(z(pontaTerca + 0.12)) - Math.max(10, 0.3 * k) - eTerca - 9}
+                    x2={px(pontaTerca)} y2={pz(z(pontaTerca)) - Math.max(10, 0.3 * k) - eTerca - 9}
                     stroke={TELHA} strokeWidth={5} strokeLinecap="round" opacity={destaque ? 0.18 : 1}
                 />
                 <Chao x1={px(-0.3) - 10} x2={px(pontaTerca) + 30} y={pz(0)} />
-                <CotaH x1={px(0)} x2={px(C)} y={pz(0) + 20} texto={`comprimento ${m(C)}`} />
+                <CotaH x1={px(0)} x2={px(yApoioFrente)} y={pz(0) + 20} texto={m(yApoioFrente)} />
+                <CotaH x1={px(yApoioFrente)} x2={px(C)} y={pz(0) + 20} texto={`beiral ${m(beiral)}`} />
                 <CotaV y1={pz(zParede)} y2={pz(0)} x={px(-0.3) - 16} texto={m(zParede)} lado="esquerda" />
-                <CotaV y1={pz(z(C))} y2={pz(0)} x={px(pontaTerca) + 18} texto={m(z(C))} />
+                <CotaV y1={pz(z(yApoioFrente))} y2={pz(0)} x={px(pontaTerca) + 18} texto={m(z(yApoioFrente))} />
                 <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - Math.max(10, 0.3 * k) - eTerca - 30} textAnchor="middle" className={TXT} fill={COTA} {...HALO}>
                     caimento {Math.round(par.inclinacao * 100)}%
                 </text>
