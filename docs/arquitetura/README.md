@@ -87,7 +87,8 @@ Catálogo inicial:
 | `IA_PAUSADA` | IA (`ia_offline`) | conversa passou para o time |
 | `ORCAMENTO_CRIADO` | GD, ao salvar orçamento | para o relógio de 12 h |
 | `PROPOSTA_ENVIADA` | pós-orçamento (macro) | começa o follow-up de fechamento |
-| `LEMBRETE_ENVIADO` | follow-up | `dados`: motivo (`medidas` ou `fechamento`), etapa, texto |
+| `LEMBRETE_ENVIADO` | follow-ups | `dados`: motivo (`medidas`, `fechamento` ou `equipe`), etapa, texto |
+| `FOLLOWUP_PULADO` | follow-ups | a IA leu a conversa e decidiu não mandar; `dados`: motivo, etapa, decisao (`pular` encerra, `esperar` segura 48 h), razão |
 | `CLIENTE_RESPONDEU` | IA (mensagem recebida após lembrete) | mede efeito do lembrete |
 | `AVISO_EQUIPE` | aviso de orçamento atrasado | |
 | `OBRA_FECHADA` | GD, ao lançar obra | ganho |
@@ -123,7 +124,8 @@ O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por 
 | Necessidade | Como fica |
 |---|---|
 | Orçamento esperando há mais de 12 h | `GET /api/integracoes/leads/orcamentos-atrasados` devolve quem tem `DADOS_COLETADOS` (WhatsApp) há 12 h ou mais, sem `ORCAMENTO_CRIADO` nem `PROPOSTA_ENVIADA` depois, sem aviso nas últimas 24 h e com até 7 dias; o fluxo do n8n manda ao WhatsApp do Arthur e grava `AVISO_EQUIPE` |
-| Follow-up de fechamento | lead com `PROPOSTA_ENVIADA` sem resposta: lembretes em 2, 5 e 10 dias, das 8h às 20h, escritos pela IA com o contexto da conversa |
+| Follow-up de fechamento | `GET /api/integracoes/leads/followups` (regra em `src/services/leads/followups.ts`): depois de `PROPOSTA_ENVIADA`, 3 lembretes com 2, 3 e 5 dias de silêncio (2, 5 e 10 dias da proposta), até 30 dias |
+| Follow-up da equipe | mesma rota: Edson pausado e cliente calado, 2 lembretes com 1 e 3 dias de silêncio, até 15 dias; não entra quando a vez é da equipe (dados coletados sem orçamento) |
 | Efetividade dos lembretes | `LEMBRETE_ENVIADO` seguido de `CLIENTE_RESPONDEU` em 24 h, por etapa e por motivo; depois, quantos chegaram a `ORCAMENTO_CRIADO` e `OBRA_FECHADA` |
 | Qualidade do atendimento da IA | fluxo diário avalia as conversas encerradas do dia com rubrica fixa (perguntou o necessário, tom, erro de informação, passou para o time na hora certa) e grava `AVALIACAO_IA`; as piores viram exemplos para ajustar o prompt no harness `BDezsssSO9vlSD69` |
 | Relatório de campanha | view por anúncio e dia: gasto (tabela `meta_gasto_dia`, carregada pelo n8n) × leads × orçamentos × obras |
