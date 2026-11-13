@@ -19,6 +19,7 @@ Fluxos marcados com ⚠ avisam erro pelo `[GD] Alerta de fluxo com erro` (`m8Gjt
 | [GD] Aviso de orçamento atrasado ⚠ | `Skyd6akX2efFdB6l` | a cada 30 min, 8h às 20h | avisa o Arthur de quem passou os dados há 12 h sem orçamento | GD | emite `AVISO_EQUIPE` |
 | [GD] Follow-ups de fechamento e da equipe ⚠ | `K878l6lnEK2T1CQv` | a cada 30 min, seg-sex 8h-19h, sábado 8h-12h | fechamento 2, 5 e 10 dias depois da proposta; equipe 1 e 3 dias depois da pausa; IA escreve, pula ou espera | GD (`/followups`) | emite `LEMBRETE_ENVIADO` e `FOLLOWUP_PULADO` |
 | [GD] Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | erro em fluxo ligado | avisa o Arthur no WhatsApp se houver número conectado, senão por e-mail; mesmo erro só a cada 2 h | n8n (dados estáticos) | sem mudança |
+| [GD] Alerta de saldo do OpenRouter ⚠ | `2ocOhTuaX7ZfVboQ` | de hora em hora | avisa o Arthur quando o saldo das IAs fica em US$ 0,50 ou menos | nenhum | repete 1 vez por dia até recarregar |
 | [GD] Formulário de nova obra | `sBjNpTeTo4nqfrsQ` | formulário | dados da obra para o contrato | Drive | legado (Arthur, 13/11); sem alerta de erro |
 | Gerar OS (Apps Script) | `UUl6nKpTirB8giHSxY-VK` | webhook | ordem de serviço | Drive | sem mudança |
 | [GD] Alerta de conexão do WhatsApp ⚠ | `kQtONRPjftBKqOyO` | a cada 5 min | avisa quando um número cai ou volta | nenhum | sem mudança |

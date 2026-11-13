@@ -56,6 +56,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | dados coletados há 12 h sem orçamento | Arthur, pelo 5576 | `GET /api/integracoes/leads/orcamentos-atrasados` | `AVISO_EQUIPE` |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
+| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 0,50 ou menos, repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
 
 Regras comuns aos follow-ups ao cliente:
 
