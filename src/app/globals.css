@@ -14,6 +14,12 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-cond: var(--font-gd-cond);
+  --color-gd-espresso: var(--gd-espresso);
+  --color-gd-bronze: var(--gd-bronze);
+  --color-gd-creme: var(--gd-creme);
+  --color-gd-creme-suave: var(--gd-creme-suave);
+  --color-gd-linha: var(--gd-linha);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -29,6 +35,15 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  /* Cores legadas de src/styles/cores.css. Registradas aqui só para as
+     variantes que o código já usa (hover:, focus-visible:, /opacidade)
+     existirem; sem isso o Tailwind v4 não gera nenhuma delas. Código novo usa
+     os tokens do guia. */
+  --color-bege: #E8C99A;
+  --color-marromEscuro: #8B5E3C;
+  --color-marromClaro: #D9B99B;
+  --color-green: #376139;
+  --color-cinza: #f4f4f4;
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
@@ -47,6 +62,22 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Régua do contador do milhão: o trecho enche uma vez, ao abrir a Home. */
+@theme {
+  --animate-regua: regua-enche 900ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes regua-enche {
+    from {
+      transform: scaleX(0);
+    }
+  }
+}
+
+/* Canto cortado da IDV da GD (o card da proposta), só no contador do milhão. */
+@utility recorte-gd {
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
 }
 
 :root {
@@ -69,15 +100,22 @@
   --border-shell:   #e8e1d6;  /* cards, shells principais */
   --border-th:      #e7e0d4;  /* cabeçalho de tabela */
   --border-row:     #efe8dc;  /* linhas de tabela */
-  --border-control: #d9d3c8;  /* inputs, botões outline */
+  --border-control: #8f8473;  /* campos, selects, checkbox e radio: a borda é o contorno do controle (3,7:1) */
   --border-badge:   #ddd7cc;  /* badges, chips */
 
   /* ── Texto ── */
   --text-primary:   #2c201b;  /* texto padrão */
   --text-secondary: #6f6556;  /* subtítulos */
-  --text-muted:     #7b705f;  /* placeholder, ícones */
-  --text-faint:     #9a8f7c;  /* texto muito mudo */
+  --text-muted:     #736857;  /* placeholder, ícones (5,0:1 no fundo da página) */
+  --text-faint:     #7b705f;  /* texto muito mudo, só sobre branco (4,9:1) */
   --text-date:      #5b5347;  /* datas, entregas */
+
+  /* ── IDV GD Multisserviços: só no contador do milhão (brand.md §12) ── */
+  --gd-espresso:    #382E2A;  /* fundo do card */
+  --gd-bronze:      #B88B61;  /* milhões fechados; texto só a partir de 24px (4,3:1) */
+  --gd-creme:       #F3EEE7;  /* texto principal sobre espresso (11,4:1) */
+  --gd-creme-suave: #CDBFB0;  /* texto secundário sobre espresso (7,3:1) */
+  --gd-linha:       rgba(243, 238, 231, 0.16);  /* fio do rodapé */
 
   /* ── Gráficos Recharts (paleta terrosa) ── */
   --chart-1: #8B5E3C;  /* marrom */
@@ -114,7 +152,8 @@
 
   --border: var(--border-shell);
   --input:  var(--border-control);
-  --ring:   rgba(57, 51, 22, 0.15);
+  /* Sólido: a 15% o anel de foco dava 1,1:1 e ninguém via onde estava. */
+  --ring:   var(--brand-secondary);
 
   /* ── Sidebar tokens ── */
   --sidebar:                    #FFFCF7;
@@ -124,7 +163,7 @@
   --sidebar-accent:             #F8EFD9;
   --sidebar-accent-foreground:  var(--text-primary);
   --sidebar-border:             rgba(44, 32, 27, 0.08);
-  --sidebar-ring:               rgba(245, 209, 147, 0.72);
+  --sidebar-ring:               var(--brand-secondary);  /* foco visível (o dourado a 72% dava 1,4:1) */
 }
 
 /* Dark mode — mantido genérico por enquanto */

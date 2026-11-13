@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
-import { IntegracaoFinanceiraStatus, Prisma } from "@prisma/client"
+import { IntegracaoFinanceiraStatus, Prisma, TipoLancamento } from "@prisma/client"
+import { reverseLancamentosBalance } from "@/actions/financeiro/shared/account-balance"
 
 export type PedidoCompraDeleteErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -76,6 +77,14 @@ async function excluirPedidoCompraInTx(
     )
   }
 
+  let lancamentosRemovidos: Array<{
+    id: number
+    tipo: TipoLancamento
+    valor: Prisma.Decimal
+    conta_bancaria_id: number | null
+  }> = []
+  let contasRemovidas: number[] = []
+
   // Exclusão forçada (ADMIN/DEV): remove a(s) conta(s) a pagar vinculada(s) e
   // seus lançamentos antes de apagar o pedido, sem exigir estorno prévio.
   if (force) {
@@ -85,8 +94,17 @@ async function excluirPedidoCompraInTx(
     })
     const contaIds = contas.map((c) => c.id)
     if (contaIds.length) {
+      // Devolve ao saldo o efeito dos lançamentos antes de apagá-los, senão a despesa
+      // fica fora do caixa sem lançamento que a explique.
+      const lancamentos = await tx.lancamento.findMany({
+        where: { conta_pagar_id: { in: contaIds } },
+        select: { id: true, tipo: true, valor: true, conta_bancaria_id: true },
+      })
+      await reverseLancamentosBalance(tx, lancamentos)
       await tx.lancamento.deleteMany({ where: { conta_pagar_id: { in: contaIds } } })
       await tx.contaPagar.deleteMany({ where: { id: { in: contaIds } } })
+      lancamentosRemovidos = lancamentos
+      contasRemovidas = contaIds
     }
   }
 
@@ -119,6 +137,14 @@ async function excluirPedidoCompraInTx(
         entity_id: Number(pedidoCompraId),
         detail: {
           itens_removidos: itensRemovidos,
+          forcado: force,
+          contas_pagar_removidas: contasRemovidas,
+          lancamentos_removidos: lancamentosRemovidos.map((l) => ({
+            id: l.id,
+            tipo: l.tipo,
+            valor: Number(l.valor),
+            conta_bancaria_id: l.conta_bancaria_id,
+          })),
         },
       },
     })

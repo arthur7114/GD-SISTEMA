@@ -6,6 +6,8 @@ import { parseDateOnlyInput } from "@/lib/date-only"
 import { BudgetSnapshotService } from "@/services/budget-snapshot.service"
 import { syncObraReceivables } from "@/actions/financeiro/receivables/sync-obra-receivables"
 import { syncObraPayables } from "@/actions/financeiro/payables/sync-obra-payables"
+import { notifyContaPagarCriadaById, notifyContaReceberCriadaById } from "@/lib/email/notifications"
+import { dataConclusaoAoFinalizar, efeitosDaFinalizacao } from "@/app/obras/lib/finalizacao"
 
 type Id = number | string
 
@@ -116,6 +118,10 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
     return { ok: false as const, status: 404, code: "OBRA_NAO_ENCONTRADA", message: "Obra não encontrada." }
   }
 
+  // Ids das contas auto-geradas, para notificar após o commit (fora da transação).
+  let createdReceivableIds: number[] = []
+  let createdPayableIds: number[] = []
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       /* ================= OBRA ================= */
@@ -125,8 +131,7 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
         updatedBy: { connect: { id: Number(userId) } },
       }
 
-      let shouldClosePedidos = false
-      let shouldForceFinalizationStatuses = false
+      let finalizandoAgora = false
       let shouldSyncBudgetSnapshot = false
 
       if (payload.obra) {
@@ -184,14 +189,18 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
         const nextStatus = obraData.status ?? oldStatus
         const isFinalizingNow = nextStatus === ObraStatus.FINALIZADO && oldStatus !== ObraStatus.FINALIZADO
 
-        // Se mandou data explicita, usa
+        // Data escolhida no diálogo; sem ela, a que ficou gravada (obra reaberta e
+        // finalizada de novo não perde a data); sem nenhuma, hoje.
         if (isFinalizingNow) {
           const explicitConclusionDate = payload.obra.data_conclusao
-          obraData.data_conclusao = explicitConclusionDate ? parseDateOnlyInput(explicitConclusionDate) : new Date()
-          shouldForceFinalizationStatuses = true
-          shouldClosePedidos = true
+          obraData.data_conclusao = dataConclusaoAoFinalizar(
+            explicitConclusionDate ? parseDateOnlyInput(explicitConclusionDate) : null,
+            obra.data_conclusao,
+            new Date()
+          )
+          finalizandoAgora = true
         }
-        // Se NÃO mandou data, mas está mudando para FINALIZADO agora (e não estava antes), auto-set
+        // Fora da finalização, a data só muda quando vem no payload (edição das datas).
         else if (payload.obra.data_conclusao !== undefined) {
           const dConclusao = payload.obra.data_conclusao
           obraData.data_conclusao = parseOptionalDateOnly(dConclusao)
@@ -223,11 +232,6 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
         if (quitacaoStatus) obraData.status_pagamento_quitacao = quitacaoStatus
       }
 
-      if (shouldForceFinalizationStatuses) {
-        obraData.status_pagamento_entrada = PagamentoStatus.EFETUADO
-        obraData.status_pagamento_quitacao = PagamentoStatus.EFETUADO
-      }
-
       console.log("ObraData final updateObraDB:", obraData)
 
       await tx.obras.update({
@@ -240,8 +244,8 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
       }
 
       if (payload.financeiro || payload.obra?.data_contrato || payload.obra?.data_criacao) {
-        await syncObraReceivables(tx, id, Number(userId))
-        await syncObraPayables(tx, id, Number(userId))
+        createdReceivableIds = await syncObraReceivables(tx, id, Number(userId))
+        createdPayableIds = await syncObraPayables(tx, id, Number(userId))
       }
 
       /* ================= IMAGENS ================= */
@@ -307,14 +311,53 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
         }
       }
 
-      if (shouldClosePedidos) {
-        await tx.pedido_compra.updateMany({
-          where: {
-            obra_id: id,
-            status: { not: PedidoCompraStatus.CANCELADO },
+      /* ================= FINALIZAÇÃO ================= */
+      // Aplica sobre o estado já salvo acima, com a mesma regra que o diálogo
+      // de finalizar mostra na tela (efeitosDaFinalizacao).
+      if (finalizandoAgora) {
+        const atual = await tx.obras.findUniqueOrThrow({
+          where: { id },
+          select: {
+            pagamento_entrada: true,
+            forma_pagamento_entrada: true,
+            status_pagamento_entrada: true,
+            pagamento_quitacao: true,
+            forma_pagamento_quitacao: true,
+            status_pagamento_quitacao: true,
+            pedidos_compra: { select: { id: true, status: true } },
           },
-          data: { status: PedidoCompraStatus.ENTREGUE },
         })
+
+        const efeitos = efeitosDaFinalizacao({
+          entrada: {
+            valor: Number(atual.pagamento_entrada ?? 0),
+            forma: atual.forma_pagamento_entrada,
+            status: atual.status_pagamento_entrada,
+          },
+          quitacao: {
+            valor: Number(atual.pagamento_quitacao ?? 0),
+            forma: atual.forma_pagamento_quitacao,
+            status: atual.status_pagamento_quitacao,
+          },
+          // O valor não entra na regra, só no aviso da tela.
+          pedidos: atual.pedidos_compra.map((pedido) => ({ id: pedido.id, status: pedido.status, valor: 0 })),
+        })
+
+        if (efeitos.pagamentos.length > 0) {
+          const pagamentos: Prisma.obrasUpdateInput = {}
+          for (const pagamento of efeitos.pagamentos) {
+            if (pagamento.parcela === "entrada") pagamentos.status_pagamento_entrada = PagamentoStatus.EFETUADO
+            else pagamentos.status_pagamento_quitacao = PagamentoStatus.EFETUADO
+          }
+          await tx.obras.update({ where: { id }, data: pagamentos })
+        }
+
+        if (efeitos.pedidos.length > 0) {
+          await tx.pedido_compra.updateMany({
+            where: { obra_id: id, id: { in: efeitos.pedidos.map((pedido) => pedido.id) } },
+            data: { status: PedidoCompraStatus.ENTREGUE },
+          })
+        }
       }
 
       await tx.auditLog.create({
@@ -329,6 +372,10 @@ export async function updateObraDB(obraId: Id, payload: UpdateObraPayload, userI
 
       return { id }
     })
+
+    // Notifica as contas auto-geradas após o commit (fire-and-forget).
+    for (const cId of createdReceivableIds) await notifyContaReceberCriadaById(cId)
+    for (const cId of createdPayableIds) await notifyContaPagarCriadaById(cId)
 
     return { ok: true, status: 200, data: result }
   } catch (err: unknown) {

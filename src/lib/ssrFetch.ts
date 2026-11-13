@@ -20,8 +20,7 @@ export async function ssrJSON<T>(path: string, init?: RequestInit) {
     ...init,
     headers: {
       ...(init?.headers || {}),
-      cookie: cookieHeader,
-      "x-internal-ssr": "1", // sinal p/ middleware liberar
+      cookie: cookieHeader
     },
   }
 

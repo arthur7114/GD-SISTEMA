@@ -45,13 +45,30 @@ export async function DELETE(req: Request) {
             )
         }
 
-        const blockedIds = payables
-            .filter((payable) => Number(payable.valor_pago) > 0 || payable.lancamentos.length > 0 || payable.pedido_compra_id !== null)
-            .map((payable) => payable.id)
+        // Um motivo por conta: a mensagem genérica obrigava a abrir uma a uma
+        // para descobrir qual era o problema.
+        const blocked = payables
+            .map((payable) => {
+                if (payable.pedido_compra_id !== null) {
+                    return { id: payable.id, motivo: "Conta de pedido de compra — use Estornar integração no pedido." }
+                }
+                if (Number(payable.valor_pago) > 0) {
+                    return { id: payable.id, motivo: "Tem pagamento registrado — estorne o pagamento primeiro." }
+                }
+                if (payable.lancamentos.length > 0) {
+                    return { id: payable.id, motivo: "Tem lançamento vinculado." }
+                }
+                return null
+            })
+            .filter((item): item is { id: number; motivo: string } => item !== null)
 
-        if (blockedIds.length > 0) {
+        if (blocked.length > 0) {
             return NextResponse.json(
-                { error: "Existem contas com baixa parcial, lançamentos ou vínculo operacional.", rejectedIds: blockedIds },
+                {
+                    error: `${blocked.length} de ${payables.length} conta(s) não podem ser excluídas.`,
+                    rejectedIds: blocked.map((item) => item.id),
+                    rejected: blocked,
+                },
                 { status: 400 }
             )
         }

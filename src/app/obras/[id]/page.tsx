@@ -14,7 +14,10 @@ import type { ImgItem } from "@/app/obras/_sections/ObsImagens"
 import { listarComponentesDB } from "@/actions/componentes-db/componentes-db"
 import { listarMateriaisGerais, listarTelhas } from "@/actions/materiais-db/materiais-db"
 import { detalharObraDB, AppError } from "@/actions/obras/detalhar-obra"
+import { listarAcrescimosObra } from "@/actions/obras/acrescimos"
+import { carregarSaldoQuitacao } from "@/services/ordem-servico/carregar-ordem-servico"
 import { ssrJSON } from "@/lib/ssrFetch"
+import { extractLogradouro } from "../lib/endereco-obra"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -230,6 +233,8 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
     fornecedoresAndaimesJson,
     equipesJson,
     cidadesRaw,
+    acrescimos,
+    saldoQuitacao,
   ] = await Promise.all([
     ssrJSON<any>("/api/tipos-obra?page=1&pageSize=100"),
     listarComponentesDB(),
@@ -240,6 +245,8 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
     ssrJSON<any>("/api/fornecedores?tipo=andaimes"),
     ssrJSON<any>("/api/equipes?page=1&pageSize=200"),
     ssrJSON<any>("/api/cidades"),
+    listarAcrescimosObra(obraId),
+    carregarSaldoQuitacao(obraId),
   ])
 
   const cidades = normalizeCidades(cidadesRaw)
@@ -291,7 +298,10 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
       cidade: cidadeNomeFinal || "",
     },
     endereco: {
-      logradouro: obraDTO.endereco,
+      logradouro: extractLogradouro(obraDTO.endereco, {
+        bairro: (dto as any)?.cliente?.bairro ?? "",
+        cidade: cidadeNomeFinal || "",
+      }),
       bairro: (dto as any)?.cliente?.bairro ?? "",
       cidade: cidadeNomeFinal || "",
       mapsUrl: obraDTO.mapsUrl,
@@ -369,6 +379,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
         status: mapStatusPagamento(finDTO?.quitacao?.status),
       },
     },
+    acrescimos,
   }
 
   const execucaoInit = (dto as any)?.ordemServico
@@ -426,6 +437,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
       equipesList={equipesList}
       anexosInit={anexosInit}
       financeiroInit={financeiroInit}
+      saldoQuitacao={saldoQuitacao}
       execucaoInit={execucaoInit}
       cidades={cidades}
       ordemServicoId={ordemServicoId}

@@ -7,7 +7,8 @@ import { ChevronDown, Loader2, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { revertPayable } from "@/actions/financeiro/payables/revert"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { ContaAnexos } from "@/components/financeiro/ContaAnexos"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -45,7 +46,7 @@ const shellClassName =
 
 const panelClassName = "rounded-xl border border-[#ece6db] bg-[#faf8f3]"
 const fieldClassName =
-    "h-9 rounded-lg border-[#d9d3c8] bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
+    "h-9 rounded-lg border-input bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
 const labelClassName = "text-sm font-medium text-[#2c201b]"
 
 function toInputDate(value?: string | null) {
@@ -79,8 +80,16 @@ export default function PayableEditorDialog({
     onSuccess,
     onRequestPay,
 }: Props) {
+    const { data: session } = useSession()
+    const roles = ((session?.user as { roles?: unknown[] } | undefined)?.roles ?? []).map((r) => String(r).toUpperCase())
+    const isAdminOrDev = roles.includes("ADMIN") || roles.includes("DEV")
+
     const isEdit = Boolean(item)
-    const isEditable = !item || canEdit(item.status)
+    const isLockedStatus = Boolean(item) && !canEdit(item!.status)
+    const [adminEditUnlocked, setAdminEditUnlocked] = useState(false)
+    const isEditable = (!item || canEdit(item.status)) || (isAdminOrDev && adminEditUnlocked)
+    const isPaidSafeEdit = Boolean(item) && item!.status === "PAGO" && !isEditable
+    const safeEditable = isEditable || isPaidSafeEdit
     const [descricao, setDescricao] = useState("")
     const [valor, setValor] = useState<number | null>(null)
     const [dataEmissao, setDataEmissao] = useState("")
@@ -132,6 +141,7 @@ export default function PayableEditorDialog({
         setHistoryOpen(false)
         setConfirmRevertId(null)
         setConfirmDelete(false)
+        setAdminEditUnlocked(false)
         if (!canEdit(item.status)) {
             fetch(`/api/financeiro/payables/${item.id}`)
                 .then((r) => r.json())
@@ -157,31 +167,36 @@ export default function PayableEditorDialog({
     )
 
     const canSubmit = useMemo(() => {
-        if (!isEditable || !descricao.trim() || valor == null || valor <= 0 || !dataEmissao || !categoriaId) return false
+        if (!safeEditable || !descricao.trim() || valor == null || valor <= 0 || !dataEmissao || !categoriaId) return false
         if (isEdit) return Boolean(dataVencimento)
         if (isInstallmentMode) return Number(totalParcelas) >= 2 && Boolean(primeiroVencimento)
         return Boolean(dataVencimento)
-    }, [categoriaId, dataEmissao, dataVencimento, descricao, isEdit, isEditable, isInstallmentMode, primeiroVencimento, totalParcelas, valor])
+    }, [categoriaId, dataEmissao, dataVencimento, descricao, isEdit, isInstallmentMode, primeiroVencimento, safeEditable, totalParcelas, valor])
 
     const statusColor = item ? statusDotClassName[getStatusColor(item.status)] : statusDotClassName.amber
 
-    const { data: session } = useSession()
-    const roles = ((session?.user as { roles?: unknown[] } | undefined)?.roles ?? []).map((r) => String(r).toUpperCase())
-    const isAdminOrDev = roles.includes("ADMIN") || roles.includes("DEV")
-
     const isPurchaseOrderPayable = Boolean(item?.pedido_compra_id || item?.pedido_compra)
+    // Conta de pedido que já recebeu pagamento: estornar devolve o valor ao saldo da
+    // conta bancária e cancela os lançamentos. Fica restrito a ADMIN/DEV.
+    const reversalHasFinancialImpact = Boolean(
+        item && isPurchaseOrderPayable && (Number(item.valor_pago) > 0 || lancamentos.length > 0)
+    )
     const canDelete = Boolean(
         item &&
         (
             isPurchaseOrderPayable
-                ? item.status !== "CANCELADO"
+                ? item.status !== "CANCELADO" && (!reversalHasFinancialImpact || isAdminOrDev)
                 : Number(item.valor_pago) === 0 &&
                     lancamentos.length === 0 &&
                     canEdit(item.status)
         )
     )
     const deleteActionLabel = isPurchaseOrderPayable ? "Estornar integração" : "Excluir conta"
-    const confirmDeleteLabel = isPurchaseOrderPayable ? "Confirmar estorno?" : "Excluir permanentemente?"
+    const confirmDeleteLabel = isPurchaseOrderPayable
+        ? reversalHasFinancialImpact
+            ? `Estornar ${formatCurrency(Number(item?.valor_pago ?? 0))} já pagos e devolver ao saldo da conta?`
+            : "Confirmar estorno?"
+        : "Excluir permanentemente?"
     const deletingLabel = isPurchaseOrderPayable ? "Estornando..." : "Excluindo..."
 
     async function handleSubmit() {
@@ -245,7 +260,8 @@ export default function PayableEditorDialog({
         if (!force && !confirmDelete) return
         setDeleting(true)
         try {
-            const res = await fetch(`/api/financeiro/payables/${item.id}${force ? "?force=1" : ""}`, { method: "DELETE" })
+            const query = force ? "?force=1" : reversalHasFinancialImpact ? "?estornar=1" : ""
+            const res = await fetch(`/api/financeiro/payables/${item.id}${query}`, { method: "DELETE" })
             const body = await res.json().catch(() => ({}))
             if (!res.ok) {
                 throw new Error(body.error || "Falha ao excluir conta")
@@ -285,12 +301,12 @@ export default function PayableEditorDialog({
                 <div className="flex max-h-[90vh] flex-col">
                     <div className="flex items-start justify-between border-b border-[#e7e0d4] px-5 py-4">
                         <div className="space-y-1">
-                            <h2 className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
+                            <DialogTitle className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">
                                 {isEdit ? "Conta a pagar" : "Nova conta a pagar"}
-                            </h2>
-                            <p className="text-sm text-[#6f6556]">
+                            </DialogTitle>
+                            <DialogDescription className="text-sm text-[#6f6556]">
                                 {isEdit ? "Atualize os dados do lançamento financeiro." : "Cadastre a conta manualmente."}
-                            </p>
+                            </DialogDescription>
                         </div>
 
                         <button
@@ -337,9 +353,32 @@ export default function PayableEditorDialog({
                         ) : null}
 
                         {item && !isEditable ? (
-                            <div className="rounded-lg border border-[#ddd7cc] bg-[#faf8f4] px-3 py-2 text-sm text-[#6f6556]">
-                                Conta encerrada em modo leitura. Para alterar, ajuste o status no fluxo apropriado.
+                            <div className="flex flex-col gap-2 rounded-lg border border-[#ddd7cc] bg-[#faf8f4] px-3 py-2 text-sm text-[#6f6556] sm:flex-row sm:items-center sm:justify-between">
+                                <span>Conta encerrada em modo leitura. Para alterar, ajuste o status no fluxo apropriado.</span>
+                                {isAdminOrDev ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setAdminEditUnlocked(true)}
+                                        className="h-8 shrink-0 rounded-md border-[#ddd7cc] bg-white px-3 text-xs text-[#8F3F37] hover:bg-[#fef2f2]"
+                                    >
+                                        Editar mesmo assim (admin)
+                                    </Button>
+                                ) : null}
                             </div>
+                        ) : null}
+
+                        {item && isLockedStatus && adminEditUnlocked ? (
+                            <div className="rounded-lg border border-[#e7c9a3] bg-[#fdf4e7] px-3 py-2 text-sm text-[#8a5b12]">
+                                Edição administrativa desbloqueada para uma conta {getStatusLabel(item.status).toLowerCase()}. As alterações são registradas em auditoria.
+                            </div>
+                        ) : null}
+
+                        {item && isPaidSafeEdit ? (
+                            <p className="rounded-lg border border-[#E8D9BC] bg-[#FFF9EE] px-3 py-2 text-xs text-[#6B5D52]">
+                                Conta paga: descrição, fornecedor, categoria, centro de custo e observações podem ser corrigidos (com registro em auditoria). Valor e datas ficam protegidos.
+                            </p>
                         ) : null}
 
                         {/* Payment history — shown when conta is PAGO or PARCIAL */}
@@ -386,7 +425,7 @@ export default function PayableEditorDialog({
                                                                     variant="ghost"
                                                                     onClick={() => setConfirmRevertId(null)}
                                                                     disabled={isReverting}
-                                                                    className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                                                    className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                                                 >
                                                                     Cancelar
                                                                 </Button>
@@ -395,7 +434,7 @@ export default function PayableEditorDialog({
                                                                     size="sm"
                                                                     onClick={() => handleRevert(lancamento.id)}
                                                                     disabled={isReverting}
-                                                                    className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                                                    className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                                                 >
                                                                     {isReverting ? <Loader2 className="size-3 animate-spin" /> : "Confirmar estorno"}
                                                                 </Button>
@@ -483,7 +522,7 @@ export default function PayableEditorDialog({
                                     value={descricao}
                                     onChange={(event) => setDescricao(event.target.value)}
                                     className={fieldClassName}
-                                    disabled={!isEditable || submitting}
+                                    disabled={!safeEditable || submitting}
                                 />
                             </div>
 
@@ -495,8 +534,8 @@ export default function PayableEditorDialog({
                                     items={supplierItems}
                                     placeholder="Selecionar fornecedor"
                                     searchPlaceholder="Buscar fornecedor"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
-                                    disabled={!isEditable || submitting}
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
+                                    disabled={!safeEditable || submitting}
                                 />
                             </div>
 
@@ -508,8 +547,8 @@ export default function PayableEditorDialog({
                                     items={categoryItems}
                                     placeholder="Selecionar categoria"
                                     searchPlaceholder="Buscar categoria"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
-                                    disabled={!isEditable || submitting}
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
+                                    disabled={!safeEditable || submitting}
                                 />
                             </div>
 
@@ -532,8 +571,8 @@ export default function PayableEditorDialog({
                                     items={centroCustoItems}
                                     placeholder="Selecionar centro de custo"
                                     searchPlaceholder="Buscar centro de custo"
-                                    className="h-9 rounded-lg border-[#d9d3c8] text-sm text-[#2c201b] shadow-none"
-                                    disabled={!isEditable || submitting}
+                                    className="h-9 rounded-lg border-input text-sm text-[#2c201b] shadow-none"
+                                    disabled={!safeEditable || submitting}
                                 />
                             </div>
 
@@ -568,10 +607,17 @@ export default function PayableEditorDialog({
                                     onChange={(event) => setObservacoes(event.target.value)}
                                     rows={4}
                                     placeholder="Observações internas do lançamento"
-                                    className="rounded-lg border-[#d9d3c8] bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
-                                    disabled={!isEditable || submitting}
+                                    className="rounded-lg border-input bg-white text-sm text-[#2c201b] shadow-none focus-visible:ring-[#393316]/15"
+                                    disabled={!safeEditable || submitting}
                                 />
                             </div>
+
+                            {item?.anexos ? (
+                                <div className="space-y-1.5 md:col-span-2">
+                                    <Label className={labelClassName}>Anexos</Label>
+                                    <ContaAnexos anexos={item.anexos} />
+                                </div>
+                            ) : null}
                         </div>
                     </div>
 
@@ -588,7 +634,7 @@ export default function PayableEditorDialog({
                                             variant="ghost"
                                             onClick={() => setConfirmDelete(false)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                            className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                         >
                                             Cancelar
                                         </Button>
@@ -597,7 +643,7 @@ export default function PayableEditorDialog({
                                             size="sm"
                                             onClick={() => handleDelete()}
                                             disabled={deleting}
-                                            className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                            className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                         >
                                             {deleting ? <Loader2 className="size-3 animate-spin" /> : isPurchaseOrderPayable ? "Estornar" : "Excluir"}
                                         </Button>
@@ -616,6 +662,15 @@ export default function PayableEditorDialog({
                                 )
                             ) : null}
 
+                            {/* Sem permissão para estornar: explica em vez de sumir com a ação */}
+                            {item && !canDelete && !isAdminOrDev && reversalHasFinancialImpact ? (
+                                <p className="max-w-sm text-xs text-[#6f6556]">
+                                    Esta conta já tem pagamento registrado. Estornar devolveria{" "}
+                                    {formatCurrency(Number(item.valor_pago))} ao saldo da conta bancária — peça a um
+                                    administrador.
+                                </p>
+                            ) : null}
+
                             {/* Força-exclusão (ADMIN/DEV): disponível mesmo paga/integrada */}
                             {item && isAdminOrDev && !canDelete ? (
                                 confirmForce ? (
@@ -629,7 +684,7 @@ export default function PayableEditorDialog({
                                             variant="ghost"
                                             onClick={() => setConfirmForce(false)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md px-2 text-xs text-[#6f6556]"
+                                            className="h-11 rounded-md px-3 text-sm text-[#6f6556]"
                                         >
                                             Cancelar
                                         </Button>
@@ -638,7 +693,7 @@ export default function PayableEditorDialog({
                                             size="sm"
                                             onClick={() => handleDelete(true)}
                                             disabled={deleting}
-                                            className="h-7 rounded-md bg-[#8F3F37] px-2 text-xs text-white hover:bg-[#7a332c]"
+                                            className="h-11 rounded-md bg-[#8F3F37] px-3 text-sm text-white hover:bg-[#7a332c]"
                                         >
                                             {deleting ? <Loader2 className="size-3 animate-spin" /> : "Excluir definitivo"}
                                         </Button>

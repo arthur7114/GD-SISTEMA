@@ -6,8 +6,6 @@ import {
   Plus,
   MoreVertical,
   Calendar,
-  TrendingDown,
-  TrendingUp,
   ShoppingCart,
   ExternalLink,
   Trash2,
@@ -33,7 +31,9 @@ import { deletePedidoCompra } from "@/actions/pedido_compra/delete-pedido-compra
 import { cancelPedidoCompra } from "@/actions/pedido_compra/cancel-pedido-compra"
 
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
-import { formatMoney, formatDateBR, calcVariancePercent, formatPedidoId } from "@/lib/pedido-compra-utils"
+import { formatMoney, formatDateBR, formatPedidoId } from "@/lib/pedido-compra-utils"
+import { getPedidoFinanceBadgeClass, getPedidoFinanceLabel } from "@/lib/pedido-compra-finance"
+import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
 type Props = {
   pedidos: PedidoCompraVM[]
@@ -195,7 +195,7 @@ export function PedidoCompraCardSection({
                   router.push("/pedido_compra")
                 }}
               >
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Abrir pedido</span>
               </Button>
             </h2>
 
@@ -236,7 +236,6 @@ export function PedidoCompraCardSection({
                   <th className="text-left p-4 font-medium text-sm">Categoria</th>
                   <th className="text-left p-4 font-medium text-sm">Status</th>
                   <th className="text-left p-4 font-medium text-sm">Valor do pedido</th>
-                  <th className="text-left p-4 font-medium text-sm">Valor Realizado</th>
                   <th className="text-left p-4 font-medium text-sm">Entrega</th>
                   <th className="text-left p-4 font-medium text-sm">Integração</th>
                   <th className="w-12"></th>
@@ -255,24 +254,21 @@ export function PedidoCompraCardSection({
                   const statusStr = String(status).toUpperCase()
 
                   const valorPedido = getPedidoCompraValorPedido(p as any)
-                  const realizado =
-                    (p as any)?.valorRealizado ?? (p as any)?.valor_realizado ?? (p as any)?.valores?.realizado
 
                   const entrega = (p as any)?.dataEntrega ?? (p as any)?.data_entrega ?? (p as any)?.entrega?.data
 
                   const fornecedor =
                     String((p as any)?.fornecedorNome ?? (p as any)?.fornecedor?.nome ?? "—").trim() || "—"
 
-                  const variance = calcVariancePercent(valorPedido, realizado)
-
-                  const integrado =
-                    Boolean((p as any)?.integrado) ||
-                    Boolean((p as any)?.integrated) ||
-                    Boolean((p as any)?.isIntegrated) ||
-                    false
-
-                  const varianceIsPositive = typeof variance === "number" && variance > 0
-                  const varianceIsNegative = typeof variance === "number" && variance < 0
+                  // Usa o campo canônico, o mesmo da lista de pedidos. A versão
+                  // anterior tentava três nomes por coerção e caía em "Não integrado"
+                  // quando nenhum batia — pedido pago aparecia como pendente na obra,
+                  // que é o caminho direto para comprar madeira duas vezes.
+                  const integracaoStatus = ((p as any)?.financeiro_integracao_status ??
+                    (p as any)?.financeiroIntegracaoStatus ??
+                    ((p as any)?.integrado || (p as any)?.integrated || (p as any)?.isIntegrated
+                      ? "INTEGRADO"
+                      : null)) as PedidoFinanceIntegrationStatus | null
 
                   const isProcessing = processingId === id
                   const canDelete = ["RASCUNHO", "PENDENTE", "CANCELADO"].includes(statusStr)
@@ -314,35 +310,6 @@ export function PedidoCompraCardSection({
                       </td>
 
                       <td className="p-4">
-                        {realizado != null && String(realizado) !== "" ? (
-                          <div className="space-y-1">
-                            <div className="text-sm font-medium">{formatMoney(realizado)}</div>
-
-                            {variance != null && (
-                              <div
-                                className={[
-                                  "flex items-center gap-1 text-xs",
-                                  varianceIsPositive ? "text-red-600" : "",
-                                  varianceIsNegative ? "text-green-600" : "",
-                                  !varianceIsPositive && !varianceIsNegative ? "text-muted-foreground" : "",
-                                ].join(" ")}
-                              >
-                                {varianceIsPositive ? (
-                                  <TrendingUp className="w-3 h-3" />
-                                ) : varianceIsNegative ? (
-                                  <TrendingDown className="w-3 h-3" />
-                                ) : null}
-
-                                {Math.abs(variance).toFixed(1)}%
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">-</span>
-                        )}
-                      </td>
-
-                      <td className="p-4">
                         {entrega ? (
                           <div className="flex items-center gap-2 text-sm">
                             <Calendar className="w-4 h-4 text-muted-foreground" />
@@ -354,15 +321,9 @@ export function PedidoCompraCardSection({
                       </td>
 
                       <td className="p-4">
-                        {integrado ? (
-                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                            Integrado
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="bg-gray-50 text-gray-500 border-gray-200">
-                            Não integrado
-                          </Badge>
-                        )}
+                        <Badge variant="outline" className={getPedidoFinanceBadgeClass(integracaoStatus)}>
+                          {getPedidoFinanceLabel(integracaoStatus)}
+                        </Badge>
                       </td>
 
                       <td className="p-4">
@@ -372,7 +333,7 @@ export function PedidoCompraCardSection({
                         >
                           <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                              <MoreVertical className="w-4 h-4" />
+                              <MoreVertical className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                             </Button>
                           </DropdownMenuTrigger>
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useRef, useState } from "react"
 import {
   Hammer,
   User,
@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner"
 
 import { Card, CardContent } from "@/components/ui/card"
+import CopyLinkButton from "@/components/ui/CopyLinkButton"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -28,16 +29,20 @@ import { calculateLShapeArea } from "@/lib/l-shape-area"
 import type { ObraInfosVM, ObraStatus } from "../lib/types"
 import { StatusSelect, type StatusOption } from "@/components/ui/StatusSelect"
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
-import { Calendar } from "@/components/ui/calendar"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { format } from "date-fns"
-import { ptBR } from "date-fns/locale"
-import { useState } from "react"
+import type { CobrancaCartao } from "@/services/ordem-servico/ordem-servico-dados"
+import { composeEnderecoObra } from "../lib/endereco-obra"
+import type { EfeitosDaFinalizacao } from "../lib/finalizacao"
+import FinalizarObraDialog from "./FinalizarObraDialog"
 
 type Option = { value: string; label: string }
 
@@ -48,24 +53,34 @@ type Props = {
   tiposObraOptions: Option[]
   telhaOptions: Option[]
   onEditCliente: () => void
+  obraId?: number | null
+  /** Troca o status direto na tela de visualização, sem entrar em "Editar". */
+  onQuickStatusChange?: (status: ObraStatus, dataConclusao: string | null) => Promise<void>
+  /** Gravando a troca rápida (ou o "Desfazer" do aviso): o selo mostra "Salvando…". */
+  savingStatus?: boolean
+  /** O que muda ao finalizar, pela mesma regra que o servidor aplica. */
+  efeitosFinalizacao?: EfeitosDaFinalizacao
+  /** Quitação no cartão ainda não passada: vira aviso forte no diálogo de finalizar. */
+  cartaoPendente?: CobrancaCartao | null
 }
 
+// Tons das semânticas do guia (brand.md), com texto e fundo a 4,5:1 ou mais.
+// Execução e Finalizado dividem o verde, como na lista de obras; o ícone separa.
 const STATUS_OPTIONS: StatusOption<ObraStatus>[] = [
-  { label: "Assinatura de contrato", value: "Assinatura de contrato", color: "purple", icon: FileCheck },
-  { label: "Aguardando validação técnica", value: "Aguardando validação técnica", color: "amber", icon: Wrench },
-  { label: "Compras", value: "Compras", color: "blue", icon: ShoppingCart },
-  { label: "À iniciar", value: "À iniciar", color: "zinc", icon: PlayCircle },
+  { label: "Assinatura de contrato", value: "Assinatura de contrato", color: "stone", icon: FileCheck },
+  { label: "Aguardando validação técnica", value: "Aguardando validação técnica", color: "yellow", icon: Wrench },
+  { label: "Compras", value: "Compras", color: "amber", icon: ShoppingCart },
+  { label: "À iniciar", value: "À iniciar", color: "sky", icon: PlayCircle },
   { label: "Execução", value: "Execução", color: "emerald", icon: Hammer },
-  { label: "Aguardando pagamento", value: "Aguardando pagamento", color: "yellow", icon: CreditCard },
+  { label: "Aguardando pagamento", value: "Aguardando pagamento", color: "orange", icon: CreditCard },
   { label: "Pendência", value: "Pendência", color: "red", icon: AlertTriangle },
-  { label: "Finalizado", value: "Finalizado", color: "green", icon: CheckCircle2 },
+  { label: "Finalizado", value: "Finalizado", color: "emerald", icon: CheckCircle2 },
 ]
 
 const inputClass =
   "h-9 border-0 bg-cinza rounded-xl px-3 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
 
 const labelText = "text-neutral-700 text-sm font-medium"
-const valueText = "text-neutral-800 text-sm font-normal tabular-nums tracking-tight"
 
 function parseDateValue(value: string | null | undefined): Date | null {
   if (!value) return null
@@ -95,6 +110,11 @@ export default function InfosGerais({
   tiposObraOptions,
   telhaOptions,
   onEditCliente,
+  obraId,
+  onQuickStatusChange,
+  savingStatus = false,
+  efeitosFinalizacao,
+  cartaoPendente,
 }: Props) {
   const dims = useMemo(
     () => ({
@@ -119,29 +139,57 @@ export default function InfosGerais({
 
   const [isConclusionModalOpen, setIsConclusionModalOpen] = useState(false)
   const [conclusionDate, setConclusionDate] = useState<Date | undefined>(new Date())
+  // Status escolhido ao sair de "Finalizado", esperando a confirmação de reabrir.
+  const [reabrirPara, setReabrirPara] = useState<ObraStatus | null>(null)
+  const statusTriggerRef = useRef<HTMLButtonElement>(null)
+
+  // Fora da edição, o status grava na hora; na edição, entra no "Salvar" como antes.
+  const quickStatus = !isEditing && !!onQuickStatusChange && !!obraId
+
+  const applyStatus = async (status: ObraStatus, dataConclusao: string | null) => {
+    if (isEditing || !onQuickStatusChange) {
+      onChange(status === "Finalizado" ? { status, dataConclusao } : { status })
+      return
+    }
+    await onQuickStatusChange(status, dataConclusao)
+  }
 
   const handleStatusChange = (newStatus: ObraStatus) => {
-    if (newStatus === "Finalizado" && value.status !== "Finalizado") {
-      setConclusionDate(new Date())
+    if (newStatus === value.status) return
+    if (newStatus === "Finalizado") {
+      // Obra reaberta e finalizada de novo volta com a data que já estava gravada.
+      setConclusionDate(parseDateValue(value.dataConclusao) ?? new Date())
       setIsConclusionModalOpen(true)
+    } else if (quickStatus && value.status === "Finalizado") {
+      // Reabrir com um toque era fácil demais: pede confirmação.
+      setReabrirPara(newStatus)
     } else {
-      onChange({ status: newStatus })
+      void applyStatus(newStatus, null)
     }
   }
 
   const confirmConclusion = () => {
-    onChange({
-      status: "Finalizado",
-      dataConclusao: conclusionDate ? format(conclusionDate, "yyyy-MM-dd") : null,
-    })
     setIsConclusionModalOpen(false)
+    void applyStatus("Finalizado", conclusionDate ? format(conclusionDate, "yyyy-MM-dd") : null)
   }
+
+  const confirmarReabertura = () => {
+    const status = reabrirPara
+    setReabrirPara(null)
+    if (status) void applyStatus(status, null)
+  }
+
+  const dataConclusaoGravada = parseDateValue(value.dataConclusao)
 
   const handleCopyClientInfo = async () => {
     const text = [
       value.cliente?.nome,
       value.cliente?.telefone,
-      value.endereco?.logradouro,
+      composeEnderecoObra({
+        logradouro: value.endereco?.logradouro,
+        bairro: value.endereco?.bairro,
+        cidade: value.endereco?.cidade,
+      }),
       value.endereco?.mapsUrl
     ].filter(Boolean).join("\n")
 
@@ -172,7 +220,7 @@ export default function InfosGerais({
               {isEditing ? (
                 <div className="flex flex-col gap-2">
                   <Input
-                    className="text-2xl font-bold h-auto py-2 px-0 border-0 border-b border-marromClaro/50 rounded-none focus-visible:ring-0 focus-visible:border-marromEscuro bg-transparent placeholder:text-muted-foreground/50"
+                    className="text-2xl font-bold h-auto py-2 px-0 border-0 border-b border-input rounded-none focus-visible:ring-0 focus-visible:border-marromEscuro bg-transparent placeholder:text-muted-foreground/50"
                     value={value.titulo ?? ""}
                     placeholder="Nome do Cliente [Bairro - Cidade]"
                     onChange={(e) => onChange({ titulo: e.target.value ?? "" })}
@@ -192,9 +240,19 @@ export default function InfosGerais({
                 </div>
               ) : (
                 <div>
-                  <h1 className="text-2xl font-bold text-marromEscuro leading-tight">
-                    {value.titulo || "Sem título definido"}
-                  </h1>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-2xl font-bold text-marromEscuro leading-tight">
+                      {value.titulo || "Sem título definido"}
+                    </h1>
+                    {obraId && obraId > 0 ? (
+                      <div className="flex items-center gap-1">
+                        <span className="bg-secondary text-secondary-foreground inline-flex items-center rounded-md border px-2.5 py-0.5 text-sm font-normal">
+                          ID: {obraId}
+                        </span>
+                        <CopyLinkButton value={String(obraId)} label="Copiar ID da obra" />
+                      </div>
+                    ) : null}
+                  </div>
                   <p className="text-muted-foreground text-sm mt-1 flex items-center gap-2">
                     <Hammer className="w-3 h-3" />
                     {value.tipoObra || "Tipo não informado"}
@@ -204,14 +262,24 @@ export default function InfosGerais({
             </div>
 
             <div className="flex flex-col items-end gap-2 min-w-[200px]">
-              <Label className="text-xs font-medium text-muted-foreground">Status Atual</Label>
+              {/* Rótulo sem controle próprio: nomeia o selo via aria-labelledby. */}
+              <span id="obra-status-rotulo" className="text-xs font-medium text-muted-foreground">
+                Status Atual
+              </span>
               <StatusSelect<ObraStatus>
                 options={STATUS_OPTIONS}
                 value={value.status ?? null}
                 onChange={handleStatusChange}
-                mode={isEditing ? "dynamic" : "static"}
+                mode={isEditing || quickStatus ? "dynamic" : "static"}
                 staticVariant="badge"
                 size="lg"
+                align="end"
+                // 8 opções: sem busca, para o teclado do celular não cobrir a lista.
+                searchable={false}
+                aria-labelledby="obra-status-rotulo"
+                listLabel="Status da obra"
+                pending={savingStatus}
+                triggerRef={statusTriggerRef}
               />
             </div>
           </div>
@@ -224,10 +292,10 @@ export default function InfosGerais({
         <div className="lg:col-span-7 flex flex-col gap-6">
           <Card className="rounded-2xl shadow-sm bg-white border-0 h-full">
             <CardContent className="p-6">
-              <h3 className="text-base font-semibold text-marromEscuro mb-6 flex items-center gap-2 pb-2 border-b border-marromClaro/20">
-                <Wrench className="w-4 h-4 text-green" />
+              <h2 className="text-base font-semibold text-marromEscuro mb-6 flex items-center gap-2 pb-2 border-b border-marromClaro/20">
+                <Wrench className="w-4 h-4 text-green" aria-hidden="true" />
                 Especificações Técnicas
-              </h3>
+              </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6">
                 {/* Dimensions Group */}
@@ -268,7 +336,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.largura ?? 0}
                             onChange={(e) => onChange({ largura: Number(e.target.value || 0) })}
                           />
@@ -283,7 +351,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimento ?? 0}
                             onChange={(e) => onChange({ comprimento: Number(e.target.value || 0) })}
                           />
@@ -306,7 +374,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.larguraMaior ?? 0}
                             onChange={(e) => onChange({ larguraMaior: Number(e.target.value || 0) })}
                           />
@@ -320,7 +388,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.larguraMenor ?? 0}
                             onChange={(e) => onChange({ larguraMenor: Number(e.target.value || 0) })}
                           />
@@ -334,7 +402,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimentoMaior ?? 0}
                             onChange={(e) => onChange({ comprimentoMaior: Number(e.target.value || 0) })}
                           />
@@ -348,7 +416,7 @@ export default function InfosGerais({
                           <Input
                             type="number"
                             step={0.01}
-                            className="bg-white border-marromClaro/30"
+                            className="bg-white"
                             value={value.comprimentoMenor ?? 0}
                             onChange={(e) => onChange({ comprimentoMenor: Number(e.target.value || 0) })}
                           />
@@ -430,10 +498,10 @@ export default function InfosGerais({
           <Card className="rounded-2xl shadow-sm bg-white border-0">
             <CardContent className="p-5">
               <div className="flex justify-between items-start mb-4">
-                <h3 className="text-sm font-semibold text-marromEscuro flex items-center gap-2">
-                  <User className="w-4 h-4" />
+                <h2 className="text-sm font-semibold text-marromEscuro flex items-center gap-2">
+                  <User className="w-4 h-4" aria-hidden="true" />
                   Cliente
-                </h3>
+                </h2>
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
@@ -481,10 +549,10 @@ export default function InfosGerais({
           {/* Location Card */}
           <Card className="rounded-2xl shadow-sm bg-white border-0 flex-1">
             <CardContent className="p-5 h-full flex flex-col">
-              <h3 className="text-sm font-semibold text-marromEscuro mb-4 flex items-center gap-2">
-                <MapPin className="w-4 h-4" />
+              <h2 className="text-sm font-semibold text-marromEscuro mb-4 flex items-center gap-2">
+                <MapPin className="w-4 h-4" aria-hidden="true" />
                 Localização
-              </h3>
+              </h2>
 
               <div className="space-y-4 flex-1">
                 <div className="flex flex-col gap-1">
@@ -541,56 +609,43 @@ export default function InfosGerais({
         </div>
       </div>
 
-      {/* Modal de Conclusão de Obra */}
-      <Dialog open={isConclusionModalOpen} onOpenChange={setIsConclusionModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-green">
-              <CheckCircle2 className="w-5 h-5" />
-              Finalizar Obra
-            </DialogTitle>
-          </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm text-gray-500 mb-4">
-              Ao marcar como finalizada, os pagamentos pendentes serão marcados como efetuados e os pedidos de compra em aberto serão marcados como entregues.
-            </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="data-conclusao">Data de Conclusão</Label>
-              <Input
-                id="data-conclusao"
-                type="date"
-                className={inputClass}
-                value={conclusionDate ? format(conclusionDate, "yyyy-MM-dd") : ""}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    // Cuidado com fuso horário, usando as construtor para evitar bug de dia anterior
-                    const [year, month, day] = e.target.value.split('-').map(Number);
-                    setConclusionDate(new Date(year, month - 1, day));
-                  } else {
-                    setConclusionDate(undefined);
-                  }
-                }}
-              />
-            </div>
-          </div>
-          <DialogFooter className="flex sm:justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsConclusionModalOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              className="bg-green hover:bg-green/90 text-white"
-              onClick={confirmConclusion}
-            >
-              Confirmar Finalização
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Finalizar: lista com valores o que muda, pela mesma regra do servidor. */}
+      <FinalizarObraDialog
+        open={isConclusionModalOpen}
+        onOpenChange={setIsConclusionModalOpen}
+        dataConclusao={conclusionDate}
+        onDataConclusaoChange={setConclusionDate}
+        onConfirm={confirmConclusion}
+        efeitos={efeitosFinalizacao}
+        cartaoPendente={cartaoPendente}
+        retornoFoco={statusTriggerRef}
+      />
+
+      {/* Reabrir: sair de "Finalizado" pede confirmação. */}
+      <AlertDialog open={!!reabrirPara} onOpenChange={(open) => !open && setReabrirPara(null)}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            if (!statusTriggerRef.current) return
+            event.preventDefault()
+            statusTriggerRef.current.focus()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reabrir a obra?</AlertDialogTitle>
+            <AlertDialogDescription className="text-foreground">
+              A obra sai de Finalizado e volta para “{reabrirPara}”.{" "}
+              {dataConclusaoGravada
+                ? `A data de conclusão (${format(dataConclusaoGravada, "dd/MM/yyyy")}) fica guardada e volta preenchida se ela for finalizada de novo.`
+                : null}{" "}
+              Pagamentos e pedidos de compra não mudam.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmarReabertura}>Reabrir obra</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -1,245 +1,117 @@
 import { prisma } from "@/lib/prisma"
 import { PedidoCategoria, Prisma } from "@prisma/client"
-import { fatorCartao } from "@/app/orcamento/_utils/fatoresCartao"
+import { syncObraPayables } from "@/actions/financeiro/payables/sync-obra-payables"
+import { notifyContaPagarCriadaById } from "@/lib/email/notifications"
+import {
+    asDecimal,
+    BUDGET_FIELDS,
+    calculateBaselineData,
+    ensureBudgetSnapshot,
+    lockObra,
+    OBRA_MIRROR_FIELDS,
+    type BudgetField,
+    type BudgetSnapshotClient,
+    type Decimalish,
+} from "@/services/budget-snapshot-baseline"
 
-type Decimalish = Prisma.Decimal | number | string | null | undefined
-type BudgetSnapshotClient = Pick<typeof prisma, "auditLog" | "obra_budget_snapshot" | "obras">
-const DERIVED_BUDGET_FIELDS = [
-    "comissao_previsto",
-    "frete_previsto",
-    "empresa_ps_previsto",
-    "empresa_gd_previsto",
-    "taxa_cartao_previsto",
-] as const
+export { cardFeeForPayment } from "@/services/budget-snapshot-baseline"
 
 /**
- * Taxa de cartão de um pagamento: o valor digitado já é o parcelado,
- * então a parte à vista é valor ÷ fator e a taxa é a diferença.
+ * Previsto (snapshot de orçamento) da obra.
+ *
+ * Ciclo de vida:
+ * - nasce junto com a obra, na mesma transação (via `syncObraPayables`);
+ * - salvar a obra recalcula pelo orçamento só os campos que ninguém ajustou à mão;
+ * - ajustar à mão marca o campo em `campos_manuais` e ressincroniza as contas a pagar;
+ * - "recalcular pelo orçamento" sobrescreve tudo e limpa os campos manuais.
+ * Abrir a tela só lê; se a obra ainda não tiver previsto, ele é criado sem disputa.
  */
-function cardFeeForPayment(valor: Decimalish, forma: string | null | undefined) {
-    const fator = fatorCartao(forma)
-    if (fator <= 1) return 0
-    const total = Number(asDecimal(valor).toString())
-    if (!Number.isFinite(total) || total <= 0) return 0
-    return Math.round((total - total / fator) * 100) / 100
-}
 
-export type BudgetSnapshotUpdateInput = {
-    receita_orcada?: Decimalish
-    mao_de_obra_orcada?: Decimalish
-    madeira_previsto?: Decimalish
-    telha_previsto?: Decimalish
-    andaime_previsto?: Decimalish
-    materiais_previsto?: Decimalish
-    comissao_previsto?: Decimalish
-    frete_previsto?: Decimalish
-    empresa_ps_previsto?: Decimalish
-    empresa_gd_previsto?: Decimalish
-    taxa_cartao_previsto?: Decimalish
-}
+/** Transação interativa que mexe no previsto e nas contas: o túnel/produção é lento. */
+const TX_OPTIONS = { maxWait: 20000, timeout: 60000 }
 
-function asDecimal(value: Decimalish) {
-    if (value instanceof Prisma.Decimal) return value
-    if (value == null || value === "") return new Prisma.Decimal(0)
-    return new Prisma.Decimal(String(value).replace(",", "."))
-}
-
-function isZero(value: Decimalish) {
-    return asDecimal(value).isZero()
-}
-
-function positiveOrFallback(value: Decimalish, fallback: Decimalish) {
-    const decimal = asDecimal(value)
-    return decimal.gt(0) ? decimal : asDecimal(fallback)
-}
-
-function buildMissingDerivedBudgetPatch(
-    snapshot: Record<(typeof DERIVED_BUDGET_FIELDS)[number], Decimalish>,
-    baseline: Record<(typeof DERIVED_BUDGET_FIELDS)[number], Decimalish>
-) {
-    const patch: Partial<Record<(typeof DERIVED_BUDGET_FIELDS)[number], Prisma.Decimal>> = {}
-
-    for (const field of DERIVED_BUDGET_FIELDS) {
-        const baselineValue = asDecimal(baseline[field])
-        if (isZero(snapshot[field]) && baselineValue.gt(0)) {
-            patch[field] = baselineValue
-        }
-    }
-
-    return patch
-}
-
-function normalizeStr(value: string | null | undefined) {
-    return String(value ?? "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .trim()
-}
-
-function calculateMaterialAmount(material: {
-    quantidade?: Decimalish
-    preco_unitario?: Decimalish
-    tamanho?: Decimalish
-    frete?: Decimalish
-    total?: Decimalish
-}) {
-    const total = asDecimal(material.total)
-    if (!total.isZero()) return total
-
-    const quantidade = asDecimal(material.quantidade)
-    const preco = asDecimal(material.preco_unitario)
-    const tamanho = asDecimal(material.tamanho)
-    const base = tamanho.gt(0) ? quantidade.mul(preco).mul(tamanho) : quantidade.mul(preco)
-
-    return base.plus(asDecimal(material.frete))
-}
-
-function calculatePedidoAmount(pedido: {
-    frete?: Decimalish
-    itens?: Array<{ total: Decimalish }>
-}) {
-    const itensTotal = (pedido.itens ?? []).reduce(
-        (sum, item) => sum.plus(asDecimal(item.total)),
-        new Prisma.Decimal(0)
-    )
-
-    return itensTotal.plus(asDecimal(pedido.frete))
-}
-
-function isMadeiraMaterial(material: { tipo: string | null; descricao: string | null; componente: string | null }) {
-    const text = normalizeStr(`${material.tipo ?? ""} ${material.descricao ?? ""} ${material.componente ?? ""}`)
-    return text.includes("madeira") || text.includes("vigamento") || text.includes("ripa") || text.includes("caibro")
-}
-
-function isTelhaMaterial(material: { tipo: string | null; descricao: string | null }) {
-    const text = normalizeStr(`${material.tipo ?? ""} ${material.descricao ?? ""}`)
-    return text.includes("telha")
-}
-
-function isAndaimeMaterial(material: { tipo: string | null; descricao: string | null }) {
-    const text = normalizeStr(`${material.tipo ?? ""} ${material.descricao ?? ""}`)
-    return text.includes("andaime") || text.includes("plataforma")
-}
-
-function matchesSelectedTelha(material: { descricao: string | null }, selectedTelha: string) {
-    const materialName = normalizeStr(material.descricao)
-    const selected = normalizeStr(selectedTelha)
-    if (!selected) return false
-    return materialName.includes(selected) || selected.includes(materialName)
-}
+export type BudgetSnapshotUpdateInput = Partial<Record<BudgetField, Decimalish>>
 
 function normalizeSnapshotInput(input: BudgetSnapshotUpdateInput) {
-    const data: Partial<Record<keyof BudgetSnapshotUpdateInput, Prisma.Decimal>> = {}
-    const fields: Array<keyof BudgetSnapshotUpdateInput> = [
-        "receita_orcada",
-        "mao_de_obra_orcada",
-        "madeira_previsto",
-        "telha_previsto",
-        "andaime_previsto",
-        "materiais_previsto",
-        "comissao_previsto",
-        "frete_previsto",
-        "empresa_ps_previsto",
-        "empresa_gd_previsto",
-        "taxa_cartao_previsto",
-    ]
-
-    for (const field of fields) {
+    const data: Partial<Record<BudgetField, Prisma.Decimal>> = {}
+    for (const field of BUDGET_FIELDS) {
         if (Object.prototype.hasOwnProperty.call(input, field)) {
             data[field] = asDecimal(input[field])
         }
     }
-
     return data
 }
 
+async function notifyCreated(ids: number[]) {
+    for (const id of ids) await notifyContaPagarCriadaById(id)
+}
+
 export const BudgetSnapshotService = {
-    /**
-     * Checks if a snapshot exists for the given Obra.
-     */
     async hasSnapshot(obraId: number) {
-        const count = await prisma.obra_budget_snapshot.count({
-            where: { obra_id: obraId },
-        })
+        const count = await prisma.obra_budget_snapshot.count({ where: { obra_id: obraId } })
         return count > 0
     },
 
     /**
-     * Generates or retrieves the Budget Snapshot (Baseline).
-     * If it doesn't exist, it calculates from current Obra/Pedidos state.
-     * If it exists, it returns the existing frozen data.
+     * Devolve o previsto gravado. Não recalcula nem corrige nada na leitura:
+     * um zero gravado é um zero de verdade (pode ter sido ajustado à mão).
      */
     async getOrGenerateBaseline(obraId: number) {
-        const existing = await prisma.obra_budget_snapshot.findUnique({
-            where: { obra_id: obraId },
-        })
-
-        if (existing) {
-            if (DERIVED_BUDGET_FIELDS.some((field) => isZero(existing[field]))) {
-                const baseline = await this.calculateBaselineData(obraId)
-                const patch = buildMissingDerivedBudgetPatch(existing, baseline)
-
-                if (Object.keys(patch).length > 0) {
-                    return prisma.obra_budget_snapshot.update({
-                        where: { obra_id: obraId },
-                        data: patch,
-                    })
-                }
-            }
-
-            return existing
-        }
-
-        return this.generateBaseline(obraId)
+        return ensureBudgetSnapshot(prisma, obraId)
     },
 
     /**
-     * Forces regeneration of the Snapshot Baseline.
-     * This updates the "frozen" values to match the current state.
+     * "Recalcular pelo orçamento": sobrescreve todos os campos, inclusive os
+     * ajustados à mão, e ressincroniza as contas a pagar da obra.
      */
     async regenerateBaseline(obraId: number, userId?: number) {
-        // 1. Calculate new values
-        const data = await this.calculateBaselineData(obraId)
+        const { snapshot, createdPayableIds } = await prisma.$transaction(async (tx) => {
+            await lockObra(tx, obraId)
+            const data = await calculateBaselineData(obraId, tx)
 
-        // 2. Upsert snapshot
-        const snapshot = await prisma.obra_budget_snapshot.upsert({
-            where: { obra_id: obraId },
-            create: {
-                obra_id: obraId,
-                ...data,
-            },
-            update: {
-                ...data,
-            },
-        })
-
-        // 3. Audit Log
-        if (userId) {
-            await prisma.auditLog.create({
-                data: {
-                    action: "BUDGET_SNAPSHOT_RECALCULATED",
-                    entity: "obra_budget_snapshot",
-                    entity_id: snapshot.id,
-                    user_id: userId,
-                    detail: { obra_id: obraId, new_values: data },
-                },
+            const snapshot = await tx.obra_budget_snapshot.upsert({
+                where: { obra_id: obraId },
+                create: { obra_id: obraId, ...data },
+                update: { ...data, campos_manuais: [] },
             })
-        }
 
+            if (userId) {
+                await tx.auditLog.create({
+                    data: {
+                        action: "BUDGET_SNAPSHOT_RECALCULATED",
+                        entity: "obra_budget_snapshot",
+                        entity_id: snapshot.id,
+                        user_id: userId,
+                        detail: { obra_id: obraId, new_values: data },
+                    },
+                })
+            }
+
+            const createdPayableIds = await syncObraPayables(tx, obraId, userId)
+            return { snapshot, createdPayableIds }
+        }, TX_OPTIONS)
+
+        await notifyCreated(createdPayableIds)
         return snapshot
     },
 
+    /**
+     * Recalcula pelo orçamento o que não foi ajustado à mão. Roda dentro da
+     * transação de quem salvou a obra; quem chama ressincroniza as contas.
+     */
     async syncDerivedValues(obraId: number, userId?: number, client: BudgetSnapshotClient = prisma) {
-        const data = await this.calculateBaselineData(obraId, client)
+        const current = await ensureBudgetSnapshot(client, obraId)
+        const baseline = await calculateBaselineData(obraId, client)
+        const manuais = new Set(current.campos_manuais)
 
-        const snapshot = await client.obra_budget_snapshot.upsert({
+        const data: Partial<Record<BudgetField, Prisma.Decimal>> = {}
+        for (const field of BUDGET_FIELDS) {
+            if (!manuais.has(field)) data[field] = baseline[field]
+        }
+
+        const snapshot = await client.obra_budget_snapshot.update({
             where: { obra_id: obraId },
-            create: {
-                obra_id: obraId,
-                ...data,
-            },
-            update: data,
+            data,
         })
 
         if (userId) {
@@ -249,7 +121,7 @@ export const BudgetSnapshotService = {
                     entity: "obra_budget_snapshot",
                     entity_id: snapshot.id,
                     user_id: userId,
-                    detail: { obra_id: obraId, synced_values: data },
+                    detail: { obra_id: obraId, synced_values: data, campos_manuais: [...manuais] },
                 },
             })
         }
@@ -257,152 +129,62 @@ export const BudgetSnapshotService = {
         return snapshot
     },
 
+    /**
+     * Ajuste manual do previsto. Só o que mudou de fato vira manual (a tela manda
+     * todos os campos de uma vez). Receita e mão de obra gravam na obra.
+     */
     async updateManualValues(obraId: number, input: BudgetSnapshotUpdateInput, userId?: number) {
-        const data = normalizeSnapshotInput(input)
-        const baseline = await this.calculateBaselineData(obraId)
+        const incoming = normalizeSnapshotInput(input)
 
-        return prisma.$transaction(async (tx) => {
-            const obra = await tx.obras.findUnique({
-                where: { id: obraId },
-                select: { id: true },
-            })
+        const { snapshot, createdPayableIds } = await prisma.$transaction(async (tx) => {
+            await lockObra(tx, obraId)
+            const current = await ensureBudgetSnapshot(tx, obraId)
 
-            if (!obra) {
-                throw new Error("Obra nao encontrada.")
+            const changed: Partial<Record<BudgetField, Prisma.Decimal>> = {}
+            for (const field of BUDGET_FIELDS) {
+                const value = incoming[field]
+                if (value != null && !asDecimal(current[field]).eq(value)) changed[field] = value
             }
 
             const obraData: Prisma.obrasUpdateInput = {}
-            if (data.receita_orcada != null) obraData.valor_obra = data.receita_orcada
-            if (data.mao_de_obra_orcada != null) obraData.valor_mao_de_obra = data.mao_de_obra_orcada
-
+            if (changed.receita_orcada != null) obraData.valor_obra = changed.receita_orcada
+            if (changed.mao_de_obra_orcada != null) obraData.valor_mao_de_obra = changed.mao_de_obra_orcada
             if (Object.keys(obraData).length > 0) {
-                await tx.obras.update({
-                    where: { id: obraId },
-                    data: obraData,
-                })
+                await tx.obras.update({ where: { id: obraId }, data: obraData })
             }
 
-            const snapshot = await tx.obra_budget_snapshot.upsert({
+            const manuais = new Set(current.campos_manuais)
+            for (const field of Object.keys(changed) as BudgetField[]) {
+                if (!OBRA_MIRROR_FIELDS.includes(field)) manuais.add(field)
+            }
+
+            const snapshot = await tx.obra_budget_snapshot.update({
                 where: { obra_id: obraId },
-                create: {
-                    obra_id: obraId,
-                    ...baseline,
-                    ...data,
-                },
-                update: data,
+                data: { ...changed, campos_manuais: [...manuais] },
             })
 
-            if (userId) {
+            if (userId && Object.keys(changed).length > 0) {
                 await tx.auditLog.create({
                     data: {
                         action: "BUDGET_SNAPSHOT_UPDATED",
                         entity: "obra_budget_snapshot",
                         entity_id: snapshot.id,
                         user_id: userId,
-                        detail: { obra_id: obraId, updated_values: data },
+                        detail: { obra_id: obraId, updated_values: changed },
                     },
                 })
             }
 
-            return snapshot
-        })
+            // Comissão e mão de obra viram contas a pagar: o ajuste tem que chegar nelas.
+            const createdPayableIds = await syncObraPayables(tx, obraId, userId)
+            return { snapshot, createdPayableIds }
+        }, TX_OPTIONS)
+
+        await notifyCreated(createdPayableIds)
+        return snapshot
     },
 
-    /**
-     * Internal helper to calculate baseline values.
-     * Considers:
-     * - Obra: valor_obra (Receita), valor_mao_de_obra, telha_escolhida
-     * - Orçamento vinculado: madeira, telha selecionada, andaime e materiais
-     */
-    async calculateBaselineData(obraId: number, client: BudgetSnapshotClient = prisma) {
-        const obra = await client.obras.findUniqueOrThrow({
-            where: { id: obraId },
-            select: {
-                valor_obra: true,
-                valor_mao_de_obra: true,
-                telha_escolhida: true,
-                pagamento_entrada: true,
-                forma_pagamento_entrada: true,
-                pagamento_quitacao: true,
-                forma_pagamento_quitacao: true,
-                orcamento: {
-                    select: {
-                        totais_madeiras_preco: true,
-                        totais_materiais_preco: true,
-                        totais_comissao_preco: true,
-                        totais_empresa_ps_preco: true,
-                        totais_empresa_gd_preco: true,
-                        totais_frete_preco: true,
-                        orcamento_material: {
-                            select: {
-                                tipo: true,
-                                descricao: true,
-                                componente: true,
-                                quantidade: true,
-                                preco_unitario: true,
-                                tamanho: true,
-                                frete: true,
-                                total: true,
-                            },
-                        },
-                    },
-                },
-            },
-        })
-
-        const materials = obra.orcamento?.orcamento_material ?? []
-        const selectedTelha = obra.telha_escolhida ?? ""
-        const sumMaterials = (predicate: (material: (typeof materials)[number]) => boolean) =>
-            materials
-                .filter(predicate)
-                .reduce((acc, material) => acc + Number(calculateMaterialAmount(material).toString()), 0)
-
-        const madeiraPrevista = obra.orcamento?.totais_madeiras_preco ?? sumMaterials(isMadeiraMaterial)
-        const telhas = materials.filter(isTelhaMaterial)
-        const telhaSelecionada = selectedTelha
-            ? telhas.filter((material) => matchesSelectedTelha(material, selectedTelha))
-            : []
-        const telhaPrevista = sumMaterials((material) =>
-            telhaSelecionada.length > 0
-                ? isTelhaMaterial(material) && matchesSelectedTelha(material, selectedTelha)
-                : false
-        )
-        const taxaCartaoPrevista =
-            cardFeeForPayment(obra.pagamento_entrada, obra.forma_pagamento_entrada) +
-            cardFeeForPayment(obra.pagamento_quitacao, obra.forma_pagamento_quitacao)
-
-        const andaimePrevisto = sumMaterials(isAndaimeMaterial)
-        const materiaisPrevisto = obra.orcamento?.totais_materiais_preco ?? sumMaterials(
-            (material) => !isMadeiraMaterial(material) && !isTelhaMaterial(material) && !isAndaimeMaterial(material)
-        )
-
-        return {
-            receita_orcada: obra.valor_obra,
-            mao_de_obra_orcada: obra.valor_mao_de_obra,
-            madeira_previsto: madeiraPrevista,
-            telha_previsto: telhaPrevista,
-            andaime_previsto: andaimePrevisto,
-            materiais_previsto: materiaisPrevisto,
-            comissao_previsto: obra.orcamento?.totais_comissao_preco ?? 0,
-            frete_previsto: obra.orcamento?.totais_frete_preco ?? 0,
-            empresa_ps_previsto: positiveOrFallback(obra.orcamento?.totais_empresa_ps_preco, obra.valor_mao_de_obra),
-            empresa_gd_previsto: obra.orcamento?.totais_empresa_gd_preco ?? 0,
-            taxa_cartao_previsto: taxaCartaoPrevista,
-        }
-    },
-
-    /**
-     * Generates the baseline for the first time.
-     */
-    async generateBaseline(obraId: number) {
-        const data = await this.calculateBaselineData(obraId)
-        return prisma.obra_budget_snapshot.create({
-            data: {
-                obra_id: obraId,
-                ...data,
-            },
-        })
-    },
+    calculateBaselineData,
 
     /**
      * Calculates "Extras" (Unplanned Purchases) dynamically.
@@ -418,11 +200,8 @@ export const BudgetSnapshotService = {
             select: {
                 categoria: true,
                 frete: true,
-                itens: {
-                    select: {
-                        total: true,
-                    },
-                },
+                valor_fechado: true,
+                itens: { select: { total: true } },
             },
         })
 
@@ -435,7 +214,23 @@ export const BudgetSnapshotService = {
             MADEIRAS: sumByCategory(PedidoCategoria.MADEIRA),
             TELHAS: sumByCategory(PedidoCategoria.TELHA),
             MATERIAIS_GERAIS: sumByCategory(PedidoCategoria.MATERIAIS),
-            OUTROS: sumByCategory(PedidoCategoria.ANDAIMES),
+            ANDAIMES: sumByCategory(PedidoCategoria.ANDAIMES),
         }
     },
+}
+
+/** Espelha `calculatePedidoAmount` da integração financeira: valor fechado manda. */
+function calculatePedidoAmount(pedido: {
+    frete?: Decimalish
+    valor_fechado?: Decimalish
+    itens?: Array<{ total: Decimalish }>
+}) {
+    if (pedido.valor_fechado != null) return asDecimal(pedido.valor_fechado)
+
+    const itensTotal = (pedido.itens ?? []).reduce(
+        (sum, item) => sum.plus(asDecimal(item.total)),
+        new Prisma.Decimal(0)
+    )
+
+    return itensTotal.plus(asDecimal(pedido.frete))
 }

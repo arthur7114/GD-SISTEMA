@@ -74,6 +74,8 @@ export type CriarPedidoCompraInput = {
 
   valor_orcado?: Decimalish | null
   valor_realizado?: Decimalish | null
+  /** Valor negociado com o fornecedor; quando presente substitui itens + frete. */
+  valor_fechado?: Decimalish | null
   frete?: Decimalish | null
 
   descricao?: string | null
@@ -108,6 +110,15 @@ export async function criarPedidoCompraComItens(input: CriarPedidoCompraInput): 
   const categoria = mapCategoria(input?.categoria as any)
   if (!categoria) {
     throw new PedidoCompraCreateError("PAYLOAD_INVALIDO", "categoria inválida.", "validate", { field: "categoria" })
+  }
+
+  if (input?.valor_fechado != null && !(Number(input.valor_fechado) > 0)) {
+    throw new PedidoCompraCreateError(
+      "PAYLOAD_INVALIDO",
+      "Valor fechado deve ser maior que zero. Deixe vazio para usar a soma dos itens.",
+      "validate",
+      { field: "valor_fechado" }
+    )
   }
 
   const itens = Array.isArray(input?.itens) ? input.itens : []
@@ -159,6 +170,7 @@ export async function criarPedidoCompraComItens(input: CriarPedidoCompraInput): 
 
             valor_orcado: input.valor_orcado != null ? d(input.valor_orcado) : null,
             valor_realizado: input.valor_realizado != null ? d(input.valor_realizado) : null,
+            valor_fechado: input.valor_fechado != null ? d(input.valor_fechado) : null,
             frete: input.frete != null ? d(input.frete) : null,
 
             descricao: (input.descricao ?? "") || null,

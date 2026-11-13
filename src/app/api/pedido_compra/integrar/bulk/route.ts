@@ -19,7 +19,7 @@ type SessionLike =
 function getActorId(session: SessionLike): number | null {
   const raw = session?.user?.id ?? session?.userId
   const n = Number(raw)
-  return Number.isFinite(n) ? n : null
+  return Number.isSafeInteger(n) && n > 0 ? n : null
 }
 
 function json(body: unknown, status = 200, requestId?: string) {
@@ -33,6 +33,8 @@ function mapErrorStatus(code: string) {
     PAYLOAD_INVALIDO: 400,
     PEDIDO_NAO_ENCONTRADO: 404,
     PEDIDOS_NAO_ENCONTRADOS: 404,
+    FORNECEDOR_NAO_ENCONTRADO: 422,
+    DADOS_INTEGRACAO_INVALIDOS: 422,
   }
 
   return map[code] ?? 500
@@ -48,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null)
     const ids = Array.isArray(body?.ids) ? body.ids.map((id: unknown) => Number(id)) : []
-    const data = await integrarPedidosCompraAoFinanceiro(ids, actorId)
+    const data = await integrarPedidosCompraAoFinanceiro(ids, actorId, body?.integracao)
 
     return json({ data, requestId }, 200, requestId)
   } catch (error) {

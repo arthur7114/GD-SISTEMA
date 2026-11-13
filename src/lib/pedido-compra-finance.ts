@@ -1,4 +1,10 @@
-import type { FinanceiroContaPagarStatus, PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
+import type { FinanceiroContaPagarStatus, PedidoFinanceIntegrationStatus, PedidoStatus } from "@/types/pedido-compra"
+
+const FINANCIAL_STATUS: PedidoStatus[] = ["AGUARDANDO_PAGAMENTO", "AGUARDANDO_ENTREGA", "ENTREGUE"]
+
+export function statusRequiresFinanceIntegration(status: PedidoStatus) {
+  return FINANCIAL_STATUS.includes(status)
+}
 
 export function isPedidoIntegrated(status: PedidoFinanceIntegrationStatus | null | undefined) {
   return status === "INTEGRADO"
@@ -27,7 +33,9 @@ export function getPedidoFinanceBadgeClass(status: PedidoFinanceIntegrationStatu
     return "border-amber-200 bg-amber-50 text-amber-700"
   }
 
-  return "border-[#ece4d6] bg-[#fcfaf6] text-[#9a8f7c]"
+  // Tokens do guia (borda de badge, superfície sutil, texto secundário): 5,4:1.
+  // O texto "muito mudo" de antes dava 3,1:1 em 11px.
+  return "border-[var(--border-badge)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]"
 }
 
 export function getPayableStatusLabel(status: FinanceiroContaPagarStatus | null | undefined) {

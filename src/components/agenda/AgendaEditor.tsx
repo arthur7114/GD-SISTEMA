@@ -314,7 +314,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                                 <Button
                                     variant={"outline"}
                                     className={cn(
-                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-border/50 focus:border-primary/50",
+                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-input focus:border-primary/50",
                                         !seg.start && "text-muted-foreground"
                                     )}
                                 >
@@ -343,7 +343,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                                 <Button
                                     variant={"outline"}
                                     className={cn(
-                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-border/50 focus:border-primary/50",
+                                        "h-7 text-xs w-auto min-w-[110px] px-2 justify-start text-left font-normal bg-background border-input focus:border-primary/50",
                                         !seg.end && "text-muted-foreground"
                                     )}
                                 >
@@ -365,21 +365,21 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                             </PopoverContent>
                         </Popover>
 
-                        <Badge variant="secondary" className="h-5 px-1 text-[10px] font-medium shrink-0">
+                        <Badge variant="secondary" className="h-5 px-1 text-xs font-medium shrink-0">
                             {days}d
                         </Badge>
                     </div>
 
                     {/* Team Selector */}
                     <Select value={String(seg.equipeId || "")} onValueChange={v => handleChange(seg.id!, "equipeId", Number(v))}>
-                        <SelectTrigger className="h-7 w-[110px] text-xs bg-background border-border/50 focus:border-primary/50 gap-1 shrink-0">
+                        <SelectTrigger className="h-7 w-[110px] text-xs bg-background focus:border-primary/50 gap-1 shrink-0">
                             {equipe ? (
                                 <div className="flex items-center gap-1.5 truncate">
                                     <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: equipe.cor || '#9ca3af' }} />
-                                    <span className="truncate text-[11px]">{equipe.nome}</span>
+                                    <span className="truncate text-xs">{equipe.nome}</span>
                                 </div>
                             ) : (
-                                <span className="text-muted-foreground text-[11px]">Equipe...</span>
+                                <span className="text-muted-foreground text-xs">Escolher equipe</span>
                             )}
                         </SelectTrigger>
                         <SelectContent>
@@ -395,13 +395,14 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                     </Select>
 
                     {/* Actions - Hover Reveal */}
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                    <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity shrink-0">
                         <Button
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-muted/80"
                             onClick={() => handleDuplicate(seg)}
                             title="Duplicar"
+                            aria-label="Duplicar período"
                         >
                             <Copy className="w-3 h-3" />
                         </Button>
@@ -411,6 +412,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                             className="h-6 w-6 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                             onClick={() => handleRemove(seg.id!)}
                             title="Excluir"
+                            aria-label="Excluir período"
                         >
                             <Trash2 className="w-3 h-3" />
                         </Button>
@@ -434,7 +436,7 @@ export function AgendaEditor({ initialSegments, equipes, readOnly = false, obraS
                 {overlapError && (
                     <div className="flex items-center gap-1.5 text-rose-600 text-xs font-medium bg-rose-50 px-2 py-1 rounded">
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>Conflito Detectado</span>
+                        <span>{overlapError.replace(/^Conflito:/, "Períodos se sobrepõem:")}</span>
                     </div>
                 )}
             </div>

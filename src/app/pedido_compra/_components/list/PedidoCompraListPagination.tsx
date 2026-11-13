@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { paginationWindow } from "./pedido-compra-list-state"
 import { listToolbarClass } from "./styles"
 
 type Props = {
@@ -23,12 +24,12 @@ export function PedidoCompraListPagination({
   onPageChange,
 }: Props) {
   return (
-    <section className={cn(listToolbarClass, "flex flex-col gap-4 md:flex-row md:items-center md:justify-between")}>
-      <div className="text-sm text-[#7b705f]">
-        Mostrando {startIndex} a {endIndex} de {totalItems} pedidos
-      </div>
+    <nav aria-label="Paginação" className={cn(listToolbarClass, "flex flex-col gap-3 md:flex-row md:items-center md:justify-between")}>
+      <p className="text-sm text-muted-foreground">
+        Mostrando {startIndex} a {endIndex} de {totalItems.toLocaleString("pt-BR")} pedidos
+      </p>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 md:justify-end">
         <Button
           type="button"
           variant="outline"
@@ -40,23 +41,37 @@ export function PedidoCompraListPagination({
           Anterior
         </Button>
 
-        <div className="flex items-center gap-1">
-          {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-            <Button
-              key={page}
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onPageChange(page)}
-              className={cn(
-                "h-8 min-w-8 rounded-lg px-0 text-[#6f6556] hover:bg-[#f3efe6] hover:text-[#2c201b]",
-                currentPage === page && "bg-[#393316] text-[#faf3e0] hover:bg-[#393316] hover:text-[#faf3e0]"
-              )}
-            >
-              {page}
-            </Button>
-          ))}
-        </div>
+        {/* Celular: só "Página X de Y", para a fileira de números não estourar a largura. */}
+        <span className="text-sm text-muted-foreground md:hidden">
+          Página {currentPage} de {totalPages}
+        </span>
+
+        <ol className="hidden items-center gap-1 md:flex">
+          {paginationWindow(currentPage, totalPages).map((page, index) =>
+            page === "…" ? (
+              <li key={`intervalo-${index}`} aria-hidden="true" className="px-1 text-sm text-muted-foreground">
+                …
+              </li>
+            ) : (
+              <li key={page}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPageChange(page)}
+                  aria-current={currentPage === page ? "page" : undefined}
+                  aria-label={`Página ${page}`}
+                  className={cn(
+                    "h-8 min-w-8 rounded-lg px-0 text-[#6f6556] hover:bg-[#f3efe6] hover:text-[#2c201b]",
+                    currentPage === page && "bg-[#393316] text-[#faf3e0] hover:bg-[#393316] hover:text-[#faf3e0]"
+                  )}
+                >
+                  {page}
+                </Button>
+              </li>
+            )
+          )}
+        </ol>
 
         <Button
           type="button"
@@ -69,6 +84,6 @@ export function PedidoCompraListPagination({
           Próximo
         </Button>
       </div>
-    </section>
+    </nav>
   )
 }

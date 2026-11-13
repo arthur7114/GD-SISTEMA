@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { parseDateOnlyInput } from "@/lib/date-only"
-import { IntegracaoFinanceiraStatus, Prisma, PedidoCategoria, PedidoCompraStatus } from "@prisma/client"
+import { IntegracaoFinanceiraStatus, Prisma, PedidoCategoria, PedidoCompraStatus, StatusFinanceiro } from "@prisma/client"
+import { calculatePedidoAmount } from "@/actions/pedido_compra/manage-finance-integration"
+import { PEDIDO_EDIT_LOCK_MESSAGE, isPedidoEditLocked } from "@/actions/pedido_compra/edit-lock"
 
 export type PedidoCompraEditErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -84,6 +86,8 @@ export type EditarPedidoCompraInput = {
 
   valor_orcado?: Decimalish | null
   valor_realizado?: Decimalish | null
+  /** Valor negociado com o fornecedor; quando presente substitui itens + frete. */
+  valor_fechado?: Decimalish | null
   frete?: Decimalish | null
 
   descricao?: string | null
@@ -128,6 +132,15 @@ export async function editarPedidoCompraComItens(
     throw new PedidoCompraEditError("PAYLOAD_INVALIDO", "categoria inválida.", "validate", { field: "categoria" })
   }
 
+  if (input?.valor_fechado != null && !(Number(input.valor_fechado) > 0)) {
+    throw new PedidoCompraEditError(
+      "PAYLOAD_INVALIDO",
+      "Valor fechado deve ser maior que zero. Deixe vazio para usar a soma dos itens.",
+      "validate",
+      { field: "valor_fechado" }
+    )
+  }
+
   const itens = Array.isArray(input?.itens) ? input.itens : []
   if (!itens.length) {
     throw new PedidoCompraEditError("PAYLOAD_INVALIDO", "itens é obrigatório (mínimo 1).", "validate", { field: "itens" })
@@ -162,6 +175,11 @@ export async function editarPedidoCompraComItens(
 
   return await prisma.$transaction(
     async (tx) => {
+      // Serializa com a integração financeira: sem a trava, salvar o valor fechado
+      // em paralelo à troca de status lia o pedido ainda "não integrado" e a conta
+      // recém-criada ficava com o valor antigo.
+      await tx.$queryRaw`SELECT id FROM pedido_compra WHERE id = ${Number(input.pedidoCompraId)} FOR UPDATE`
+
       const existing = await tx.pedido_compra.findUnique({
         where: { id: Number(input.pedidoCompraId) },
         select: { id: true, financeiro_integracao_status: true },
@@ -172,13 +190,27 @@ export async function editarPedidoCompraComItens(
         })
       }
 
+      let contaParaSincronizar: { id: number } | null = null
       if (existing.financeiro_integracao_status === IntegracaoFinanceiraStatus.INTEGRADO) {
-        throw new PedidoCompraEditError(
-          "PEDIDO_INTEGRADO_FINANCEIRO",
-          "Estorne a integração financeira antes de editar o pedido.",
-          "validate-financial-lock",
-          { pedidoCompraId: input.pedidoCompraId }
-        )
+        const contaAtiva = await tx.contaPagar.findFirst({
+          where: { pedido_compra_id: existing.id, status: { not: StatusFinanceiro.CANCELADO } },
+          orderBy: [{ created_at: "desc" }, { id: "desc" }],
+          select: { id: true, valor_pago: true },
+        })
+
+        if (isPedidoEditLocked({
+          integracaoStatus: existing.financeiro_integracao_status,
+          contaAtivaValorPago: Number(contaAtiva?.valor_pago ?? 0),
+        })) {
+          throw new PedidoCompraEditError(
+            "PEDIDO_INTEGRADO_FINANCEIRO",
+            PEDIDO_EDIT_LOCK_MESSAGE,
+            "validate-financial-lock",
+            { pedidoCompraId: existing.id, contaPagarId: contaAtiva?.id ?? null }
+          )
+        }
+
+        contaParaSincronizar = contaAtiva
       }
 
       const obra = await tx.obras.findUnique({
@@ -210,7 +242,12 @@ export async function editarPedidoCompraComItens(
             status: statusMapped,
 
             valor_orcado: input.valor_orcado != null ? d(input.valor_orcado) : null,
-            valor_realizado: input.valor_realizado != null ? d(input.valor_realizado) : null,
+            // Derivado do ledger (ADR-001): a edição do pedido nunca escreve aqui.
+            // Antes, salvar com o campo vazio zerava o valor calculado.
+            ...(input.valor_realizado != null ? { valor_realizado: d(input.valor_realizado) } : {}),
+            // Diferente de valor_realizado: aqui o campo vazio é uma escolha
+            // ("volta a valer o somatório dos itens"), então null é gravado.
+            valor_fechado: input.valor_fechado != null ? d(input.valor_fechado) : null,
             frete: input.frete != null ? d(input.frete) : null,
 
             descricao: (input.descricao ?? "") || null,
@@ -259,6 +296,29 @@ export async function editarPedidoCompraComItens(
       } catch (err: any) {
         throw new PedidoCompraEditError("ITENS_REPLACE_FAILED", "Erro ao substituir itens do pedido.", "replace-itens", {
           err: String(err?.message ?? ""),
+        })
+      }
+
+      if (contaParaSincronizar) {
+        const pedidoAtualizado = await tx.pedido_compra.findUniqueOrThrow({
+          where: { id: existing.id },
+          select: {
+            frete: true,
+            valor_fechado: true,
+            data_entrega: true,
+            fornecedor_id: true,
+            itens: { select: { total: true } },
+          },
+        })
+        const novoValor = calculatePedidoAmount(pedidoAtualizado)
+
+        await tx.contaPagar.update({
+          where: { id: contaParaSincronizar.id },
+          data: {
+            valor_total: novoValor,
+            ...(pedidoAtualizado.data_entrega ? { data_vencimento: pedidoAtualizado.data_entrega } : {}),
+            fornecedor_id: pedidoAtualizado.fornecedor_id,
+          },
         })
       }
 

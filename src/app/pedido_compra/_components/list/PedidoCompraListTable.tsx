@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import type { CheckedState } from "@radix-ui/react-checkbox"
-import { Calendar, CheckCircle2, MoreVertical, TrendingDown, TrendingUp } from "lucide-react"
+import { Calendar, CheckCircle2, MoreVertical } from "lucide-react"
 
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
 import { SortableHeader } from "@/components/financeiro/SortableHeader"
@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { canIntegratePedido, canReversePedidoIntegration, getPedidoFinanceBadgeClass, getPedidoFinanceLabel } from "@/lib/pedido-compra-finance"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { StatusSlug } from "@/lib/pedido-compra-theme"
-import { calcVariancePercent, formatMoney, fromSlugStatus } from "@/lib/pedido-compra-utils"
+import { formatMoney, fromSlugStatus } from "@/lib/pedido-compra-utils"
 import { cn } from "@/lib/utils"
 import type { PurchaseOrder } from "@/types/pedido-compra"
 
@@ -34,7 +34,7 @@ type Props = {
   onSortChange: (column: PedidoCompraSortBy) => void
 }
 
-type PedidoCompraSortBy = "date" | "number" | "description" | "category" | "value" | "actualValue" | "delivery" | "status" | "integration"
+type PedidoCompraSortBy = "date" | "number" | "description" | "category" | "value" | "delivery" | "status" | "integration"
 
 function formatSafeDate(dateValue: string | null | undefined) {
   if (!dateValue) return "Sem data"
@@ -73,7 +73,7 @@ export function PedidoCompraListTable({
             <SortableHeader column="description" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
               Descrição
             </SortableHeader>
-            <SortableHeader column="category" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
+            <SortableHeader column="category" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="hidden sm:table-cell px-3 py-3">
               Categoria
             </SortableHeader>
             <SortableHeader column="status" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
@@ -82,12 +82,10 @@ export function PedidoCompraListTable({
             <SortableHeader column="value" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} align="right" className="px-3 py-3">
               Valor do pedido
             </SortableHeader>
-            <SortableHeader column="actualValue" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} align="right" className="px-3 py-3">
-              Valor realizado
-            </SortableHeader>
-            <SortableHeader column="delivery" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
+            <SortableHeader column="delivery" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="hidden sm:table-cell px-3 py-3">
               Entrega
             </SortableHeader>
+            {/* Visível no celular: é o dado que evita comprar o mesmo material duas vezes. */}
             <SortableHeader column="integration" activeColumn={sortBy} direction={sortOrder} onSort={onSortChange} className="px-3 py-3">
               Integração
             </SortableHeader>
@@ -98,7 +96,6 @@ export function PedidoCompraListTable({
         <TableBody>
           {orders.map((order) => {
             const isSelected = selectedIds.includes(order.id)
-            const variance = calcVariancePercent(order.expectedValue, order.actualValue)
             const isIntegrated = order.financeiroIntegracaoStatus === "INTEGRADO"
 
             return (
@@ -122,18 +119,18 @@ export function PedidoCompraListTable({
                 <TableCell className="px-3 py-3.5 align-top">
                   <div className="space-y-1">
                     <div className="font-mono text-sm font-semibold text-[#2c201b]">{order.number}</div>
-                    <div className="text-xs text-[#7b705f]">{order.supplier}</div>
+                    <div className="text-xs text-muted-foreground">{order.supplier}</div>
                   </div>
                 </TableCell>
 
                 <TableCell className="max-w-[340px] px-3 py-3.5 align-top whitespace-normal">
                   <div className="space-y-1">
                     <div className="line-clamp-2 text-sm font-medium leading-5 text-[#2c201b]">{order.description}</div>
-                    <div className="text-xs text-[#7b705f]">{order.project}</div>
+                    <div className="text-xs text-muted-foreground">{order.project}</div>
                   </div>
                 </TableCell>
 
-                <TableCell className="px-3 py-3.5 align-top">
+                <TableCell className="hidden sm:table-cell px-3 py-3.5 align-top">
                   <Badge variant="outline" className={listCategoryBadgeClass}>
                     {order.category}
                   </Badge>
@@ -147,35 +144,14 @@ export function PedidoCompraListTable({
                   <div className="text-sm font-semibold text-[#2c201b]">{formatMoney(order.expectedValue)}</div>
                 </TableCell>
 
-                <TableCell className="px-3 py-3.5 text-right align-top">
-                  {order.actualValue != null ? (
-                    <div className="space-y-1">
-                      <div className="text-sm font-semibold text-[#2c201b]">{formatMoney(order.actualValue)}</div>
-                      {variance !== null ? (
-                        <div
-                          className={cn(
-                            "inline-flex items-center justify-end gap-1 text-xs font-medium",
-                            variance > 0 ? "text-[#9b4b1d]" : "text-[#2f7a52]"
-                          )}
-                        >
-                          {variance > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                          {Math.abs(variance).toFixed(1)}%
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <span className="text-sm text-[#9a8f7c]">-</span>
-                  )}
-                </TableCell>
-
-                <TableCell className="px-3 py-3.5 align-top">
+                <TableCell className="hidden sm:table-cell px-3 py-3.5 align-top">
                   {order.deliveryDate ? (
                     <div className="inline-flex items-center gap-2 text-sm text-[#5b5347]">
-                      <Calendar className="h-4 w-4 text-[#9a8f7c]" />
+                      <Calendar className="h-4 w-4 text-[var(--text-faint)]" aria-hidden="true" />
                       {formatSafeDate(order.deliveryDate)}
                     </div>
                   ) : (
-                    <span className="text-sm text-[#9a8f7c]">Sem data</span>
+                    <span className="text-sm text-muted-foreground">Sem data</span>
                   )}
                 </TableCell>
 
@@ -203,9 +179,9 @@ export function PedidoCompraListTable({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-8 w-8 rounded-lg border border-transparent p-0 text-[#7b705f] hover:border-[#ddd7cc] hover:bg-[#f4efe4] hover:text-[#2c201b]"
+                        className="h-8 w-8 rounded-lg border border-transparent p-0 text-muted-foreground hover:border-[#ddd7cc] hover:bg-[#f4efe4] hover:text-[#2c201b]"
                       >
-                        <MoreVertical className="h-4 w-4" />
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" /><span className="sr-only">Ações do pedido</span>
                       </Button>
                     </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48 rounded-xl border-[#ddd7cc]">

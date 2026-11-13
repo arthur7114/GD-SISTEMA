@@ -60,6 +60,8 @@ export async function GET(req: Request) {
         select: {
           nome: true,
           telefone: true,
+          bairro: true,
+          cidades: { select: { nome: true } },
         },
       },
     },
@@ -75,6 +77,8 @@ export async function GET(req: Request) {
       telefoneReceptor: o.cliente?.telefone ?? null,
       enderecoEntrega: o.endereco_obra ?? null,
       linkMaps: o.maps_url ?? null,
+      bairro: o.cliente?.bairro ?? null,
+      cidade: o.cliente?.cidades?.nome ?? null,
     }
   })
 

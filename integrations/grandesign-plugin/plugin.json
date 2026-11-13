@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "grandesign",
+  "version": "1.1.0",
+  "description": "Opere o Grandesign, o sistema da Grand Design: confira extratos, lance e dê baixa em contas com o comprovante, cuide dos pedidos de compra e monte os relatórios gerenciais.",
+  "author": {
+    "name": "Grand Design",
+    "url": "https://app.grandesignce.com.br"
+  },
+  "homepage": "https://app.grandesignce.com.br",
+  "keywords": ["financeiro", "conciliação bancária", "contas a pagar", "contas a receber", "pedidos de compra", "obras", "relatórios"],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/primeiros-passos/SKILL.md",
+      "interface": {
+        "displayName": "Grandesign",
+        "shortDescription": "Financeiro e compras da GD",
+        "longDescription": "Conecta o assistente ao Grandesign, o sistema de gestão da Grand Design, com o login de cada pessoa e só nos módulos que ela já acessa.\n\n- Conferir extrato bancário (OFX, PDF, CSV ou print) contra os lançamentos e explicar cada diferença de saldo.\n- Lançar contas a pagar e a receber, inclusive parceladas, a partir de boleto, nota ou planilha.\n- Dar baixa a partir do comprovante, já anexando o arquivo e registrando a observação.\n- Criar e andar com pedidos de compra das obras, gerando a conta a pagar na hora certa.\n- Ver o que vence, o que está atrasado e o saldo projetado do caixa.\n- Relatórios gerenciais: vendas e funil de orçamentos, margem por obra, caixa e resultado do mês, com as comparações certas.\n\nToda gravação mostra uma prévia e só acontece depois do seu ok. Tudo fica registrado no seu nome na auditoria do sistema.",
+        "developerName": "Grand Design",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://app.grandesignce.com.br",
+        "defaultPrompt": [
+          "O que vence nesta semana e como está o caixa?",
+          "Confere este extrato bancário com o sistema",
+          "Dá baixa nesse pagamento e anexa o comprovante"
+        ],
+        "brandColor": "#8B5A2B",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      }
+    }
+  }
+}

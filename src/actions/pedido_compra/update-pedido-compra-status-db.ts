@@ -1,5 +1,13 @@
 import { prisma } from "@/lib/prisma"
-import { IntegracaoFinanceiraStatus, PedidoCompraStatus, Prisma } from "@prisma/client"
+import { IntegracaoFinanceiraStatus, PedidoCompraStatus, Prisma, StatusFinanceiro } from "@prisma/client"
+import { syncFixedFinancialCategoryTaxonomy } from "@/actions/financeiro/categories/sync-fixed-taxonomy"
+import {
+  calculatePedidoAmount,
+  integrarPedidoCompraAoFinanceiroInTransaction,
+  type PedidoCompraFinanceiroInput,
+  PedidoCompraFinanceiroError,
+} from "@/actions/pedido_compra/manage-finance-integration"
+import { notifyContaPagarCriadaById } from "@/lib/email/notifications"
 
 export type PedidoCompraStatusErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -7,7 +15,44 @@ export type PedidoCompraStatusErrorCode =
   | "PEDIDO_NAO_ENCONTRADO"
   | "PEDIDOS_NAO_ENCONTRADOS"
   | "PEDIDO_INTEGRADO_FINANCEIRO"
+  | "PEDIDO_SEM_FORNECEDOR"
+  | "PEDIDO_SEM_VALOR"
+  | "DADOS_INTEGRACAO_INVALIDOS"
+  | "FORNECEDOR_NAO_ENCONTRADO"
+  | "INTEGRACAO_AUTOMATICA_FALHOU"
   | "STATUS_UPDATE_FAILED"
+
+/**
+ * Ordem do fluxo de status (CANCELADO é tratado à parte, fora da ordem).
+ * Usada para validar "APROVADO ou além" e disparar a integração automática
+ * a partir de AGUARDANDO_PAGAMENTO.
+ */
+const STATUS_FLOW_ORDER: PedidoCompraStatus[] = [
+  PedidoCompraStatus.RASCUNHO,
+  PedidoCompraStatus.PENDENTE,
+  PedidoCompraStatus.APROVADO,
+  PedidoCompraStatus.EM_COMPRA,
+  PedidoCompraStatus.AGUARDANDO_PAGAMENTO,
+  PedidoCompraStatus.AGUARDANDO_ENTREGA,
+  PedidoCompraStatus.ENTREGUE,
+]
+
+function isStatusAtLeast(status: PedidoCompraStatus, threshold: PedidoCompraStatus) {
+  const statusIndex = STATUS_FLOW_ORDER.indexOf(status)
+  const thresholdIndex = STATUS_FLOW_ORDER.indexOf(threshold)
+  if (statusIndex < 0 || thresholdIndex < 0) return false
+  return statusIndex >= thresholdIndex
+}
+
+/** A partir deste status a conta a pagar é lançada automaticamente. */
+function isAutoIntegrationStatus(status: PedidoCompraStatus) {
+  return isStatusAtLeast(status, PedidoCompraStatus.AGUARDANDO_PAGAMENTO)
+}
+
+/** A partir deste status fornecedor + valor passam a ser obrigatórios. */
+function requiresApprovalData(status: PedidoCompraStatus) {
+  return isStatusAtLeast(status, PedidoCompraStatus.APROVADO)
+}
 
 export class PedidoCompraStatusError extends Error {
   code: PedidoCompraStatusErrorCode
@@ -95,10 +140,116 @@ async function ensurePedidosExist(
   }
 }
 
+/**
+ * Valida que o pedido tem fornecedor e valor > 0 antes de avançar para
+ * APROVADO ou status posterior. Reaproveita `calculatePedidoAmount`.
+ */
+async function assertPedidoPodeSerAprovado(
+  tx: Prisma.TransactionClient,
+  pedidoCompraId: number,
+  fornecedorIdOverride?: number
+) {
+  const pedido = await tx.pedido_compra.findUnique({
+    where: { id: pedidoCompraId },
+    select: {
+      fornecedor_id: true,
+      frete: true,
+      valor_fechado: true,
+      itens: { select: { total: true } },
+    },
+  })
+
+  if (!pedido) {
+    throw new PedidoCompraStatusError("PEDIDO_NAO_ENCONTRADO", "Pedido de compra não encontrado.", "validate-approval", {
+      pedidoCompraId,
+    })
+  }
+
+  const fornecedorId = Number(fornecedorIdOverride)
+  const hasFornecedorOverride = Number.isSafeInteger(fornecedorId) && fornecedorId > 0
+
+  if (!hasFornecedorOverride && !pedido.fornecedor_id) {
+    throw new PedidoCompraStatusError(
+      "PEDIDO_SEM_FORNECEDOR",
+      "Selecione um fornecedor antes de aprovar o pedido.",
+      "validate-approval",
+      { pedidoCompraId }
+    )
+  }
+
+  if (calculatePedidoAmount(pedido).lte(0)) {
+    throw new PedidoCompraStatusError(
+      "PEDIDO_SEM_VALOR",
+      "Informe itens ou frete com valor maior que zero antes de aprovar o pedido.",
+      "validate-approval",
+      { pedidoCompraId }
+    )
+  }
+}
+
+/**
+ * Integra o pedido ao financeiro automaticamente quando ainda não há
+ * integração ativa. Idempotente: se já estiver integrado ou já houver conta a
+ * pagar ativa vinculada, não faz nada.
+ */
+async function maybeAutoIntegrarPedido(
+  tx: Prisma.TransactionClient,
+  pedidoCompraId: number,
+  userId: number | undefined,
+  integrationInput: PedidoCompraFinanceiroInput | undefined
+) {
+  const pedido = await tx.pedido_compra.findUnique({
+    where: { id: pedidoCompraId },
+    select: {
+      financeiro_integracao_status: true,
+      contas_pagar: {
+        where: { status: { not: StatusFinanceiro.CANCELADO } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  })
+
+  if (!pedido) return null
+  if (pedido.financeiro_integracao_status === IntegracaoFinanceiraStatus.INTEGRADO) return null
+  if (pedido.contas_pagar.length > 0) return null
+
+  try {
+    const result = await integrarPedidoCompraAoFinanceiroInTransaction(
+      tx,
+      pedidoCompraId,
+      userId,
+      "AUTOMATICA",
+      integrationInput
+    )
+    return result.contaPagarId ?? null
+  } catch (error) {
+    if (error instanceof PedidoCompraFinanceiroError) {
+      throw new PedidoCompraStatusError(
+        error.code === "PEDIDO_SEM_FORNECEDOR"
+          ? "PEDIDO_SEM_FORNECEDOR"
+          : error.code === "FORNECEDOR_NAO_ENCONTRADO"
+            ? "FORNECEDOR_NAO_ENCONTRADO"
+            : error.code === "DADOS_INTEGRACAO_INVALIDOS"
+              ? "DADOS_INTEGRACAO_INVALIDOS"
+              : error.code === "PEDIDO_SEM_VALOR"
+                ? "PEDIDO_SEM_VALOR"
+                : "INTEGRACAO_AUTOMATICA_FALHOU",
+        error.message,
+        "auto-integrate",
+        { pedidoCompraId, integrationCode: error.code }
+      )
+    }
+    throw error
+  }
+}
+
 async function updatePedidoCompraStatusInTx(
   tx: Prisma.TransactionClient,
   pedidoCompraId: number,
-  nextStatus: PedidoCompraStatus
+  nextStatus: PedidoCompraStatus,
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ) {
   if (nextStatus === PedidoCompraStatus.CANCELADO) {
     const pedido = await tx.pedido_compra.findUnique({
@@ -116,8 +267,16 @@ async function updatePedidoCompraStatusInTx(
     }
   }
 
+  if (requiresApprovalData(nextStatus)) {
+    const fornecedorIdOverride = isAutoIntegrationStatus(nextStatus)
+      ? integrationInput?.fornecedorId
+      : undefined
+    await assertPedidoPodeSerAprovado(tx, pedidoCompraId, fornecedorIdOverride)
+  }
+
+  let updated
   try {
-    return await tx.pedido_compra.update({
+    updated = await tx.pedido_compra.update({
       where: { id: pedidoCompraId },
       data: { status: nextStatus },
       select: { id: true, status: true, updated_at: true },
@@ -130,11 +289,20 @@ async function updatePedidoCompraStatusInTx(
       { pedidoCompraId, error: error instanceof Error ? error.message : String(error) }
     )
   }
+
+  let notifyContaId: number | null = null
+  if (isAutoIntegrationStatus(nextStatus)) {
+    notifyContaId = await maybeAutoIntegrarPedido(tx, pedidoCompraId, userId, integrationInput)
+  }
+
+  return { updated, notifyContaId }
 }
 
 export async function atualizarStatusPedidoCompra(
   pedidoCompraId: number,
-  rawStatus: unknown
+  rawStatus: unknown,
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ): Promise<AtualizarStatusPedidoCompraResult> {
   const id = Number(pedidoCompraId)
   if (!Number.isFinite(id) || id <= 0) {
@@ -146,18 +314,32 @@ export async function atualizarStatusPedidoCompra(
     throw new PedidoCompraStatusError("STATUS_INVALIDO", "Status inválido.", "validate", { rawStatus })
   }
 
-  return prisma.$transaction(
+  // A integração automática cria contas a pagar usando a taxonomia fixa de
+  // categorias; ela faz writes próprios e precisa rodar antes da transação.
+  if (isAutoIntegrationStatus(nextStatus)) {
+    await syncFixedFinancialCategoryTaxonomy()
+  }
+
+  const { result, notifyContaId } = await prisma.$transaction(
     async (tx) => {
       await ensurePedidosExist(tx, [id])
-      return updatePedidoCompraStatusInTx(tx, id, nextStatus)
+      const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId, integrationInput)
+      return { result: r.updated, notifyContaId: r.notifyContaId }
     },
     { timeout: 120_000, maxWait: 20_000 }
   )
+
+  // Notifica a conta a pagar criada pela auto-integração, após o commit.
+  if (notifyContaId) await notifyContaPagarCriadaById(notifyContaId)
+
+  return result
 }
 
 export async function atualizarStatusPedidosCompra(
   pedidoCompraIds: number[],
-  rawStatus: unknown
+  rawStatus: unknown,
+  userId?: number,
+  integrationInput?: PedidoCompraFinanceiroInput
 ): Promise<AtualizarStatusPedidosCompraResult> {
   const ids = normalizeIds(pedidoCompraIds)
   const nextStatus = parsePedidoCompraStatus(rawStatus)
@@ -166,17 +348,29 @@ export async function atualizarStatusPedidosCompra(
     throw new PedidoCompraStatusError("STATUS_INVALIDO", "Status inválido.", "validate", { rawStatus })
   }
 
-  return prisma.$transaction(
+  if (isAutoIntegrationStatus(nextStatus)) {
+    await syncFixedFinancialCategoryTaxonomy()
+  }
+
+  const { result, notifyContaIds } = await prisma.$transaction(
     async (tx) => {
       await ensurePedidosExist(tx, ids)
 
       const updated: AtualizarStatusPedidoCompraResult[] = []
+      const notifyContaIds: number[] = []
       for (const id of ids) {
-        updated.push(await updatePedidoCompraStatusInTx(tx, id, nextStatus))
+        const r = await updatePedidoCompraStatusInTx(tx, id, nextStatus, userId, integrationInput)
+        updated.push(r.updated)
+        if (r.notifyContaId) notifyContaIds.push(r.notifyContaId)
       }
 
-      return { ids, updated }
+      return { result: { ids, updated }, notifyContaIds }
     },
     { timeout: 120_000, maxWait: 20_000 }
   )
+
+  // Notifica as contas a pagar criadas pela auto-integração, após o commit.
+  for (const cId of notifyContaIds) await notifyContaPagarCriadaById(cId)
+
+  return result
 }

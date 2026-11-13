@@ -19,7 +19,7 @@ type SessionLike =
 function getActorId(session: SessionLike): number | null {
   const raw = session?.user?.id ?? session?.userId
   const n = Number(raw)
-  return Number.isFinite(n) ? n : null
+  return Number.isSafeInteger(n) && n > 0 ? n : null
 }
 
 function json(body: unknown, status = 200, requestId?: string) {
@@ -36,7 +36,9 @@ function mapErrorStatus(code: string) {
     PEDIDO_CANCELADO: 409,
     PEDIDO_JA_INTEGRADO: 409,
     PEDIDO_SEM_FORNECEDOR: 422,
+    FORNECEDOR_NAO_ENCONTRADO: 422,
     PEDIDO_SEM_VALOR: 422,
+    DADOS_INTEGRACAO_INVALIDOS: 422,
     CATEGORIA_FINANCEIRA_NAO_ENCONTRADA: 500,
     INTEGRACAO_FINANCEIRA_FALHOU: 500,
   }
@@ -44,7 +46,7 @@ function mapErrorStatus(code: string) {
   return map[code] ?? 500
 }
 
-export async function POST(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
   try {
@@ -58,7 +60,8 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
       return json({ error: "INVALID_ID", requestId }, 400, requestId)
     }
 
-    const data = await integrarPedidoCompraAoFinanceiro(pedidoId, actorId)
+    const input = await req.json().catch(() => null)
+    const data = await integrarPedidoCompraAoFinanceiro(pedidoId, actorId, input)
     return json({ data, requestId }, 200, requestId)
   } catch (error) {
     if (error instanceof PedidoCompraFinanceiroError) {

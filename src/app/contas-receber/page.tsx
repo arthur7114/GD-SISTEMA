@@ -57,6 +57,8 @@ function buildInitialQuery(params: Record<string, string | string[] | undefined>
         if (endDate) query.set("endDate", endDate)
     }
 
+    if (!query.get("status")) query.set("status", "PENDENTE,PARCIAL,ATRASADO")
+
     return query
 }
 
@@ -88,6 +90,7 @@ export default async function ContasReceberPage({ searchParams }: PageProps) {
                 centroCustoId: getParam(resolvedSearchParams, "centro_custo_id") ?? "all",
                 scope: getParam(resolvedSearchParams, "scope") ?? "",
                 compose: getParam(resolvedSearchParams, "compose") === "1",
+                highlight: getParam(resolvedSearchParams, "highlight") ?? null,
             }}
         />
     )

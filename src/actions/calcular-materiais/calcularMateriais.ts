@@ -18,6 +18,8 @@ export interface MaterialCalculado {
   preco_unitario: number
   tamanho?: string
   frete?: number
+  fornecedorId?: number | null
+  fornecedorNome?: string | null
 }
 
 const ceil = Math.ceil
@@ -25,6 +27,7 @@ const HALF = 0.5
 const ROUND_HALF = (v: number) => ceil(v / HALF) * HALF
 const ROUND_INT = (v: number) => ceil(v)
 const toStr = (v: number) => v.toFixed(1).replace(".", ",")
+const PONTALETE_DESCRICAO = "Linha 15cm"
 
 interface BaseRow {
   descricao: string
@@ -160,7 +163,7 @@ async function calcularMateriaisNormal(
   const telhasRaw: BaseRow[] = []
 
   // Flag para evitar duplicar sextavado quando já for calculado em casos específicos
-  let adicionouSextavado = false
+  const adicionouSextavado = false
 
   let area = largura * ROUND_HALF(comprimento + 0.5)
   const isCorredorQuedaQuintal = /^Corredor Queda Quintal/i.test(tipoNorm)
@@ -182,8 +185,6 @@ async function calcularMateriaisNormal(
 
   /* ------------------ Tipos auxiliares (NOVOS) ------------------ */
   const isCorredorQuedaLateral = /^Corredor Queda Lateral/i.test(tipoNorm)
-  const isCorredorQuedaQuintal_flag = isCorredorQuedaQuintal 
-  const isCaibroRipa = /^Caibro e Ripa/i.test(tipoNorm) || isCorredorQuedaLateral
   const isCorredorQueda = isCorredorQuedaLateral || isCorredorQuedaQuintal
   const isMaoFrancesa = /^Mão Francesa/i.test(tipoNorm)
   const isEucalipto = /^Caramanhão de Eucalipto/i.test(tipoNorm)
@@ -199,7 +200,7 @@ async function calcularMateriaisNormal(
 
     case /^Pontalete /i.test(tipoNorm): {
       const pranchaoBase = comprimento >= 6 ? 3 : 2
-      add(`Linha ${espessura}`, "Pontalete", pranchaoBase * 2, 2.5)
+      add(PONTALETE_DESCRICAO, "Pontalete", pranchaoBase * 2, 2.5)
       break
     }
 
@@ -318,7 +319,7 @@ async function calcularMateriaisNormal(
         if (qtdPranchao20 > 0) add("Linha 25cm", "Pranchão", qtdPranchao20, largArred)
 
         const qtdPontalete = qtdPranchao20 * 2
-        if (qtdPontalete > 0) add(`Linha ${espessura}`, "Pontalete", qtdPontalete, 2.5)
+        if (qtdPontalete > 0) add(PONTALETE_DESCRICAO, "Pontalete", qtdPontalete, 2.5)
       }
     } else {
       const pranchaoBase = comprimento >= 6 ? 3 : 2
@@ -332,7 +333,7 @@ async function calcularMateriaisNormal(
       const pranchaoBase = comprimento >= 6 ? 3 : 2
       const pranchaoEfetivoLP = Math.max(0, pranchaoBase - 1)
       if (pranchaoEfetivoLP > 0)
-        add(`Linha ${espessura}`, "Pontalete", pranchaoEfetivoLP * 2, 2.5)
+        add(PONTALETE_DESCRICAO, "Pontalete", pranchaoEfetivoLP * 2, 2.5)
     }
 
     // ===== TERÇAS =====
@@ -511,10 +512,28 @@ async function calcularMateriaisNormal(
     ...(r.tamanho ? { tamanho: r.tamanho } : {}),
   })
 
+  const telhaPrecoRows = precos.filter((row) => (row.tipo ?? "").toLowerCase() === "telha")
+
+  const telhasPorFornecedor = telhasAgrup.flatMap((r) => {
+    const ofertas = telhaPrecoRows.filter((p) => p.descricao === r.descricao)
+    if (ofertas.length === 0) {
+      // sem cadastro: mantém a linha com preço zero, como hoje
+      return [{ ...toCalc(r), fornecedorId: null, fornecedorNome: null }]
+    }
+    return ofertas.map((p) => ({
+      descricao: r.descricao,
+      componente: r.componente,
+      quantidade: r.quantidade,
+      preco_unitario: Number(p.preco_unitario) || 0,
+      fornecedorId: p.fornecedorId ?? null,
+      fornecedorNome: p.fornecedorNome ?? null,
+    }))
+  })
+
   return {
     madeira: madeiraAgrup.map(toCalc),
     materiais: materiaisAgrup.map(toCalc),
-    telhas: telhasAgrup.map(toCalc),
+    telhas: telhasPorFornecedor,
   }
 }
 
@@ -576,7 +595,7 @@ export async function calcularMateriaisCobertaL(
 
   /* ---------- 2) Pontaletes ---------- */
   const qtdPontaletes = comLinhaNaParede ? 3 : 5
-  add(`Linha ${espessura}`, "Pontalete", qtdPontaletes, 2.5)
+  add(PONTALETE_DESCRICAO, "Pontalete", qtdPontaletes, 2.5)
 
   /* ---------- 3) Terças (L) ---------- */
   const tipoTercaL = "Linha 11,5cm"
@@ -736,9 +755,27 @@ export async function calcularMateriaisCobertaL(
 
   console.log("[calcularMateriaisCobertaL] RESULTADO madeiraRaw:", madeiraAgrupOrd)
 
+  const telhaPrecoRowsL = precosL.filter((row) => (row.tipo ?? "").toLowerCase() === "telha")
+
+  const telhasPorFornecedorL = telhasAgrup.flatMap((r) => {
+    const ofertas = telhaPrecoRowsL.filter((p) => p.descricao === r.descricao)
+    if (ofertas.length === 0) {
+      // sem cadastro: mantém a linha com preço zero, como hoje
+      return [{ ...toCalcL(r), fornecedorId: null, fornecedorNome: null }]
+    }
+    return ofertas.map((p) => ({
+      descricao: r.descricao,
+      componente: r.componente,
+      quantidade: r.quantidade,
+      preco_unitario: Number(p.preco_unitario) || 0,
+      fornecedorId: p.fornecedorId ?? null,
+      fornecedorNome: p.fornecedorNome ?? null,
+    }))
+  })
+
   return {
     madeira: madeiraAgrupOrd.map(toCalcL),
     materiais: materiaisAgrup.map(toCalcL),
-    telhas: telhasAgrup.map(toCalcL),
+    telhas: telhasPorFornecedorL,
   }
 }

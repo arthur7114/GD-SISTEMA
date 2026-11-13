@@ -5,6 +5,8 @@ import { updatePayable, updatePayableSchema } from "@/actions/financeiro/payable
 import { prisma } from "@/lib/prisma"
 import { OPEN_FINANCIAL_STATUSES } from "@/actions/financeiro/shared/open-status"
 import { estornarIntegracaoFinanceiraPedido } from "@/actions/pedido_compra/manage-finance-integration"
+import { checkPurchaseOrderReversal } from "@/actions/financeiro/payables/reversal-guard"
+import { reverseLancamentosBalance } from "@/actions/financeiro/shared/account-balance"
 import { isAdminOrDev } from "@/lib/rbac"
 import { ZodError } from "zod"
 
@@ -43,7 +45,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         const { id } = await params
         const body = await req.json()
         const input = updatePayableSchema.parse(body)
-        const result = await updatePayable(Number(id), input)
+        const allowLocked = await isAdminOrDev()
+        const userId = Number(session.user.id) || undefined
+        const result = await updatePayable(Number(id), input, { allowLocked, userId })
         return NextResponse.json(result)
     } catch (error) {
         if (error instanceof ZodError) {
@@ -82,7 +86,28 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
             return NextResponse.json({ error: "Apenas ADMIN/DEV podem forçar a exclusão." }, { status: 403 })
         }
         await prisma.$transaction(async (tx) => {
+            // Devolve ao saldo o efeito dos lançamentos antes de apagá-los, senão a
+            // despesa fica fora do caixa sem lançamento que a explique.
+            const lancamentos = await tx.lancamento.findMany({
+                where: { conta_pagar_id: contaId },
+                select: { id: true, tipo: true, valor: true, conta_bancaria_id: true },
+            })
+            await reverseLancamentosBalance(tx, lancamentos)
             await tx.lancamento.deleteMany({ where: { conta_pagar_id: contaId } })
+
+            await tx.auditLog.create({
+                data: {
+                    action: "CONTA_PAGAR_FORCE_DELETE",
+                    entity: "conta_pagar",
+                    entity_id: contaId,
+                    user_id: Number(session.user.id) || null,
+                    detail: {
+                        conta: payable,
+                        lancamentos_removidos: lancamentos,
+                    } as object,
+                },
+            })
+
             if (payable.pedido_compra_id !== null) {
                 // Libera o pedido para futura reintegração/exclusão
                 await tx.pedido_compra.update({
@@ -100,11 +125,24 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     }
 
     if (payable.pedido_compra_id !== null) {
-        if (payable.status === "CANCELADO") {
-            return NextResponse.json({ error: "A integração financeira desta conta já está cancelada." }, { status: 400 })
+        const guard = checkPurchaseOrderReversal({
+            status: payable.status,
+            valorPago: Number(payable.valor_pago),
+            hasLancamentos: payable.lancamentos.length > 0,
+            confirmed: new URL(req.url).searchParams.get("estornar") === "1",
+            isAdminOrDev: await isAdminOrDev(),
+        })
+
+        if (!guard.allowed) {
+            return NextResponse.json({ error: guard.message, code: guard.code }, { status: guard.httpStatus })
         }
 
-        const result = await estornarIntegracaoFinanceiraPedido(payable.pedido_compra_id, Number(session.user.id))
+        const result = await estornarIntegracaoFinanceiraPedido(payable.pedido_compra_id, Number(session.user.id), {
+            // A regra já foi validada acima pelo guard desta rota; a função revalida
+            // por conta própria porque também é chamada pelas rotas de pedido.
+            confirmedFinancialReversal: true,
+            isAdminOrDev: true,
+        })
         return NextResponse.json({
             success: true,
             mode: "purchase_order_integration_reversed",

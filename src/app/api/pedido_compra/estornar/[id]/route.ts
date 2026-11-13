@@ -6,6 +6,7 @@ import {
   estornarIntegracaoFinanceiraPedido,
   PedidoCompraFinanceiroError,
 } from "@/actions/pedido_compra/manage-finance-integration"
+import { isAdminOrDev } from "@/lib/rbac"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -36,6 +37,8 @@ function mapErrorStatus(code: string) {
     PEDIDO_NAO_INTEGRADO: 409,
     PEDIDO_FINANCEIRO_INCONSISTENTE: 409,
     ESTORNO_FINANCEIRO_FALHOU: 500,
+    ESTORNO_REQUER_CONFIRMACAO: 409,
+    ESTORNO_REQUER_AUTORIZACAO: 403,
   }
 
   return map[code] ?? 500
@@ -55,7 +58,10 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
       return json({ error: "INVALID_ID", requestId }, 400, requestId)
     }
 
-    const data = await estornarIntegracaoFinanceiraPedido(pedidoId, actorId)
+    const data = await estornarIntegracaoFinanceiraPedido(pedidoId, actorId, {
+      confirmedFinancialReversal: _.nextUrl.searchParams.get("confirmarEstorno") === "1",
+      isAdminOrDev: await isAdminOrDev(),
+    })
     return json({ data, requestId }, 200, requestId)
   } catch (error) {
     if (error instanceof PedidoCompraFinanceiroError) {

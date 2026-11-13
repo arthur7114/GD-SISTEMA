@@ -1,7 +1,7 @@
 // src/components/orcamento/OrcamentoPage.tsx
 "use client"
 
-import { useState, useEffect, useMemo, ChangeEvent, useRef } from "react"
+import { useState, useEffect, useMemo, ChangeEvent, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from "react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import {
@@ -16,7 +16,11 @@ import {
     ArrowUpRight,
     Copy,
     ChevronsUpDown,
+    Pencil,
+    AlertTriangle,
 } from "lucide-react"
+import { contarItens, linhaSemPreco, linhasSemPreco, resumoSemPreco } from "@/lib/orcamento/itens-sem-preco"
+import { cn } from "@/lib/utils"
 
 import DadosPessoaisCard from "./DadosPessoaisCard"
 import { FATOR_10X, FATOR_18X } from "@/app/orcamento/_utils/fatoresCartao"
@@ -31,6 +35,15 @@ import CopyLinkButton from "@/components/ui/CopyLinkButton"
 import { calcularTotais } from "@/actions/calculo_totais/calculo_totais"
 import { gerarPDF, GerarPDFError } from "@/api/useGerarPDF"
 import { logOrcamentoWebhook } from "@/api/useLogWebhook"
+import {
+    ApiRequestError,
+    ConnectionLostError,
+    isConnectionLost,
+    isDuplicateTitleError,
+    messageForOrcamentoFailure,
+    parseExistente,
+} from "@/lib/orcamento/save-errors"
+import { sincronizarPrecosMadeira } from "@/lib/orcamento/madeira-price-sync"
 
 import ClienteModal from "@/components/modals/ClienteModal"
 import type { UpdateOrcamentoInput } from "@/actions/edit-orcamento-db/edit-orcamento-db"
@@ -49,6 +62,7 @@ import {
     CardDescription,
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
     Select,
     SelectTrigger,
@@ -73,11 +87,22 @@ import {
     CommandEmpty,
     CommandGroup,
 } from "@/components/ui/command"
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 
 import ModalSucessoProposta from "@/components/modals/ModalSucessoProposta"
 
 import { aplicarFreteTelhasPorCidade } from "@/lib/regra-frete-telhas"
+import { custoTelha, marcarMaisBaratas, selecionarFornecedor } from "@/lib/orcamento/telha-selection"
 
 // ===========================================
 //               CONSTANTES TELHAS
@@ -108,6 +133,11 @@ export type Material = {
     preco: number
     tamanho?: string | number
     frete?: number
+    fornecedorId?: number | null
+    fornecedorNome?: string | null
+    proposta?: boolean
+    /** madeira: preço digitado à mão; a sincronização com o catálogo não mexe nele */
+    precoManual?: boolean
 }
 
 type Categoria = "madeiras" | "materiaisGerais" | "telhas"
@@ -256,6 +286,7 @@ type SalvarPayload = {
             preco: number
             tamanho?: number | string | null | undefined
             frete?: number | null | undefined
+            precoManual?: boolean
         }[]
         materiaisGerais: { nome: string; quantidade: number; preco: number }[]
         telhas: { nome: string; quantidade: number; preco: number; frete?: number | null | undefined }[]
@@ -269,41 +300,74 @@ type SalvarPayload = {
     cor_stain?: string | null
 }
 
+/** Lista nomes para toast, truncando quando são muitos. */
+function listar(nomes: string[], max = 8) {
+    return nomes.slice(0, max).join(", ") + (nomes.length > max ? "…" : "")
+}
+
 async function postJSON<T>(url: string, data: unknown): Promise<T> {
-    const r = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify(data),
-    })
+    let r: Response
+    try {
+        r = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify(data),
+        })
+    } catch (err) {
+        // fetch nativo estoura TypeError ("Failed to fetch") quando a resposta
+        // não chega. A request pode ter sido processada pelo servidor.
+        console.error("[API NETWORK]", { url, err })
+        throw new ConnectionLostError(err)
+    }
 
     const isJson = r.headers.get("content-type")?.includes("application/json")
 
     if (!r.ok) {
         let msg = `Falha ao salvar (${r.status})`
+        let j: ApiErrorShape | undefined
         if (isJson) {
             try {
-                const j = (await r.json()) as ApiErrorShape
+                j = (await r.json()) as ApiErrorShape
                 if (j?.error) msg = j.error
                 console.error("[API ERROR]", { url, status: r.status, ...j })
             } catch { }
         } else {
             try { msg = `Falha ao salvar (${r.status}): ${(await r.text()) || "Erro"}` } catch { }
         }
-        throw new Error(msg)
+        throw new ApiRequestError(msg, {
+            status: r.status,
+            code: j?.code,
+            step: j?.step,
+            requestId: j?.requestId,
+            existente: parseExistente(j?.details),
+        })
     }
 
-    return (isJson ? r.json() : (null as unknown)) as Promise<T>
+    try {
+        return (isJson ? await r.json() : (null as unknown)) as T
+    } catch (err) {
+        // Resposta começou a chegar e o corpo morreu no meio: o servidor
+        // concluiu, então vale o mesmo aviso da conexão interrompida.
+        console.error("[API BODY]", { url, status: r.status, err })
+        throw new ConnectionLostError(err)
+    }
 }
 
 
 async function putJSON<T>(url: string, data: unknown): Promise<T> {
-    const r = await fetch(url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify(data),
-    })
+    let r: Response
+    try {
+        r = await fetch(url, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify(data),
+        })
+    } catch (err) {
+        console.error("[API NETWORK]", { url, err })
+        throw new ConnectionLostError(err)
+    }
 
     const isJson = r.headers.get("content-type")?.includes("application/json")
 
@@ -494,6 +558,14 @@ const FIELD_IDS = {
     cidade: "inp-cidade",
     bairro: "inp-bairro",
     tipoObra: "inp-tipo-obra",
+    largura: "inp-largura",
+    comprimento: "inp-comprimento",
+    larguraMaior: "inp-largura-maior",
+    larguraMenor: "inp-largura-menor",
+    comprimentoMaior: "inp-comprimento-maior",
+    comprimentoMenor: "inp-comprimento-menor",
+    fornecedor: "inp-fornecedor",
+    corStain: "inp-cor-stain",
     madeiras: "tbl-madeiras",
     cadastrarCliente: "btn-cadastrar-cliente",
 } as const
@@ -519,13 +591,16 @@ const validateCalcular = (
 ): ValidateResult => {
     if (!tipoObra?.trim()) return { ok: false, missing: "tipoObra", msg: "Selecione o tipo de obra para calcular." }
 
+    // aponta para a medida que falta, não para o tipo de obra
     if (isCobertaL) {
-        if (!dim.larguraMaior || !dim.comprimentoMaior || !dim.larguraMenor || !dim.comprimentoMenor) {
-            return { ok: false, missing: "tipoObra", msg: "Informe Largura/Comprimento MAIOR e MENOR para Coberta em L." }
+        const falta = (["larguraMaior", "comprimentoMaior", "larguraMenor", "comprimentoMenor"] as const).find(k => !dim[k])
+        if (falta) {
+            return { ok: false, missing: falta, msg: "Informe Largura/Comprimento MAIOR e MENOR para Coberta em L." }
         }
     } else {
-        if (!dim.largura || !dim.comprimento) {
-            return { ok: false, missing: "tipoObra", msg: "Informe largura e comprimento para calcular." }
+        const falta = (["largura", "comprimento"] as const).find(k => !dim[k])
+        if (falta) {
+            return { ok: false, missing: falta, msg: "Informe largura e comprimento para calcular." }
         }
     }
 
@@ -591,7 +666,42 @@ const toPos = (s?: string | number): number => {
     return Number.isFinite(n) ? Math.max(0, n) : 0
 }
 
+// Tamanho como aparece na tela: "4,0" vindo do cálculo, 4.5 (número) → "4,5"
+const formatTamanho = (t?: string | number | null): string =>
+    t == null || t === "" ? "" : String(t).replace(".", ",")
 
+const CATEGORIA_LABEL: Record<Categoria, string> = {
+    madeiras: "Madeiras",
+    materiaisGerais: "Materiais Gerais",
+    telhas: "Telhas",
+}
+
+// Nome da linha para leitor de tela: "Travessa, Linha 11,5cm" (madeira),
+// "Telha Colonial, Fornecedor X" (telha) ou só a descrição (material).
+const rotuloLinha = (cat: Categoria, m: Pick<Material, "nome" | "componente" | "fornecedorNome">): string => {
+    const partes = cat === "madeiras" ? [m.componente, m.nome] : cat === "telhas" ? [m.nome, m.fornecedorNome] : [m.nome]
+    return partes.map(p => (p ?? "").trim()).filter(Boolean).join(", ") || "linha sem item"
+}
+
+// id do campo de preço da linha em edição (o "Voltar e digitar o preço" foca nele)
+const idCampoPreco = (cat: Categoria, id: number) => `preco-${cat}-${String(id).replace(/[^\w-]/g, "-")}`
+
+// Nome da coluna dentro da célula: só aparece quando a tabela vira cartão
+function RotuloCelula({ children }: { children: ReactNode }) {
+    return <span className="mb-0.5 block text-xs font-normal text-muted-foreground @2xl:hidden">{children}</span>
+}
+
+
+
+const makePagto = (totalGeral: number, extra: number): Pagto => {
+    const base = totalGeral + extra
+    const pix = Math.ceil(base / 100) * 100
+    return {
+        pix,
+        x10: Math.ceil((pix * FATOR_10X) / 10),
+        x18: Math.ceil((pix * FATOR_18X) / 18),
+    }
+}
 
 const calcTelhaValores = (
     telhasArr: {
@@ -602,33 +712,25 @@ const calcTelhaValores = (
         preco: number
         tamanho?: string | number
         frete?: number
+        proposta?: boolean
     }[],
     totalGeral: number,
 ): Record<string, Pagto> => {
-    // Soma “extra” por NOME exato da telha (Etapa 2)
+    // Soma “extra” por NOME exato da telha (Etapa 2), só considerando a linha marcada na proposta
     const grupos = new Map<string, number>()
     for (const t of telhasArr) {
+        if (t.proposta === false) continue
         const nome = (t.nome ?? "").trim()
         if (!nome) continue
         const extra = (t.quantidade * t.preco) + (t.frete ?? 0)
         grupos.set(nome, (grupos.get(nome) ?? 0) + extra)
     }
 
-    const make = (extra: number): Pagto => {
-        const base = totalGeral + extra
-        const pix = Math.ceil(base / 100) * 100
-        return {
-            pix,
-            x10: Math.ceil((pix * FATOR_10X) / 10),
-            x18: Math.ceil((pix * FATOR_18X) / 18),
-        }
-    }
-
     const out: Record<string, Pagto> = {}
         ;[...grupos.entries()]
             .sort((a, b) => a[0].localeCompare(b[0], "pt-BR"))
             .forEach(([nome, extra]) => {
-                out[nome] = make(extra)
+                out[nome] = makePagto(totalGeral, extra)
             })
     return out
 }
@@ -713,8 +815,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         telhas: { nome: string; preco: number }[]
     }>({ madeiras: [], materiaisGerais: [], telhas: [] })
 
-    // catálogo dinâmico para MADEIRAS (depende do fornecedor selecionado)
-    const [catalogoMadeiras, setCatalogoMadeiras] = useState<{ nome: string; preco: number }[]>([])
+    // catálogo dinâmico para MADEIRAS, guardado junto do fornecedor a que pertence
+    const [catalogoMadeirasDe, setCatalogoMadeirasDe] = useState<{
+        fornecedorId: number
+        itens: { nome: string; preco: number }[]
+    } | null>(null)
 
     const [componentes, setComponentes] = useState<Componente[]>([])
     const [tiposObra, setTiposObra] = useState<TipoObra[]>([])
@@ -726,6 +831,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     const fornecedorSelObj = useMemo(
         () => fornecedores.find(f => f.id === fornecedorSel) || null,
         [fornecedores, fornecedorSel]
+    )
+
+    // Só vale o catálogo do fornecedor selecionado agora: logo depois da troca,
+    // enquanto o novo não chega, a lista fica vazia em vez de mostrar o anterior.
+    const catalogoMadeiras = useMemo(
+        () => (catalogoMadeirasDe && catalogoMadeirasDe.fornecedorId === fornecedorSel ? catalogoMadeirasDe.itens : []),
+        [catalogoMadeirasDe, fornecedorSel]
     )
 
     useEffect(() => {
@@ -740,7 +852,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         setCidades(cidadesProp ?? [])
     }, [catalogoProp, componentesProp, tiposObraProp, cidadesProp])
 
-    // carregar fornecedores SEM seleção inicial (sempre vazio)
+    // carregar fornecedores SEM seleção inicial: orçamento novo começa sem
+    // fornecedor para ninguém orçar com a madeireira do orçamento anterior sem
+    // perceber (antes ela vinha de "gd.fornecedorSelecionado", global). No create
+    // o fornecedor só volta pelo rascunho DESTE orçamento (ver Draft); no edit,
+    // pelo orçamento salvo.
     useEffect(() => {
         ; (async () => {
             try {
@@ -750,10 +866,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 lista.sort((a, b) => a.nome.localeCompare(b.nome))
                 setFornecedores(lista)
 
-                // só zera seleção no CREATE; no EDIT preserva para pré-selecionar
                 if (!isEdit) {
                     try { localStorage.removeItem("gd.fornecedorSelecionado") } catch { }
-                    setFornecedorSel(null)
+                    // rascunho apontando para fornecedor que não existe mais volta a "Selecione"
+                    setFornecedorSel(sel => (sel != null && !lista.some(f => f.id === sel) ? null : sel))
                 }
             } catch (e: any) {
                 toast.error(e?.message ?? "Falha ao carregar fornecedores")
@@ -772,63 +888,65 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
 
-    // ao trocar fornecedor → buscar madeiras (sem gravar em localStorage)
+    // ao trocar fornecedor → limpa o catálogo e busca o do novo (sem gravar em
+    // localStorage). Antes a sincronização abaixo rodava com o catálogo do
+    // fornecedor anterior e avisava "não encontrado" para item que o novo tem.
     useEffect(() => {
+        setCatalogoMadeirasDe(null)
         if (!fornecedorSel) return
+        let ativo = true
             ; (async () => {
                 try {
-                    const list = await getMadeirasByFornecedor(fornecedorSel)
-                    setCatalogoMadeiras(list)
+                    const itens = await getMadeirasByFornecedor(fornecedorSel)
+                    // resposta de um fornecedor que já não é o selecionado: descarta
+                    if (ativo) setCatalogoMadeirasDe({ fornecedorId: fornecedorSel, itens })
                 } catch (e: any) {
-                    toast.error(e?.message ?? "Falha ao listar madeiras do fornecedor")
+                    if (ativo) toast.error(e?.message ?? "Falha ao listar madeiras do fornecedor")
                 }
             })()
+        return () => { ativo = false }
     }, [fornecedorSel])
 
 
-    // ATUALIZAR preços na tabela de MADEIRAS quando fornecedor/catalogo mudarem
+    // ATUALIZAR preços na tabela de MADEIRAS quando chega o catálogo do fornecedor
+    // selecionado. O aviso de item sem preço é a faixa acima da tabela; o toast
+    // só diz o resultado e não fica verde se sobrou linha sem preço.
     useEffect(() => {
-        if (!fornecedorSel) return
-        if (!catalogoMadeiras.length) return
+        if (!fornecedorSel || catalogoMadeirasDe?.fornecedorId !== fornecedorSel) return
         if (!materiais.madeiras.length) return
 
-        const mapa = new Map(catalogoMadeiras.map(o => [o.nome, o.preco]))
+        const { itens: atualizadas, atualizados, zerados, preservados } =
+            sincronizarPrecosMadeira(materiais.madeiras, catalogoMadeirasDe.itens)
 
-        let changed = 0
-        const missing: string[] = []
-        let newEditPrice: number | undefined
-
-        const atualizadas = materiais.madeiras.map(m => {
-            const novoPreco = mapa.get(m.nome)
-            if (novoPreco == null) {
-                missing.push((m.nome ?? "").trim())
-                return m
-            }
-            if (Number(novoPreco) !== Number(m.preco)) {
-                changed++
-                if (edit?.cat === "madeiras" && edit.id === m.id) {
-                    newEditPrice = novoPreco
-                }
-                return { ...m, preco: novoPreco }
-            }
-            return m
-        })
-
-        if (changed > 0) {
+        if (atualizados + zerados > 0) {
             setMateriais(prev => ({ ...prev, madeiras: atualizadas }))
-            if (newEditPrice !== undefined) {
-                setEditData(d => ({ ...d, preco: newEditPrice! }))
+
+            // só mexe no input aberto se a própria linha em edição mudou de preço,
+            // para não apagar o que o usuário está digitando
+            if (edit?.cat === "madeiras") {
+                const antes = materiais.madeiras.find(m => m.id === edit.id)
+                const depois = atualizadas.find(m => m.id === edit.id)
+                if (antes && depois && antes.preco !== depois.preco) {
+                    setEditData(d => ({ ...d, preco: depois.preco }))
+                }
             }
-            toast.success(`Preços de madeiras atualizados (${changed})`)
+
+            const semPreco = linhasSemPreco(atualizadas).length
+            if (semPreco > 0) {
+                toast([
+                    atualizados > 0 ? `Preços de madeiras atualizados (${atualizados})` : null,
+                    `${contarItens(semPreco)} sem preço${fornecedorSelObj ? ` na ${fornecedorSelObj.nome}` : ""}`,
+                ].filter(Boolean).join("; "))
+            } else {
+                toast.success(`Preços de madeiras atualizados (${atualizados})`)
+            }
         }
 
-        const unicos = Array.from(new Set(missing.filter(Boolean)))
-        if (unicos.length) {
-            const lista = unicos.slice(0, 8).join(", ") + (unicos.length > 8 ? "…" : "")
-            toast.warning(`Itens não encontrados no fornecedor selecionado: ${lista}`)
+        if (preservados.length) {
+            toast.info(`Preço manual mantido (não atualizado pela tabela): ${listar(preservados)}`)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fornecedorSel, catalogoMadeiras])
+    }, [fornecedorSel, catalogoMadeirasDe])
 
 
 
@@ -1051,6 +1169,26 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         materiaisGerais: [],
         telhas: [],
     })
+
+    // Derivado da tabela, por linha: some sozinho quando alguém digita o preço.
+    // Alimenta a faixa de cada tabela, o aviso da Etapa 3 e a confirmação do
+    // "Gerar Proposta" (telha desmarcada não conta: não vai para a proposta).
+    const semPrecoPorCategoria = useMemo(
+        () => ({
+            madeiras: linhasSemPreco(materiais.madeiras),
+            materiaisGerais: linhasSemPreco(materiais.materiaisGerais),
+            telhas: linhasSemPreco(materiais.telhas),
+        }),
+        [materiais]
+    )
+    const categoriasSemPreco = (Object.keys(semPrecoPorCategoria) as Categoria[])
+        .filter(c => semPrecoPorCategoria[c].length > 0)
+    const totalSemPreco = categoriasSemPreco.reduce((s, c) => s + semPrecoPorCategoria[c].length, 0)
+
+    // "Sem preço na EPAU Massaranduba": no edit o nome pode chegar antes da lista
+    const fornecedorNome =
+        fornecedorSelObj?.nome
+        ?? (isEdit && Number(initialData?.fornecedorId) === fornecedorSel ? initialData?.fornecedorNome ?? null : null)
 
     // —— Etapa 4 / Geração —— //
     const [links, setLinks] = useState<LinksState>({})
@@ -1286,6 +1424,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 preco: r.preco_unitario,
                 tamanho: r.tamanho,
                 frete: r.frete ?? 0,
+                fornecedorId: r.fornecedorId ?? null,
+                fornecedorNome: r.fornecedorNome ?? null,
             })
 
             const madeirasNew = madeira.map(mapRow)
@@ -1294,16 +1434,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
             telhasNew = aplicarFreteTelhasPorCidade(telhasNew, cidades, form.cidade)
 
+            telhasNew = marcarMaisBaratas(
+                telhasNew.map((t: any) => ({ ...t, nome: t.nome, preco: t.preco }))
+            ) as typeof telhasNew
+
             setMateriais({ madeiras: madeirasNew, materiaisGerais: materGNew, telhas: telhasNew })
 
             const madeirasSubtotal = subtotalMadeiras(madeirasNew)
             const materiaisSubtotal = subtotalGeral(materGNew)
-
-            console.group("🟡 DEBUG Antes de calcularTotais")
-            console.log("madeirasNew:", madeirasNew)
-            console.log("materGNew:", materGNew)
-            console.log("telhasNew:", telhasNew)
-            console.groupEnd()
 
             const { maoDeObra, empresaGD, comissao } = calcularTotais({
                 madeiras: madeirasNew,
@@ -1324,7 +1462,21 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 })
             )
 
-            toast.success("Cálculo concluído com sucesso!")
+            // Quais itens estão sem preço é a faixa de cada tabela que diz (e o
+            // leitor de tela ouve por ela); o toast conta as linhas e aponta onde.
+            const semPreco = ([
+                ["madeiras", madeirasNew],
+                ["materiaisGerais", materGNew],
+                ["telhas", telhasNew],
+            ] as [Categoria, Material[]][])
+                .map(([cat, lista]) => [cat, linhasSemPreco(lista).length] as const)
+                .filter(([, n]) => n > 0)
+            const qtdSemPreco = semPreco.reduce((s, [, n]) => s + n, 0)
+            if (qtdSemPreco > 0) {
+                toast(`Cálculo concluído, com ${contarItens(qtdSemPreco)} sem preço em ${semPreco.map(([cat]) => CATEGORIA_LABEL[cat]).join(" e ")}.`)
+            } else {
+                toast.success("Cálculo concluído com sucesso!")
+            }
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : "Erro inesperado no cálculo."
             toast.error(message)
@@ -1344,14 +1496,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         quantidade: 1,
         preco: 0,
         tamanho: "",
+        precoManual: false,
     })
 
     const startEdit = (c: Categoria, m: Material) => {
         setEdit({ cat: c, id: m.id })
         setEditData({
             ...m,
-            tamanho: m.tamanho !== undefined && m.tamanho !== null ? String(m.tamanho) : "",
+            tamanho: formatTamanho(m.tamanho),
             frete: m.frete ?? 0,
+            precoManual: m.precoManual === true,
         })
     }
 
@@ -1384,15 +1538,15 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         quantidade,
                         preco,
                         frete: edit.cat === "telhas" ? frete : undefined,
+                        precoManual: edit.cat === "madeiras" ? editData.precoManual === true : undefined,
                     }
                     : m,
             ),
         }))
 
-        toast.success(
-            `Edição na tabela ${{ madeiras: "Madeiras", materiaisGerais: "Materiais Gerais", telhas: "Telhas" }[edit.cat]
-            } salva com sucesso!`,
-        )
+        // é estado local: nada foi gravado ainda, então nada de "salva com sucesso"
+        if (preco > 0) toast.success("Linha atualizada")
+        else toast("Linha atualizada, ainda sem preço")
 
         setEdit(null)
     }
@@ -1550,8 +1704,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     /* ===================================================================
      *                        Draft (localStorage)
      * =================================================================== */
+    // Só grava depois de ler: a primeira gravação rodava com o estado inicial
+    // (vazio) antes do restaurado chegar, e qualquer erro nesse meio apagava o
+    // rascunho inteiro.
+    const [draftLido, setDraftLido] = useState(false)
+
     useEffect(() => {
         if (isEdit || typeof window === "undefined") return
+        setDraftLido(true)
 
         const raw = localStorage.getItem(STORAGE_KEY)
         if (raw) {
@@ -1565,6 +1725,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 setTelhaValores(d.telhaValores ?? telhaValores)
                 setTitulo(d.titulo ?? "")
                 setObservacoes(d.observacoes ?? "")
+                setCorStain(d.corStain ?? "")
+                // o fornecedor é do rascunho deste orçamento (não uma preferência
+                // global): sem ele a faixa virava "Sem preço:" sem dizer onde
+                const fornecedorId = Number(d?.fornecedorId)
+                if (Number.isFinite(fornecedorId) && fornecedorId > 0) setFornecedorSel(fornecedorId)
 
                 if (Number.isFinite(Number(d?.clienteId))) setClienteId(Number(d.clienteId))
                 if (d?.clienteSnap) setClienteSnap(d.clienteSnap)
@@ -1578,10 +1743,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
     useEffect(() => {
-        if (isEdit || typeof window === "undefined") return
-        const draft = { form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap }
+        if (isEdit || !draftLido || typeof window === "undefined") return
+        const draft = {
+            form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap,
+            fornecedorId: fornecedorSel, corStain,
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
-    }, [isEdit, form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, clienteId, clienteSnap])
+    }, [isEdit, draftLido, form, tipoObra, dim, materiais, totEdit, telhaValores, titulo, observacoes, clienteId, clienteSnap, fornecedorSel, corStain])
 
 
     /* ===================================================================
@@ -1598,8 +1766,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
     const handleCalcular = () => {
+        // o botão fica focável durante o cálculo (aria-disabled), então o guard é aqui
+        if (loadingCalc) return
         if (!fornecedorSel) {
             toast.error("Selecione um fornecedor antes de calcular.")
+            scrollToField(FIELD_IDS.fornecedor)
             return
         }
         const res = validateCalcular(form, tipoObra, isCobertaL, dim)
@@ -1674,8 +1845,46 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     toast.success("Proposta gerada! Links prontos abaixo.")
                     setModalSucessoAberto(true)
                 } catch (err: unknown) {
-                    const msg = err instanceof Error ? err.message : "Erro ao salvar automaticamente"
-                    toast.error(msg)
+                    // Título já ocupado: o servidor devolve o orçamento existente,
+                    // então recuperamos os links dele em vez de deixar o usuário no vácuo.
+                    if (isDuplicateTitleError(err) && err.existente) {
+                        const ex = err.existente
+                        const temLinks = Boolean(ex.slideUrl && ex.pdfUrl)
+
+                        if (temLinks) setLinks({ slide: ex.slideUrl ?? undefined, pdf: ex.pdfUrl ?? undefined })
+
+                        toast.warning(
+                            temLinks
+                                ? `Este título já é do orçamento #${ex.id}, que já tem proposta gerada.`
+                                : `Este título já é do orçamento #${ex.id}, salvo sem proposta.`,
+                            {
+                                description: temLinks
+                                    ? "Recuperamos os links dele abaixo. Para gerar uma proposta nova, mude o título."
+                                    : "Abra o orçamento existente para gerar a proposta, ou mude o título.",
+                                duration: Infinity,
+                                action: {
+                                    label: "Abrir existente",
+                                    onClick: () => router.push(`/orcamento/edit/${ex.id}`),
+                                },
+                            },
+                        )
+                        return
+                    }
+
+                    // A resposta não chegou. A geração leva de 16 a 31s e o
+                    // rascunho é salvo antes do PDF, então pode ter dado certo.
+                    if (isConnectionLost(err)) {
+                        toast.error(messageForOrcamentoFailure(err), {
+                            duration: Infinity,
+                            action: {
+                                label: "Ver orçamentos",
+                                onClick: () => router.push("/orcamento"),
+                            },
+                        })
+                        return
+                    }
+
+                    toast.error(messageForOrcamentoFailure(err))
                 } finally {
                     setLoadingSave(false)
                 }
@@ -1724,8 +1933,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 console.debug("[handleGerarProposta] retorno sem links completos:", result)
             }
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Erro inesperado ao gerar proposta."
-            toast.error(msg)
+            toast.error(messageForOrcamentoFailure(err))
         } finally {
             setLoadingPDF(false)
         }
@@ -1736,8 +1944,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
 
+    // Item a R$ 0 deixa a proposta mais barata do que deveria: antes de gerar,
+    // a pessoa confirma com a lista na frente (o padrão é voltar e digitar).
+    const [confirmSemPrecoAberto, setConfirmSemPrecoAberto] = useState(false)
+    // id do campo de preço que recebe o foco quando o diálogo fecha
+    const focoAoFecharRef = useRef<string | null>(null)
+    // botão que abriu o diálogo: sem AlertDialogTrigger o Radix não devolve o foco sozinho
+    const gatilhoConfirmRef = useRef<HTMLElement | null>(null)
+
     // Clique no botão "Gerar Proposta" → valida antes do modal
-    const onClickGerarAgora = () => {
+    const onClickGerarAgora = (e?: ReactMouseEvent<HTMLElement>) => {
         if (loadingPDF) return
         const res = validatePreGerar(form, tipoObra, materiais)
         if (!res.ok) {
@@ -1745,6 +1961,40 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             scrollToField(FIELD_IDS[res.missing])
             return
         }
+        if (totalSemPreco > 0) {
+            gatilhoConfirmRef.current = e?.currentTarget ?? null
+            setConfirmSemPrecoAberto(true)
+            return
+        }
+        seguirParaGerar()
+    }
+
+    // "Voltar e digitar o preço": abre a primeira linha sem preço em edição;
+    // o foco vai para o campo de preço quando o diálogo termina de fechar.
+    const voltarParaPrimeiraSemPreco = () => {
+        const cat = categoriasSemPreco[0]
+        const linha = cat ? semPrecoPorCategoria[cat][0] : undefined
+        if (!cat || !linha) return
+        focoAoFecharRef.current = idCampoPreco(cat, linha.id)
+        startEdit(cat, linha)
+    }
+
+    const focarCampoAoFechar = (e: Event) => {
+        e.preventDefault()
+        const id = focoAoFecharRef.current
+        focoAoFecharRef.current = null
+        const el = id ? (document.getElementById(id) as HTMLInputElement | null) : null
+        if (!el) {
+            // "Gerar assim mesmo" ou Esc: volta para o "Gerar Proposta"
+            gatilhoConfirmRef.current?.focus()
+            return
+        }
+        el.scrollIntoView({ behavior: "smooth", block: "center" })
+        el.focus({ preventScroll: true })
+        el.select()
+    }
+
+    const seguirParaGerar = () => {
         // Se já confirmado e nada mudou, gera direto
         const jaConfirmado =
             tituloConfirmado &&
@@ -1820,6 +2070,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     preco: toPos(m.preco),
                     tamanho: m.tamanho !== undefined && m.tamanho !== null && m.tamanho !== "" ? toPos(m.tamanho) : null,
                     frete: null,
+                    precoManual: m.precoManual === true,
                 })),
                 materiaisGerais: materiais.materiaisGerais.map(m => ({
                     nome: m.nome,
@@ -1836,6 +2087,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     preco: toPos(m.preco),
                     tamanho: null,
                     frete: m.frete != null ? toPos(m.frete) : 0,
+                    fornecedorId: (m as any).fornecedorId ?? null,
+                    proposta: (m as any).proposta !== false,
                 })),
             },
             totais: { ...totEdit },
@@ -1933,7 +2186,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     </div>
 
                     <CardDescription className="text-sm text-muted-foreground mt-1">
-                        Preencha as três etapas abaixo.
+                        Siga as quatro etapas abaixo.
                     </CardDescription>
 
                     {/* Título do orçamento */}
@@ -1988,13 +2241,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
 
-                {/* Card: Observações */}
+                {/* Card: Observações (acompanha a Etapa 1; não é uma etapa própria) */}
                 <Card>
                     <CardHeader className="p-4">
                         <div className="flex justify-between items-start sm:items-center">
                             <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-xs">
-                                    Etapa 1
+                                    Opcional
                                 </Badge>
                                 <CardTitle className="text-lg">Observações</CardTitle>
                             </div>
@@ -2051,12 +2304,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 </CardHeader>
 
                 <CardContent className="p-4 space-y-6">
-                    {/* Filtros / parâmetros */}
-                    <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-                        <div className="flex flex-col gap-1">
+                    {/* Filtros / parâmetros: quebram linha em vez de rolar (em 1366 com a
+                        lateral aberta o "Calcular" ficava fora da tela); no celular, as
+                        medidas ficam lado a lado e o resto ocupa a largura toda */}
+                    <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4">
+                        <div className="col-span-2 flex flex-col gap-1">
                             <Label htmlFor={FIELD_IDS.tipoObra}>Tipo de Obra</Label>
                             <Select key={obraResetKey} value={tipoObra ?? undefined} onValueChange={v => setTipoObra(v)}>
-                                <SelectTrigger className={["w-56", styleForTriggerId(selectedTipoId)].join(" ")}>
+                                <SelectTrigger id={FIELD_IDS.tipoObra} className={cn("w-full sm:w-56", styleForTriggerId(selectedTipoId))}>
                                     <SelectValue placeholder="Selecione" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -2083,8 +2338,9 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 ["comprimentoMenor", "Comprimento menor"],
                             ] as const).map(([k, label]) => (
                                 <div key={k} className="flex flex-col gap-1">
-                                    <Label>{label} (m)</Label>
+                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
                                     <Input
+                                        id={FIELD_IDS[k]}
                                         type="number"
                                         min={0}
                                         step={0.5}
@@ -2093,15 +2349,19 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             const v = Math.max(0, Number(e.target.value))
                                             setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
                                         }}
-                                        className="w-32"
+                                        className="w-full sm:w-32"
                                     />
                                 </div>
                             ))
                         ) : (
-                            (["largura", "comprimento"] as const).map(k => (
+                            ([
+                                ["largura", "Largura"],
+                                ["comprimento", "Comprimento"],
+                            ] as const).map(([k, label]) => (
                                 <div key={k} className="flex flex-col gap-1">
-                                    <Label className="capitalize">{k} (m)</Label>
+                                    <Label htmlFor={FIELD_IDS[k]}>{label} (m)</Label>
                                     <Input
+                                        id={FIELD_IDS[k]}
                                         type="number"
                                         min={0}
                                         step={0.5}
@@ -2110,16 +2370,17 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             const v = Math.max(0, Number(e.target.value))
                                             setDim(p => ({ ...p, [k]: Number.isFinite(v) ? v : 0 }))
                                         }}
-                                        className="w-32"
+                                        className="w-full sm:w-32"
                                     />
                                 </div>
                             ))
                         )}
 
-                        <div className="flex flex-col gap-1">
-                            <Label>Fornecedor</Label>
+                        <div className="col-span-2 flex flex-col gap-1">
+                            <Label htmlFor={FIELD_IDS.fornecedor}>Fornecedor</Label>
+                            {/* sem key por fornecedor: remontar ao escolher jogava o foco no body */}
                             <ComboboxAdd
-                                key={`forn-${fornecedorSel ?? 0}-${fornecedores.length}`}
+                                id={FIELD_IDS.fornecedor}
                                 buttonText={
                                     fornecedorSelObj?.nome
                                     || initialData?.fornecedorNome
@@ -2127,8 +2388,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     || "Selecione"
                                 }
                                 placeholder="Buscar fornecedor..."
-                                widthClass="w-56"
-                                buttonClassName={`h-9 rounded-md border border-gray-300 bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
+                                widthClass="w-full sm:w-56"
+                                buttonClassName={`h-9 rounded-md border border-input bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
                                 disabled={!fornecedores.length}
                                 items={fornecedores
                                     .filter(f => f.tipo && f.tipo.toLowerCase().includes("madeira"))
@@ -2138,10 +2399,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             />
                         </div>
 
-                        <div className="flex flex-col gap-1">
-                            <Label>Cor do Stain</Label>
+                        <div className="col-span-2 flex flex-col gap-1">
+                            <Label htmlFor={FIELD_IDS.corStain}>Cor do Stain</Label>
                             <Select value={corStain} onValueChange={setCorStain}>
-                                <SelectTrigger className="w-56 bg-white shrink-0 shadow-none border-gray-300">
+                                <SelectTrigger id={FIELD_IDS.corStain} className="w-full sm:w-56 bg-white shrink-0 shadow-none">
                                     <SelectValue placeholder="Selecione..." />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -2156,7 +2417,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         </div>
 
 
-                        <Button onClick={handleCalcular} disabled={loadingCalc} className="min-w-[132px]">
+                        {/* aria-disabled em vez de disabled: botão desabilitado perde o foco
+                            e quem calcula pelo teclado ia parar no body */}
+                        <Button
+                            onClick={handleCalcular}
+                            aria-disabled={loadingCalc}
+                            className="col-span-2 w-full sm:w-auto sm:min-w-[132px] aria-disabled:cursor-progress aria-disabled:opacity-70"
+                        >
                             {loadingCalc ? (
                                 <>
                                     <Loader2 className="h-4 w-4 mr-1 animate-spin" /> Calculando…
@@ -2181,16 +2448,17 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     ).map(([cat, titulo]) => (
                         <div key={cat} className="border rounded-lg shadow-sm" id={cat === "madeiras" ? FIELD_IDS.madeiras : undefined}>
                             {/* Cabeçalho da tabela */}
-                            <div className="flex justify-between items-center px-3 py-2 bg-bege rounded-t-lg">
+                            <div className="flex justify-between items-center gap-2 px-3 py-2 bg-bege rounded-t-lg">
                                 <span className="font-medium text-sm">
-                                    {cat === "madeiras" && fornecedorSelObj ? `Madeiras — ${fornecedorSelObj.nome}` : titulo}
+                                    {cat === "madeiras" && fornecedorNome ? `Madeiras — ${fornecedorNome}` : titulo}
                                 </span>
 
                                 <div className="flex items-center gap-2">
                                     <ComboboxAdd
+                                        aria-label={`Adicionar item em ${titulo}`}
                                         buttonText="+ Adicionar"
                                         placeholder="Buscar item..."
-                                        widthClass="w-52"
+                                        widthClass="w-40 sm:w-52"
                                         disabled={cat === "madeiras" && !fornecedorSel}
                                         showEmptyOption
                                         emptyLabel="(linha vazia)"
@@ -2207,11 +2475,36 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                             </div>
 
+                            {/* Único canal do aviso de item sem preço (o toast só dá o resultado) */}
+                            {semPrecoPorCategoria[cat].length > 0 ? (
+                                <div role="alert" className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                                    <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>
+                                        Sem preço{cat === "madeiras" && fornecedorNome ? ` na ${fornecedorNome}` : ""}:{" "}
+                                        <strong>
+                                            {resumoSemPreco(
+                                                cat === "telhas"
+                                                    // telha: o fornecedor no lugar do componente diz onde cadastrar
+                                                    ? semPrecoPorCategoria.telhas.map(t => ({ ...t, componente: t.fornecedorNome }))
+                                                    : semPrecoPorCategoria[cat]
+                                            )}
+                                        </strong>
+                                        . {semPrecoPorCategoria[cat].length === 1 ? "Esse item entra" : "Esses itens entram"} com R$ 0 no orçamento.{" "}
+                                        {cat === "madeiras"
+                                            ? fornecedorNome
+                                                ? `Digite o preço na tabela ou cadastre a madeira na ${fornecedorNome} em Cadastros.`
+                                                : "Escolha o fornecedor para buscar os preços ou digite o preço na tabela."
+                                            : `Digite o preço na tabela ou cadastre o preço em Cadastros › ${cat === "telhas" ? "Telhas" : "Materiais"}.`}
+                                    </span>
+                                </div>
+                            ) : null}
 
-                            {/* Corpo da tabela */}
-                            <div className="overflow-x-auto">
-                                <Table className="min-w-[700px]">
-                                    <TableHeader>
+                            {/* Corpo da tabela. Em área estreita (celular, ou tablet com a lateral
+                                aberta) cada linha vira um cartão: antes Preço e Ações ficavam fora
+                                da tela, à direita de uma tabela de 700 px. */}
+                            <div className="@container overflow-x-auto">
+                                <Table className="@max-2xl:block">
+                                    <TableHeader className="@max-2xl:hidden">
                                         <TableRow className="bg-cinza">
                                             {cat === "madeiras" ? (
                                                 <>
@@ -2235,7 +2528,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                         </TableRow>
                                     </TableHeader>
 
-                                    <TableBody>
+                                    <TableBody className="@max-2xl:block">
                                         {materiais[cat].map(m => {
                                             const ed = edit?.cat === cat && edit.id === m.id
                                             const tam = toPos(ed ? editData.tamanho : m.tamanho)
@@ -2246,17 +2539,27 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             const total =
                                                 cat === "madeiras" ? tam * qtd * preco : cat === "telhas" ? qtd * preco + frete : qtd * preco
 
+                                            // mesma regra da faixa, com o valor que está sendo digitado
+                                            const semPreco = linhaSemPreco({ nome: ed ? editData.nome : m.nome, preco, proposta: m.proposta })
+                                            const rotulo = rotuloLinha(cat, ed ? { ...m, nome: editData.nome, componente: editData.componente } : m)
+                                            const idPreco = idCampoPreco(cat, m.id)
+
                                             return (
-                                                <TableRow key={m.id}>
+                                                <TableRow
+                                                    key={m.id}
+                                                    className="@max-2xl:grid @max-2xl:grid-cols-2 @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:py-2"
+                                                >
                                                     {cat === "madeiras" ? (
                                                         <>
                                                             {/* Componente */}
-                                                            <TableCell>
+                                                            <TableCell className={cn("@max-2xl:whitespace-normal", ed && "@max-2xl:col-span-2")}>
+                                                                <RotuloCelula>Componente</RotuloCelula>
                                                                 {ed ? (
                                                                     <ComboboxAdd
+                                                                        aria-label={`Componente: ${editData.componente?.trim() || "não escolhido"}`}
                                                                         buttonText={editData.componente?.trim() || "Selecione"}
                                                                         placeholder="Buscar componente..."
-                                                                        widthClass="w-[220px]"
+                                                                        widthClass="w-full @2xl:w-[220px]"
                                                                         items={componentes.map(c => ({ value: c.nome, label: c.nome }))}
                                                                         onSelect={(v) => setEditData(d => ({ ...d, componente: v }))}
                                                                         showEmptyOption={false}
@@ -2268,16 +2571,24 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
                                                             {/* Madeira */}
-                                                            <TableCell>
+                                                            <TableCell className={cn("@max-2xl:whitespace-normal", ed && "@max-2xl:col-span-2")}>
+                                                                <RotuloCelula>Madeira</RotuloCelula>
                                                                 {ed ? (
                                                                     <ComboboxAdd
+                                                                        aria-label={`Madeira: ${editData.nome?.trim() || "não escolhida"}`}
                                                                         buttonText={editData.nome?.trim() || "Selecione"}
                                                                         placeholder="Buscar madeira..."
-                                                                        widthClass="w-[260px]"
+                                                                        widthClass="w-full @2xl:w-[260px]"
                                                                         items={catalogoMadeiras.map(o => ({ value: o.nome, label: o.nome }))}
                                                                         onSelect={(v) => {
                                                                             const ref = catalogoMadeiras.find(x => x.nome === v)
-                                                                            setEditData(d => ({ ...d, nome: v, preco: ref ? ref.preco : d.preco }))
+                                                                            setEditData(d => ({
+                                                                                ...d,
+                                                                                nome: v,
+                                                                                preco: ref ? ref.preco : d.preco,
+                                                                                // trocar de madeira traz o preço do catálogo → deixa de ser manual
+                                                                                precoManual: ref ? false : d.precoManual,
+                                                                            }))
                                                                         }}
                                                                         showEmptyOption={false}
                                                                     />
@@ -2288,9 +2599,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
                                                             {/* Quantidade */}
-                                                            <TableCell className="text-right">
+                                                            <TableCell className="text-right @max-2xl:text-left">
+                                                                <RotuloCelula>Quantidade</RotuloCelula>
                                                                 {ed ? (
                                                                     <Input
+                                                                        aria-label={`Quantidade de ${rotulo}`}
                                                                         type="number"
                                                                         min={0}
                                                                         step={1}
@@ -2306,27 +2619,25 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                                 )}
                                                             </TableCell>
 
-                                                            {/* Tamanho */}
-                                                            <TableCell className="text-right">
+                                                            {/* Tamanho: texto com vírgula ("4,0" do cálculo); num type="number" ele sumia */}
+                                                            <TableCell className="text-right @max-2xl:text-left">
+                                                                <RotuloCelula>Tamanho (m)</RotuloCelula>
                                                                 {ed ? (
                                                                     <Input
-                                                                        type="number"
-                                                                        lang="pt-BR"
-                                                                        min={0}
-                                                                        step={0.5}
-                                                                        value={editData.tamanho ?? ""}
-                                                                        onChange={e => setEditData(d => ({ ...d, tamanho: e.target.value }))}
+                                                                        aria-label={`Tamanho em metros de ${rotulo}`}
+                                                                        type="text"
+                                                                        inputMode="decimal"
+                                                                        autoComplete="off"
+                                                                        value={formatTamanho(editData.tamanho)}
+                                                                        onChange={e => setEditData(d => ({ ...d, tamanho: e.target.value.replace(/[^\d.,]/g, "") }))}
                                                                         onBlur={e => {
-                                                                            const raw = e.target.value.replace(",", ".")
-                                                                            const v = Math.max(0, parseFloat(raw) || 0)
-                                                                            setEditData(d => ({ ...d, tamanho: String(v) }))
+                                                                            const v = toPos(e.target.value)
+                                                                            setEditData(d => ({ ...d, tamanho: formatTamanho(Number.isInteger(v) ? v.toFixed(1) : v) }))
                                                                         }}
                                                                         className="h-8 text-right"
                                                                     />
-                                                                ) : typeof m.tamanho === "number" ? (
-                                                                    String(m.tamanho).replace(".", ",")
                                                                 ) : (
-                                                                    m.tamanho ?? "-"
+                                                                    formatTamanho(m.tamanho) || "-"
                                                                 )}
                                                             </TableCell>
                                                         </>
@@ -2334,29 +2645,43 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         <>
                                                             {/* Outras categorias */}
                                                             {/* Descrição (Materiais Gerais / Telhas) */}
-                                                            <TableCell>
+                                                            <TableCell className="@max-2xl:col-span-2 @max-2xl:whitespace-normal">
+                                                                <RotuloCelula>Descrição</RotuloCelula>
                                                                 {ed ? (
                                                                     <ComboboxAdd
+                                                                        aria-label={`Descrição: ${editData.nome?.trim() || "não escolhida"}`}
                                                                         buttonText={editData.nome?.trim() || "Selecione"}
                                                                         placeholder="Buscar item..."
-                                                                        widthClass="w-[260px]"
+                                                                        widthClass="w-full @2xl:w-[260px]"
                                                                         items={catalogo[cat].map(o => ({ value: o.nome, label: o.nome }))}
                                                                         onSelect={(v) => {
                                                                             const ref = catalogo[cat].find(x => x.nome === v)
-                                                                            setEditData(d => ({ ...d, nome: v, preco: ref ? ref.preco : d.preco }))
+                                                                            setEditData(d => ({
+                                                                                ...d,
+                                                                                nome: v,
+                                                                                preco: ref ? ref.preco : d.preco,
+                                                                                precoManual: ref ? false : d.precoManual,
+                                                                            }))
                                                                         }}
                                                                         showEmptyOption={false}
                                                                     />
                                                                 ) : (
-                                                                    m.nome
+                                                                    <>
+                                                                        {m.nome}
+                                                                        {cat === "telhas" && m.fornecedorNome ? (
+                                                                            <span className="text-xs text-muted-foreground"> · {m.fornecedorNome}</span>
+                                                                        ) : null}
+                                                                    </>
                                                                 )}
                                                             </TableCell>
 
 
                                                             {/* Quantidade */}
-                                                            <TableCell className="text-right">
+                                                            <TableCell className="text-right @max-2xl:text-left">
+                                                                <RotuloCelula>Quantidade</RotuloCelula>
                                                                 {ed ? (
                                                                     <Input
+                                                                        aria-label={`Quantidade de ${rotulo}`}
                                                                         type="number"
                                                                         min={0}
                                                                         step={1}
@@ -2375,20 +2700,45 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         </>
                                                     )}
 
-                                                    {/* Preço */}
-                                                    <TableCell className="text-right">
+                                                    {/* Preço: linha sem preço fica marcada para dar para achar olhando */}
+                                                    <TableCell className={cn("text-right @max-2xl:text-left", semPreco && "bg-amber-50")}>
+                                                        <RotuloCelula>{cat === "madeiras" ? "Preço (m)" : "Preço (un)"}</RotuloCelula>
                                                         {ed ? (
-                                                            <Input
-                                                                type="number"
-                                                                min={0}
-                                                                step={0.01}
-                                                                value={editData.preco}
-                                                                onChange={e => {
-                                                                    const v = Math.max(0, Number(e.target.value))
-                                                                    setEditData(d => ({ ...d, preco: Number.isFinite(v) ? v : 0 }))
-                                                                }}
-                                                                className="h-8 text-right"
-                                                            />
+                                                            <>
+                                                                <Input
+                                                                    id={idPreco}
+                                                                    aria-label={`${cat === "madeiras" ? "Preço por metro" : "Preço unitário"} de ${rotulo}`}
+                                                                    aria-invalid={semPreco || undefined}
+                                                                    aria-describedby={semPreco ? `${idPreco}-aviso` : undefined}
+                                                                    type="number"
+                                                                    min={0}
+                                                                    step={0.01}
+                                                                    value={editData.preco}
+                                                                    onChange={e => {
+                                                                        const v = Math.max(0, Number(e.target.value))
+                                                                        setEditData(d => ({ ...d, preco: Number.isFinite(v) ? v : 0, precoManual: true }))
+                                                                    }}
+                                                                    className="h-8 text-right"
+                                                                />
+                                                                {semPreco ? (
+                                                                    <span id={`${idPreco}-aviso`} className="mt-0.5 block text-xs font-medium text-amber-900">
+                                                                        Sem preço
+                                                                    </span>
+                                                                ) : null}
+                                                            </>
+                                                        ) : semPreco ? (
+                                                            <span className="inline-flex items-center gap-1 font-medium text-amber-900">
+                                                                <AlertTriangle aria-hidden className="size-3.5" />
+                                                                Sem preço
+                                                            </span>
+                                                        ) : cat === "madeiras" && m.precoManual ? (
+                                                            <span
+                                                                className="inline-flex items-center gap-1"
+                                                                title="Preço digitado à mão — não é atualizado pela tabela do fornecedor"
+                                                            >
+                                                                {formatBR(m.preco)}
+                                                                <Pencil className="size-3 text-muted-foreground" />
+                                                            </span>
                                                         ) : (
                                                             formatBR(m.preco)
                                                         )}
@@ -2396,9 +2746,11 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                                                     {/* Frete (só telhas) */}
                                                     {cat === "telhas" && (
-                                                        <TableCell className="text-right">
+                                                        <TableCell className="text-right @max-2xl:text-left">
+                                                            <RotuloCelula>Frete</RotuloCelula>
                                                             {ed ? (
                                                                 <Input
+                                                                    aria-label={`Frete de ${rotulo}`}
                                                                     type="number"
                                                                     min={0}
                                                                     step={0.01}
@@ -2416,20 +2768,28 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                     )}
 
                                                     {/* Total */}
-                                                    <TableCell className="text-right">{formatBR(total)}</TableCell>
+                                                    <TableCell className="text-right @max-2xl:text-left">
+                                                        <RotuloCelula>Total</RotuloCelula>
+                                                        {formatBR(total)}
+                                                    </TableCell>
 
                                                     {/* Ações */}
-                                                    <TableCell className="text-center">
+                                                    <TableCell
+                                                        className={cn(
+                                                            "text-center @max-2xl:flex @max-2xl:items-end @max-2xl:justify-end",
+                                                            cat !== "materiaisGerais" && "@max-2xl:col-span-2",
+                                                        )}
+                                                    >
                                                         {ed ? (
-                                                            <Button size="icon" variant="ghost" onClick={saveEdit}>
+                                                            <Button size="icon" variant="ghost" onClick={saveEdit} aria-label={`Salvar ${rotulo}`}>
                                                                 <Save className="h-4 w-4" />
                                                             </Button>
                                                         ) : (
                                                             <>
-                                                                <Button size="icon" variant="ghost" onClick={() => startEdit(cat, m)}>
+                                                                <Button size="icon" variant="ghost" onClick={() => startEdit(cat, m)} aria-label={`Editar ${rotulo}`}>
                                                                     <Edit className="h-4 w-4" />
                                                                 </Button>
-                                                                <Button size="icon" variant="ghost" onClick={() => removeItem(cat, m.id)}>
+                                                                <Button size="icon" variant="ghost" onClick={() => removeItem(cat, m.id)} aria-label={`Excluir ${rotulo}`}>
                                                                     <Trash className="h-4 w-4 text-red-500" />
                                                                 </Button>
                                                             </>
@@ -2486,7 +2846,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 <TableBody>
                                     {(Object.entries(totEdit) as [TotKey, number][]).map(([k]) => (
                                         <TableRow key={k}>
-                                            <TableCell>{displayLabel[k]}</TableCell>
+                                            {/* rótulo quebra linha no celular para o valor caber na tela */}
+                                            <TableCell className="whitespace-normal">{displayLabel[k]}</TableCell>
 
                                             <TableCell className="pr-0">
                                                 {hideTotals ? (
@@ -2496,7 +2857,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         <span className="text-muted-foreground">R$</span>
                                                         <input
                                                             inputMode="decimal"
-                                                            className="w-36 h-8 rounded-md border px-2 text-right"
+                                                            aria-label={`${displayLabel[k]} (R$)`}
+                                                            className="w-28 sm:w-36 h-8 rounded-md border border-input px-2 text-right"
                                                             value={totEditStr[k] ?? ""}
                                                             onFocus={(e) => {
                                                                 // Ao focar, tira qualquer formatação residual e volta para modo editável
@@ -2535,7 +2897,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                                     {/* Margem Indicator */}
                                     <TableRow>
-                                        <TableCell className="font-medium text-muted-foreground">Margem Bruta (aprox)</TableCell>
+                                        <TableCell className="whitespace-normal font-medium text-muted-foreground">Margem Bruta (aprox)</TableCell>
                                         <TableCell className="text-right">
                                             {(() => {
                                                 if (hideTotals) return "••••••"
@@ -2558,6 +2920,18 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
                             </Table>
+
+                            {/* item a R$ 0 baixa o custo e infla a margem: avisa junto dos totais */}
+                            {totalSemPreco > 0 ? (
+                                <p className="mt-3 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                                    <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>
+                                        {categoriasSemPreco.map(c => CATEGORIA_LABEL[c]).join(" e ")}{" "}
+                                        {categoriasSemPreco.length > 1 ? "incluem" : "inclui"} {contarItens(totalSemPreco)} sem preço:
+                                        a margem está maior do que a real.
+                                    </span>
+                                </p>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -2567,63 +2941,66 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             <CardTitle className="text-sm">Telhas – valores fixos*</CardTitle>
                         </CardHeader>
                         <CardContent className="p-3">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow className="bg-bege">
-                                        <TableHead>Tipo</TableHead>
-                                        <TableHead className="text-right">Pix</TableHead>
-                                        <TableHead className="text-right">10×</TableHead>
-                                        <TableHead className="text-right">18×</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {telhaTipos.map((tipo) => {
-                                        const v = ensureTelha(tipo)
-                                        const group = getTileGroup(tipo)
-
-                                        // Lógica de destaque (maior preço do grupo)
-                                        // Precisamos saber se este 'tipo' é o mais caro do seu grupo
-                                        let isMostExpensive = false
-                                        if (group) {
-                                            // Filtra todos dste grupo
-                                            const sameGroup = telhaTipos.filter(t => getTileGroup(t) === group)
-                                            // Encontra o maior preço pix
-                                            const maxPix = Math.max(...sameGroup.map(t => ensureTelha(t).pix))
-                                            // Se o atual for igual ao max
-                                            if (v.pix > 0 && v.pix >= maxPix) {
-                                                isMostExpensive = true
-                                            }
-                                        }
-
-                                        const styleRow = isMostExpensive ? "bg-yellow-50 font-medium" : ""
-
-                                        return (
-                                            <TableRow key={tipo} className={styleRow}>
-                                                <TableCell className="flex items-center gap-2">
-                                                    {group && (
-                                                        <div
-                                                            className={`w-3 h-3 rounded-full ${GROUP_CONFIG[group].color}`}
-                                                            title={`Grupo: ${group}`}
-                                                        />
-                                                    )}
-                                                    {tipo}
-                                                    {isMostExpensive && (
-                                                        <Badge variant="outline" className="ml-auto text-[10px] h-5 px-1 bg-yellow-100 text-yellow-800 border-yellow-200">
-                                                            Maior Valor
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">{formatBR(v.pix)}</TableCell>
-                                                <TableCell className="text-right">{formatBR(v.x10)}</TableCell>
-                                                <TableCell className="text-right">{formatBR(v.x18)}</TableCell>
+                            {(() => {
+                                const telhasOrdenadas = [...materiais.telhas].sort((a, b) =>
+                                    a.nome.trim().localeCompare(b.nome.trim(), "pt-BR")
+                                )
+                                return (
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow className="bg-bege">
+                                                <TableHead className="w-16">Proposta</TableHead>
+                                                <TableHead>Tipo</TableHead>
+                                                <TableHead>Fornecedor</TableHead>
+                                                <TableHead className="text-right">Pix</TableHead>
+                                                <TableHead className="text-right">10×</TableHead>
+                                                <TableHead className="text-right">18×</TableHead>
                                             </TableRow>
-                                        )
-                                    })}
-                                </TableBody>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {telhasOrdenadas.map((t, index) => {
+                                                const selecionada = t.proposta !== false
+                                                const v = makePagto(somaTotal, custoTelha({ quantidade: t.quantidade, preco: t.preco, frete: t.frete ?? 0 }))
+                                                const primeiraDoTipo =
+                                                    index === 0 || telhasOrdenadas[index - 1].nome.trim() !== t.nome.trim()
+                                                const group = getTileGroup(t.nome)
 
-                            </Table>
+                                                return (
+                                                    <TableRow
+                                                        key={`${t.nome}-${t.fornecedorId ?? "s/f"}`}
+                                                        className={selecionada ? "bg-green-50/60" : "opacity-60"}
+                                                    >
+                                                        <TableCell>
+                                                            <Checkbox
+                                                                checked={selecionada}
+                                                                onCheckedChange={() =>
+                                                                    setMateriais((m) => ({
+                                                                        ...m,
+                                                                        telhas: selecionarFornecedor(m.telhas as any, t.nome, t.fornecedorId ?? null) as any,
+                                                                    }))
+                                                                }
+                                                                aria-label={`Usar ${t.fornecedorNome ?? "sem fornecedor"} para ${t.nome}`}
+                                                            />
+                                                        </TableCell>
+                                                        <TableCell className="flex items-center gap-2">
+                                                            {group && primeiraDoTipo && (
+                                                                <div className={`w-3 h-3 rounded-full ${GROUP_CONFIG[group].color}`} title={`Grupo: ${group}`} />
+                                                            )}
+                                                            <span className={primeiraDoTipo ? "font-medium" : "text-muted-foreground text-xs"}>{t.nome}</span>
+                                                        </TableCell>
+                                                        <TableCell>{t.fornecedorNome ?? "—"}</TableCell>
+                                                        <TableCell className="text-right">{formatBR(v.pix)}</TableCell>
+                                                        <TableCell className="text-right">{formatBR(v.x10)}</TableCell>
+                                                        <TableCell className="text-right">{formatBR(v.x18)}</TableCell>
+                                                    </TableRow>
+                                                )
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                )
+                            })()}
                             <p className="mt-2 text-xs text-marromEscuro/60">
-                                * A proposta ira com o valor maior de cada grupo de telha para preservar a margem de lucro
+                                * A proposta vai com o fornecedor marcado de cada telha (pré-marcado o mais barato).
                             </p>
                         </CardContent>
                     </Card>
@@ -2937,6 +3314,52 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 onSaved={onClienteSaved}
             />
 
+
+            {/* Confirmação antes de gerar com item sem preço. O padrão (foco inicial,
+                botão principal) é voltar e digitar; gerar assim mesmo fica de lado. */}
+            <AlertDialog open={confirmSemPrecoAberto} onOpenChange={setConfirmSemPrecoAberto}>
+                <AlertDialogContent
+                    onCloseAutoFocus={focarCampoAoFechar}
+                    className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+                >
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Gerar a proposta com itens sem preço?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {totalSemPreco === 1 ? "Este item entra" : `Estes ${totalSemPreco} itens entram`} com R$ 0
+                            e a proposta sai mais barata do que deveria.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+
+                    <div className="space-y-3 text-sm">
+                        {categoriasSemPreco.map(cat => (
+                            <div key={cat}>
+                                <p className="font-medium">
+                                    {cat === "madeiras" && fornecedorNome ? `Madeiras — ${fornecedorNome}` : CATEGORIA_LABEL[cat]}
+                                </p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                                    {semPrecoPorCategoria[cat].map(m => (
+                                        <li key={m.id}>
+                                            {cat === "madeiras"
+                                                // espaço inquebrável: "4 × 3,5 m" não parte no celular
+                                                ? `${m.componente || "Sem componente"} · ${m.nome} · ${m.quantidade} × ${formatTamanho(m.tamanho) || "?"} m`
+                                                : `${m.nome}${cat === "telhas" && m.fornecedorNome ? ` (${m.fornecedorNome})` : ""} · qtd. ${m.quantidade}`}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ))}
+                    </div>
+
+                    <AlertDialogFooter>
+                        <AlertDialogAction variant="secondary" onClick={seguirParaGerar}>
+                            Gerar assim mesmo
+                        </AlertDialogAction>
+                        <AlertDialogCancel variant="default" onClick={voltarParaPrimeiraSemPreco}>
+                            Voltar e digitar o preço
+                        </AlertDialogCancel>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             <ModalSucessoProposta
                 open={modalSucessoAberto}

@@ -46,6 +46,14 @@ export interface FornecedorOption {
     nome: string
 }
 
+export interface PedidoCompraFinanceIntegrationInput {
+    fornecedorId: number
+    dataEmissao: string
+    dataVencimento: string
+    numeroDocumento?: string | null
+    observacoes?: string | null
+}
+
 export interface FornecedorItem extends FornecedorOption {
     tipo: string | null
 }
@@ -57,6 +65,8 @@ export interface ObraSearchItem {
     telefoneReceptor: string | null
     enderecoEntrega: string | null
     linkMaps: string | null
+    bairro?: string | null
+    cidade?: string | null
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -170,6 +180,8 @@ export interface PedidoFormData {
     descricao: string
     valorOrcado: string
     valorRealizado: string
+    /** valor negociado com o fornecedor; vazio = usar o somatório dos itens */
+    valorFechado: string
     dataEntrega: string
     status: PedidoStatus
     frete: string
@@ -212,12 +224,13 @@ export const emptyMateriaisByTipo: MateriaisByTipo = {
 export interface PedidoCompraDetalhadoSnake {
     id: number
     obra_id: number
-    obra?: { titulo: string | null } | null
+    obra?: { titulo: string | null; bairro?: string | null; cidade?: string | null } | null
     categoria: PedidoCategoria
     status: PedidoStatus
     valor_orcado: string | null
     valor_pedido: string | number | null
     valor_realizado: string | null
+    valor_fechado: string | number | null
     frete: string | null
     descricao: string | null
     observacoes: string | null

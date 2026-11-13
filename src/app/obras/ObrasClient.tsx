@@ -192,11 +192,6 @@ export default function ObrasClient({ initial }: { initial: InitialData }) {
   }, [nome, page])
 
   useEffect(() => {
-    consultar()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
     const t = setTimeout(() => {
       setNome(searchInput)
       setPage(0)
@@ -204,7 +199,14 @@ export default function ObrasClient({ initial }: { initial: InitialData }) {
     return () => clearTimeout(t)
   }, [searchInput])
 
+  // A página 1 já vem do servidor (page.tsx); só busca de novo quando um filtro muda.
+  // Antes, dois efeitos chamavam consultar() na montagem e a mesma lista era baixada 3 vezes.
+  const usarDadosIniciais = useRef(true)
   useEffect(() => {
+    if (usarDadosIniciais.current) {
+      usarDadosIniciais.current = false
+      return
+    }
     consultar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nome, bairro, telefone, tipoObra, dataIni, dataFim, page, perPage, status, orderBy, ordem])
@@ -874,7 +876,7 @@ export default function ObrasClient({ initial }: { initial: InitialData }) {
         <ListSummaryBar countLabel={`${total} obra${total === 1 ? "" : "s"} na listagem atual`} />
 
         <section className={cn(operationalListShellClass, "overflow-hidden")}>
-          <div className="px-0 py-0">
+          <div className="overflow-x-auto px-0 py-0">
             {loadingTabela ? (
               <div className="space-y-3">
                 <Skeleton className="h-[36px] w-full" /> {/* Header */}

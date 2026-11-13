@@ -1,5 +1,6 @@
 import { addDays } from "date-fns"
 import { Prisma, StatusFinanceiro, TipoCategoria } from "@prisma/client"
+import { getTodayDateOnlyDate } from "@/lib/date-only"
 
 type Tx = Prisma.TransactionClient
 type ObraReceivableOrigin = "ENTRADA" | "QUITACAO"
@@ -152,6 +153,7 @@ export async function syncObraReceivables(tx: Tx, obraId: number, userId?: numbe
     const plan = buildPlan(obra)
     const plannedKeys = new Set(plan.map(planKey))
     const editableStatuses: StatusFinanceiro[] = [StatusFinanceiro.PENDENTE, StatusFinanceiro.ATRASADO]
+    const createdIds: number[] = []
 
     const existing = await tx.contaReceber.findMany({
         where: {
@@ -199,12 +201,12 @@ export async function syncObraReceivables(tx: Tx, obraId: number, userId?: numbe
             continue
         }
 
-        await tx.contaReceber.create({
+        const created = await tx.contaReceber.create({
             data: {
                 descricao,
                 valor_total: item.valor,
                 valor_recebido: 0,
-                data_emissao: startOfDate(new Date()),
+                data_emissao: getTodayDateOnlyDate(),
                 data_vencimento: item.vencimento,
                 status: StatusFinanceiro.PENDENTE,
                 cliente_id: obra.cliente_id,
@@ -221,7 +223,9 @@ export async function syncObraReceivables(tx: Tx, obraId: number, userId?: numbe
                 created_by: userId,
                 updated_by: userId,
             },
+            select: { id: true },
         })
+        createdIds.push(created.id)
     }
 
     const staleIds = existing
@@ -242,4 +246,7 @@ export async function syncObraReceivables(tx: Tx, obraId: number, userId?: numbe
             },
         })
     }
+
+    // Ids das contas a receber recém-criadas (para notificar após o commit).
+    return createdIds
 }

@@ -1,8 +1,13 @@
 import { prisma } from "@/lib/prisma"
 import { transactionSchema, validateTransaction } from "@/lib/validators/financial"
-import { ConferenciaStatus, Prisma, StatusConferencia, TipoLancamento } from "@prisma/client"
+import { ConferenciaStatus, Prisma, StatusConferencia, StatusFinanceiro, TipoLancamento } from "@prisma/client"
 import { z } from "zod"
 import { getCashFlowSettings } from "@/actions/financeiro/settings/cash-flow"
+import { applyAccountDelta, getSignedAmount } from "@/actions/financeiro/shared/account-balance"
+import {
+    syncPedidoCompraStatusAposPagamentoInTransaction,
+    syncPedidoCompraValorRealizadoInTransaction,
+} from "@/actions/pedido_compra/manage-finance-integration"
 
 const conferenceAccountSchema = z.object({
     conta_bancaria_id: z.number().int().positive(),
@@ -38,11 +43,6 @@ export type CloseConferenceSessionInput = z.infer<typeof closeConferenceSessionS
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
-function getSignedAmount(tipo: TipoLancamento, value: Prisma.Decimal | number) {
-    const amount = Number(value)
-    return tipo === TipoLancamento.RECEITA ? amount : -amount
-}
-
 function getOppositeTipo(tipo: TipoLancamento) {
     return tipo === TipoLancamento.RECEITA ? TipoLancamento.DESPESA : TipoLancamento.RECEITA
 }
@@ -52,21 +52,6 @@ function getAccountBacklogWhere(contaBancariaId: number): Prisma.LancamentoWhere
         conta_bancaria_id: contaBancariaId,
         status_conferencia: { not: StatusConferencia.CONFERIDO },
     }
-}
-
-async function applyAccountDelta(
-    tx: Prisma.TransactionClient,
-    contaBancariaId: number | null,
-    delta: number
-) {
-    if (delta === 0 || !contaBancariaId) return
-
-    await tx.contasBancaria.update({
-        where: { id: contaBancariaId },
-        data: delta > 0
-            ? { saldo_atual: { increment: delta } }
-            : { saldo_atual: { decrement: Math.abs(delta) } },
-    })
 }
 
 async function getTransactionForMutation(id: number) {
@@ -241,18 +226,28 @@ async function buildConferenceSessionSummary(db: DbClient, sessionId: number) {
     }
 }
 
-export async function updateManualTransaction(id: number, input: UpdateManualTransactionInput, userId?: number) {
+export async function updateManualTransaction(
+    id: number,
+    input: UpdateManualTransactionInput,
+    userId?: number,
+    force = false
+) {
     await validateTransaction(input)
 
     const lancamento = await getTransactionForMutation(id)
     const settings = await getCashFlowSettings()
+    // Transações vinculadas (conta a pagar/receber) sempre são editadas na origem,
+    // mesmo no modo força, para não dessincronizar valor_pago/valor_recebido.
     ensureManualTransaction(lancamento)
 
-    ensureSessionEditable(lancamento.conferencia_sessoes)
-    ensureFinancialPeriodEditable(lancamento.data_competencia, settings.closing_date)
+    // Modo força (ADMIN/DEV): ignora travas de sessão, período fechado e conciliação.
+    if (!force) {
+        ensureSessionEditable(lancamento.conferencia_sessoes)
+        ensureFinancialPeriodEditable(lancamento.data_competencia, settings.closing_date)
 
-    if (lancamento.status_conferencia === StatusConferencia.CONFERIDO) {
-        throw new Error("Lançamento conciliado. Faça ajuste ou estorno")
+        if (lancamento.status_conferencia === StatusConferencia.CONFERIDO) {
+            throw new Error("Lançamento conciliado. Faça ajuste ou estorno")
+        }
     }
 
     return prisma.$transaction(async (tx) => {
@@ -263,7 +258,9 @@ export async function updateManualTransaction(id: number, input: UpdateManualTra
         await applyAccountDelta(tx, input.conta_bancaria_id, newSignedAmount)
 
         const dataCompetencia = input.data_competencia || input.data_lancamento
-        ensureFinancialPeriodEditable(dataCompetencia, settings.closing_date)
+        if (!force) {
+            ensureFinancialPeriodEditable(dataCompetencia, settings.closing_date)
+        }
 
         const updated = await tx.lancamento.update({
             where: { id: lancamento.id },
@@ -485,10 +482,13 @@ export async function deleteManualTransaction(id: number, userId: number, force 
         const signedAmount = getSignedAmount(lancamento.tipo, lancamento.valor)
         await applyAccountDelta(tx, lancamento.conta_bancaria_id, -signedAmount)
 
+        let pedidoDaConta: { id: number; antes: StatusFinanceiro; depois: StatusFinanceiro } | null = null
+
         // Se estiver atrelado a ContaPagar, decrementa o valor pago e atualiza o status
         if (lancamento.conta_pagar_id) {
             const cp = await tx.contaPagar.findUnique({ where: { id: lancamento.conta_pagar_id } })
-            if (cp) {
+            // Conta cancelada permanece cancelada: excluir lançamento vinculado não a ressuscita.
+            if (cp && cp.status !== StatusFinanceiro.CANCELADO) {
                 const newVal = Number(cp.valor_pago) - Number(lancamento.valor)
                 let newStatus = cp.status
                 if (newVal <= 0) newStatus = "PENDENTE"
@@ -501,13 +501,18 @@ export async function deleteManualTransaction(id: number, userId: number, force 
                         status: newStatus !== cp.status ? newStatus : undefined
                     }
                 })
+
+                if (cp.pedido_compra_id) {
+                    pedidoDaConta = { id: cp.pedido_compra_id, antes: cp.status, depois: newStatus }
+                }
             }
         }
 
         // Se estiver atrelado a ContaReceber, decrementa o valor recebido e atualiza o status
         if (lancamento.conta_receber_id) {
             const cr = await tx.contaReceber.findUnique({ where: { id: lancamento.conta_receber_id } })
-            if (cr) {
+            // Conta cancelada permanece cancelada: excluir lançamento vinculado não a ressuscita.
+            if (cr && cr.status !== StatusFinanceiro.CANCELADO) {
                 const newVal = Number(cr.valor_recebido) - Number(lancamento.valor)
                 let newStatus = cr.status
                 if (newVal <= 0) newStatus = "PENDENTE"
@@ -557,6 +562,11 @@ export async function deleteManualTransaction(id: number, userId: number, force 
         await tx.lancamento.delete({
             where: { id }
         })
+
+        if (pedidoDaConta) {
+            await syncPedidoCompraValorRealizadoInTransaction(tx, pedidoDaConta.id)
+            await syncPedidoCompraStatusAposPagamentoInTransaction(tx, pedidoDaConta.id, pedidoDaConta)
+        }
 
         return { deleted: true, id }
     })

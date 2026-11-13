@@ -280,14 +280,15 @@ export default function DadosPessoaisCard({
         </div>
       </CardContent>
 
-      <div className="p-4 pt-0 flex items-center justify-between gap-3">
+      {/* quebra linha no celular: lado a lado os dois botões pediam 413 px em 375 */}
+      <div className="p-4 pt-0 flex flex-wrap items-center justify-between gap-3">
         <Button
           id={fieldIds.cadastrarCliente}
           type="button"
           variant="outline"
           disabled
           className={[
-            "min-w-[200px] justify-start disabled:opacity-100 disabled:cursor-default",
+            "sm:min-w-[200px] justify-start disabled:opacity-100 disabled:cursor-default",
             clienteId
               ? "border-emerald-500 text-emerald-600 bg-white"
               : "border-red-500 text-red-600 bg-white",
@@ -310,7 +311,7 @@ export default function DadosPessoaisCard({
         <Button
           type="button"
           size="sm"
-          className="min-w-[160px]"
+          className="sm:min-w-[160px]"
           variant={clienteId ? "secondary" : "outline"}
           onClick={() => {
             if (clienteId) openClienteModalEdit()

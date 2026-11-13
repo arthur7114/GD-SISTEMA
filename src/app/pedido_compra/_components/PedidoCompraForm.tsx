@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,8 +62,15 @@ import {
   listSubtlePanelClass,
 } from "@/app/pedido_compra/_components/list/styles"
 import { StatusBadge } from "@/components/pedido-compra/StatusBadge"
+import { FinanceIntegrationDialog } from "@/components/pedido-compra/FinanceIntegrationDialog"
 import { formatDateOnlyLongPtBr, fromDateOnlyDb } from "@/lib/date-only"
-import { integratePedidoCompraRequest, reversePedidoCompraIntegrationRequest } from "@/lib/pedido-compra-client"
+import {
+  integratePedidoCompraRequest,
+  reversePedidoCompraIntegrationRequest,
+  PedidoCompraRequestError,
+  updatePedidoCompraStatusRequest,
+} from "@/lib/pedido-compra-client"
+import { statusRequiresFinanceIntegration } from "@/lib/pedido-compra-finance"
 import {
   asNumber,
   asNumberOrNull,
@@ -73,6 +81,7 @@ import {
   normalizeStatus as normalizeStatusUtil,
 } from "@/lib/pedido-compra-utils"
 import { cn } from "@/lib/utils"
+import { composeEnderecoObra } from "@/app/obras/lib/endereco-obra"
 import type {
   DeliveryAddress,
   FornecedorItem,
@@ -83,6 +92,7 @@ import type {
   OrderItem,
   PedidoCategoria,
   PedidoCompraDetalhadoSnake,
+  PedidoCompraFinanceIntegrationInput,
   PedidoFormData,
   PedidoStatus,
 } from "@/types/pedido-compra"
@@ -99,14 +109,16 @@ type Props = {
   initialMateriaisByTipo?: MateriaisByTipo
   initialComponentes?: { id: number; nome: string }[]
   lockedMessage?: string | null
+  /** Conta a pagar que este pedido vai atualizar ao salvar. */
+  contaVinculada?: { id: number; valorTotal: number } | null
   disableEditAction?: boolean
   financeiroIntegracaoStatus?: string | null
 }
 
 const emptyMateriaisByTipo: MateriaisByTipo = { madeira: [], telha: [], geral: [], andaime: [] }
-const compactControlClass = `${listControlClass} h-9 rounded-xl border-[#d9d3c8] bg-white`
+const compactControlClass = `${listControlClass} h-9 rounded-xl border-input bg-white`
 const compactTextareaClass =
-  "min-h-[92px] rounded-xl border-[#d9d3c8] bg-white px-3 py-2 text-sm text-[#2c201b] shadow-xs focus-visible:ring-[#393316]/15"
+  "min-h-[92px] rounded-xl border-input bg-white px-3 py-2 text-sm text-[#2c201b] shadow-xs focus-visible:ring-[#393316]/15"
 const labelClass = "text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground"
 const sectionGridClass = "grid gap-4 md:grid-cols-2 xl:grid-cols-4"
 
@@ -199,6 +211,7 @@ export default function PedidoCompraForm({
   initialMateriaisByTipo,
   initialComponentes,
   lockedMessage,
+  contaVinculada = null,
   disableEditAction = false,
   financeiroIntegracaoStatus = null,
 }: Props) {
@@ -217,6 +230,9 @@ export default function PedidoCompraForm({
   ).toUpperCase()
   const isIntegrated = integracaoStatus === "INTEGRADO"
   const [financeBusy, setFinanceBusy] = useState(false)
+  const [estornoConfirmMessage, setEstornoConfirmMessage] = useState<string | null>(null)
+  const [financeDialogOpen, setFinanceDialogOpen] = useState(false)
+  const [pendingFinanceStatus, setPendingFinanceStatus] = useState<PedidoStatus | null>(null)
   const [forceDeleteMode, setForceDeleteMode] = useState(false)
 
   const initialSupplierList = useMemo<FornecedorItem[]>(
@@ -242,6 +258,7 @@ export default function PedidoCompraForm({
           descricao: "",
           valorOrcado: "",
           valorRealizado: "",
+          valorFechado: "",
           dataEntrega: "",
           status: "RASCUNHO" as PedidoStatus,
           frete: "0",
@@ -272,6 +289,7 @@ export default function PedidoCompraForm({
         descricao: initialData.descricao ?? "",
         valorOrcado: initialData.valor_orcado == null ? "" : String(initialData.valor_orcado),
         valorRealizado: initialData.valor_realizado == null ? "" : String(initialData.valor_realizado),
+        valorFechado: initialData.valor_fechado == null ? "" : String(initialData.valor_fechado),
         dataEntrega: fromDateOnlyDb(initialData.data_entrega) ?? "",
         status: statusNorm,
         frete: initialData.frete == null ? "0" : String(initialData.frete),
@@ -302,6 +320,8 @@ export default function PedidoCompraForm({
         telefoneReceptor: initialData.telefone_receptor ?? null,
         enderecoEntrega: initialData.endereco_entrega ?? null,
         linkMaps: initialData.link_maps ?? null,
+        bairro: initialData.obra?.bairro ?? null,
+        cidade: initialData.obra?.cidade ?? null,
       } as ObraSearchItem | null,
     }
   }, [initialData, mode])
@@ -492,11 +512,20 @@ export default function PedidoCompraForm({
 
   const isMadeira = formData.categoria === "MADEIRA"
 
-  const subtotal = useMemo(() => {
+  /** Somatório dos itens + frete: o que o pedido dá "na conta". */
+  const subtotalItens = useMemo(() => {
     const itemsTotal = items.reduce((sum, item) => sum + (Number.isFinite(item.total) ? item.total : 0), 0)
     const frete = asNumber(formData.frete)
     return itemsTotal + frete
   }, [formData.frete, items])
+
+  const valorFechado = asNumberOrNull(formData.valorFechado)
+
+  /** O que vale para o financeiro: o valor fechado, quando houver. */
+  const subtotal = valorFechado ?? subtotalItens
+
+  /** Quanto a negociação afastou o pedido do somatório (0 quando não há valor fechado). */
+  const diferencaNegociacao = valorFechado == null ? 0 : valorFechado - subtotalItens
 
   const headerTitle = useMemo(() => {
     if (isCreate) return "Criar Pedido de Compra"
@@ -566,7 +595,11 @@ export default function PedidoCompraForm({
     setDeliveryAddress({
       nomeReceptor: (obra.nomeReceptor ?? "").trim(),
       telefoneReceptor: (obra.telefoneReceptor ?? "").trim(),
-      enderecoEntrega: (obra.enderecoEntrega ?? "").trim(),
+      enderecoEntrega: composeEnderecoObra({
+        logradouro: obra.enderecoEntrega,
+        bairro: obra.bairro,
+        cidade: obra.cidade,
+      }),
       linkMaps: (obra.linkMaps ?? "").trim(),
     })
 
@@ -700,7 +733,7 @@ export default function PedidoCompraForm({
         fornecedor_id: formData.fornecedorId ? Number(formData.fornecedorId) : null,
         descricao: formData.descricao?.trim() || null,
         valor_orcado: initialData?.valor_orcado ?? null,
-        valor_realizado: asNumberOrNull(formData.valorRealizado),
+        valor_fechado: asNumberOrNull(formData.valorFechado),
         frete: asNumberOrNull(formData.frete) ?? 0,
         observacoes: formData.observacoes?.trim() || null,
 
@@ -756,26 +789,21 @@ export default function PedidoCompraForm({
     }
   }
 
-  async function patchPedidoStatus(pedidoId: number, status: PedidoStatus) {
-    const response = await fetch(`/api/pedido_compra/status/${pedidoId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    })
-    const body = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(body?.error || body?.message || "Falha ao atualizar status")
-    return body?.data
-  }
-
   const handleInlineStatusUpdate = useCallback(
     async (nextStatus: PedidoStatus) => {
       if (!resolvedPedidoId || nextStatus === formData.status) return
+
+      if (statusRequiresFinanceIntegration(nextStatus) && !isIntegrated) {
+        setPendingFinanceStatus(nextStatus)
+        setFinanceDialogOpen(true)
+        return
+      }
 
       const previousStatus = formData.status
       setFormData((previous) => ({ ...previous, status: nextStatus }))
 
       try {
-        await patchPedidoStatus(resolvedPedidoId, nextStatus)
+        await updatePedidoCompraStatusRequest(resolvedPedidoId, nextStatus)
         toast.success("Status atualizado")
       } catch (error: unknown) {
         setFormData((previous) => ({ ...previous, status: previousStatus }))
@@ -784,7 +812,7 @@ export default function PedidoCompraForm({
         throw error
       }
     },
-    [formData.status, resolvedPedidoId]
+    [formData.status, isIntegrated, resolvedPedidoId]
   )
 
   async function deletePedido(pedidoId: number, force = false) {
@@ -812,10 +840,24 @@ export default function PedidoCompraForm({
 
   const handleIntegrarFinanceiro = async () => {
     if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
+    setPendingFinanceStatus(null)
+    setFinanceDialogOpen(true)
+  }
+
+  const handleFinanceConfirm = async (input: PedidoCompraFinanceIntegrationInput) => {
+    if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
     setFinanceBusy(true)
     try {
-      await integratePedidoCompraRequest(resolvedPedidoId)
-      toast.success("Pedido integrado ao financeiro")
+      if (pendingFinanceStatus) {
+        await updatePedidoCompraStatusRequest(resolvedPedidoId, pendingFinanceStatus, input)
+        setFormData((previous) => ({ ...previous, status: pendingFinanceStatus }))
+        toast.success("Status atualizado e integração financeira criada")
+      } else {
+        await integratePedidoCompraRequest(resolvedPedidoId, input)
+        toast.success("Pedido integrado ao financeiro")
+      }
+      setFinanceDialogOpen(false)
+      setPendingFinanceStatus(null)
       router.refresh()
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Falha ao integrar pedido ao financeiro")
@@ -824,14 +866,26 @@ export default function PedidoCompraForm({
     }
   }
 
-  const handleEstornarFinanceiro = async () => {
+  /**
+   * Primeiro tenta sem confirmar. Se o pedido tiver pagamento, o servidor responde
+   * ESTORNO_REQUER_CONFIRMACAO com a frase que nomeia a consequência, e aí sim
+   * abrimos o diálogo. Pedido sem pagamento passa direto, sem atrito.
+   */
+  const handleEstornarFinanceiro = async (confirmarEstorno = false) => {
     if (!resolvedPedidoId || !Number.isFinite(resolvedPedidoId)) return
     setFinanceBusy(true)
     try {
-      await reversePedidoCompraIntegrationRequest(resolvedPedidoId)
+      await reversePedidoCompraIntegrationRequest(resolvedPedidoId, { confirmarEstorno })
+      setEstornoConfirmMessage(null)
       toast.success("Integração financeira estornada")
       router.refresh()
     } catch (error: unknown) {
+      const code = error instanceof PedidoCompraRequestError ? error.code : null
+      if (code === "ESTORNO_REQUER_CONFIRMACAO") {
+        setEstornoConfirmMessage(error instanceof Error ? error.message : null)
+        return
+      }
+      setEstornoConfirmMessage(null)
       toast.error(error instanceof Error ? error.message : "Falha ao estornar integração financeira")
     } finally {
       setFinanceBusy(false)
@@ -860,7 +914,11 @@ export default function PedidoCompraForm({
     const text = [
       deliveryAddress.nomeReceptor,
       deliveryAddress.telefoneReceptor,
-      deliveryAddress.enderecoEntrega,
+      composeEnderecoObra({
+        logradouro: deliveryAddress.enderecoEntrega,
+        bairro: obraSelected?.bairro,
+        cidade: obraSelected?.cidade,
+      }),
       deliveryAddress.linkMaps,
     ]
       .filter(Boolean)
@@ -933,7 +991,7 @@ export default function PedidoCompraForm({
                         size="sm"
                         variant="outline"
                         className={cn(listMutedButtonClass, "h-9 rounded-lg")}
-                        onClick={handleEstornarFinanceiro}
+                        onClick={() => handleEstornarFinanceiro()}
                         disabled={financeBusy || resolvedPedidoId <= 0}
                       >
                         <Wallet className="size-4" />
@@ -993,6 +1051,30 @@ export default function PedidoCompraForm({
             }
           />
 
+          <FinanceIntegrationDialog
+            open={financeDialogOpen}
+            onOpenChange={(open) => {
+              setFinanceDialogOpen(open)
+              if (!open) setPendingFinanceStatus(null)
+            }}
+            onConfirm={handleFinanceConfirm}
+            fornecedores={fornecedoresRaw}
+            defaultFornecedorId={Number(formData.fornecedorId) || null}
+            defaultDataVencimento={formData.dataEntrega || null}
+            saving={financeBusy}
+            title={pendingFinanceStatus ? "Atualizar status e integrar" : "Integrar ao financeiro"}
+          />
+
+          {!lockedMessage && contaVinculada && !isView ? (
+            <Alert>
+              <AlertDescription>
+                Este pedido está vinculado à conta a pagar #{contaVinculada.id} (
+                {contaVinculada.valorTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).
+                Salvar vai atualizar essa conta com o novo valor e a nova data de entrega.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           {lockedMessage ? (
             <Alert>
               <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1003,7 +1085,7 @@ export default function PedidoCompraForm({
                     size="sm"
                     variant="outline"
                     className={cn(listMutedButtonClass, "h-8 shrink-0 rounded-lg")}
-                    onClick={handleEstornarFinanceiro}
+                    onClick={() => handleEstornarFinanceiro()}
                     disabled={financeBusy}
                   >
                     <Wallet className="size-4" />
@@ -1034,7 +1116,7 @@ export default function PedidoCompraForm({
                       </Button>
                     </PopoverTrigger>
 
-                    <PopoverContent className="w-[420px] p-0" align="start">
+                    <PopoverContent className="w-[calc(100vw-2rem)] sm:w-[420px] p-0" align="start">
                       <Command shouldFilter={false}>
                         <div className="border-b p-2">
                           <CommandInput
@@ -1103,6 +1185,23 @@ export default function PedidoCompraForm({
                       <SelectItem value="MATERIAIS">Materiais</SelectItem>
                     </SelectContent>
                   </Select>
+                  {/* Compra a mais no meio da obra (ex.: madeira extra): entra como "extra" no Orçado vs Realizado.
+                      A linha inteira é clicável e tem 44 px no celular. */}
+                  <label
+                    htmlFor="naoPrevisto"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground sm:min-h-8"
+                  >
+                    <Checkbox
+                      id="naoPrevisto"
+                      checked={!!formData.naoPrevisto}
+                      aria-describedby="naoPrevisto-dica"
+                      onCheckedChange={(checked) => setFormData((previous) => ({ ...previous, naoPrevisto: checked === true }))}
+                    />
+                    Não previsto no orçamento
+                  </label>
+                  <p id="naoPrevisto-dica" className="text-xs text-muted-foreground">
+                    Marque quando a compra não estava no orçamento, como a madeira de um acréscimo.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1134,23 +1233,49 @@ export default function PedidoCompraForm({
                 <div className="space-y-2">
                   <Label className={labelClass}>Valor do pedido</Label>
                   <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
-                    {formatMoney(subtotal)}
+                    {formatMoney(subtotalItens)}
                   </div>
+                  <p className="text-xs text-muted-foreground">Soma dos itens mais o frete.</p>
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="valorRealizado" className={labelClass}>
-                    Valor realizado
+                  <Label htmlFor="valorFechado" className={labelClass}>
+                    Valor fechado
                   </Label>
                   <Input
-                    id="valorRealizado"
+                    id="valorFechado"
                     type="number"
                     step="0.01"
-                    value={formData.valorRealizado}
-                    onChange={(event) => setFormData((previous) => ({ ...previous, valorRealizado: event.target.value }))}
-                    placeholder="0,00"
+                    min="0"
+                    value={formData.valorFechado}
+                    onChange={(event) => setFormData((previous) => ({ ...previous, valorFechado: event.target.value }))}
+                    placeholder={formatMoney(subtotalItens)}
                     className={compactControlClass}
                   />
+                  <p className="text-xs text-muted-foreground">
+                    {valorFechado == null ? (
+                      "Vazio: vale a soma dos itens. Preencha quando o fornecedor fechar em outro valor."
+                    ) : (
+                      <>
+                        Vai para o financeiro no lugar da soma dos itens (
+                        {diferencaNegociacao >= 0 ? "+" : "−"}
+                        {formatMoney(Math.abs(diferencaNegociacao))}).
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className={labelClass}>Valor realizado</Label>
+                  {/* Derivado dos pagamentos lançados; quem escreve é o financeiro.
+                      Era editável e o sistema sobrescrevia — pior, salvar com o campo
+                      vazio zerava o valor calculado. */}
+                  <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
+                    {formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : "—"}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Calculado a partir dos pagamentos lançados no financeiro.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1238,9 +1363,16 @@ export default function PedidoCompraForm({
             {isView ? (
               <div className={sectionGridClass}>
                 <ReadOnlyField label="Valor do pedido" value={formatMoney(subtotal)} highlight />
+                {valorFechado != null ? (
+                  <ReadOnlyField
+                    label="Soma dos itens"
+                    value={`${formatMoney(subtotalItens)} (${diferencaNegociacao >= 0 ? "+" : "−"}${formatMoney(Math.abs(diferencaNegociacao))} na negociação)`}
+                  />
+                ) : null}
                 <ReadOnlyField label="Valor realizado" value={formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : undefined} highlight />
                 <ReadOnlyField label="Frete" value={formData.frete ? formatMoney(Number(formData.frete)) : undefined} />
                 <ReadOnlyField label="Data de entrega" value={formData.dataEntrega ? formatDateOnlyLongPtBr(formData.dataEntrega) : undefined} />
+                {formData.naoPrevisto ? <ReadOnlyField label="Orçamento" value="Compra não prevista (extra)" /> : null}
               </div>
             ) : (
               <div className={sectionGridClass}>
@@ -1252,18 +1384,16 @@ export default function PedidoCompraForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="valorRealizado" className={labelClass}>
-                    Valor realizado
-                  </Label>
-                  <Input
-                    id="valorRealizado"
-                    type="number"
-                    step="0.01"
-                    value={formData.valorRealizado}
-                    onChange={(event) => setFormData((previous) => ({ ...previous, valorRealizado: event.target.value }))}
-                    placeholder="0,00"
-                    className={compactControlClass}
-                  />
+                  <Label className={labelClass}>Valor realizado</Label>
+                  {/* Derivado dos pagamentos lançados; quem escreve é o financeiro.
+                      Era editável e o sistema sobrescrevia — pior, salvar com o campo
+                      vazio zerava o valor calculado. */}
+                  <div className={cn(compactControlClass, "flex items-center bg-muted/40 px-3 font-medium")}>
+                    {formData.valorRealizado ? formatMoney(Number(formData.valorRealizado)) : "—"}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Calculado a partir dos pagamentos lançados no financeiro.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1362,9 +1492,14 @@ export default function PedidoCompraForm({
                 <div className="flex justify-end">
                   <div className={cn(listSubtlePanelClass, "px-4 py-3")}>
                     <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                      Valor do pedido (itens + frete)
+                      {valorFechado == null ? "Valor do pedido (itens + frete)" : "Valor fechado com o fornecedor"}
                     </div>
                     <div className="mt-1 text-lg font-semibold text-[#2c201b]">{formatMoney(subtotal)}</div>
+                    {valorFechado == null ? null : (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        Itens + frete: {formatMoney(subtotalItens)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1420,8 +1555,9 @@ export default function PedidoCompraForm({
                       >
                         <div className="mb-1 flex items-center justify-between md:hidden">
                           <span className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Item {index + 1}</span>
-                          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => removeItem(item.clientId)}>
-                            <Trash2 className="size-4 text-destructive" />
+                          <Button type="button" variant="ghost" size="icon" className="size-11" onClick={() => removeItem(item.clientId)}>
+                            <Trash2 className="size-4 text-destructive" aria-hidden="true" />
+                            <span className="sr-only">Remover item {index + 1}</span>
                           </Button>
                         </div>
 
@@ -1459,7 +1595,7 @@ export default function PedidoCompraForm({
                             onSelect={(value) => onSelectMaterialForItem(item.clientId, value)}
                             showEmptyOption={false}
                             colorVariant="white-brown"
-                            buttonClassName="h-9 justify-between rounded-xl border border-[#d9d3c8] bg-white text-sm text-[#2c201b]"
+                            buttonClassName="h-9 justify-between rounded-xl border border-input bg-white text-sm text-[#2c201b]"
                           />
                         </div>
 
@@ -1520,10 +1656,11 @@ export default function PedidoCompraForm({
                           <button
                             type="button"
                             onClick={() => removeItem(item.clientId)}
-                            className="group flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-destructive/10"
+                            className="group flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-destructive/10"
                             title="Remover item"
                           >
-                            <Trash2 className="size-4 text-muted-foreground group-hover:text-destructive" />
+                            <Trash2 className="size-4 text-muted-foreground group-hover:text-destructive" aria-hidden="true" />
+                            <span className="sr-only">Remover item {index + 1}</span>
                           </button>
                         </div>
                       </div>
@@ -1534,9 +1671,14 @@ export default function PedidoCompraForm({
                 <div className="flex justify-end">
                   <div className={cn(listSubtlePanelClass, "px-4 py-3")}>
                     <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                      Valor do pedido (itens + frete)
+                      {valorFechado == null ? "Valor do pedido (itens + frete)" : "Valor fechado com o fornecedor"}
                     </div>
                     <div className="mt-1 text-lg font-semibold text-[#2c201b]">{formatMoney(subtotal)}</div>
+                    {valorFechado == null ? null : (
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        Itens + frete: {formatMoney(subtotalItens)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1696,6 +1838,27 @@ export default function PedidoCompraForm({
             <AlertDialogCancel>Voltar e salvar</AlertDialogCancel>
             <AlertDialogAction onClick={confirmExit} className="bg-destructive hover:bg-destructive/90">
               Sair sem salvar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(estornoConfirmMessage)}
+        onOpenChange={(open) => { if (!open) setEstornoConfirmMessage(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Estornar pagamento deste pedido?</AlertDialogTitle>
+            <AlertDialogDescription>{estornoConfirmMessage}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Não estornar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => handleEstornarFinanceiro(true)}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              Estornar mesmo assim
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

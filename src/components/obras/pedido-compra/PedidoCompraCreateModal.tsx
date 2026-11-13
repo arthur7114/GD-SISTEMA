@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 import { type PedidoCompraVM, categoriaLabel } from "./types"
+import { composeEnderecoObra } from "@/app/obras/lib/endereco-obra"
 
 type ItemDraft = {
   clientId: string
@@ -102,6 +103,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
   const [nomeReceptor, setNomeReceptor] = React.useState("")
   const [telefoneReceptor, setTelefoneReceptor] = React.useState("")
   const [enderecoEntrega, setEnderecoEntrega] = React.useState("")
+  const [enderecoLocal, setEnderecoLocal] = React.useState({ bairro: "", cidade: "" })
   const [linkMaps, setLinkMaps] = React.useState("")
 
   const [items, setItems] = React.useState<ItemDraft[]>([])
@@ -246,7 +248,14 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
 
         if (clientName) setNomeReceptor(clientName)
         if (clientPhone) setTelefoneReceptor(clientPhone)
-        if (obraAddress) setEnderecoEntrega(obraAddress)
+        const obraBairro = body?.data?.cliente?.bairro ?? ""
+        const obraCidade = body?.data?.cliente?.cidade?.nome ?? ""
+        setEnderecoLocal({ bairro: obraBairro, cidade: obraCidade })
+        if (obraAddress) {
+          setEnderecoEntrega(
+            composeEnderecoObra({ logradouro: obraAddress, bairro: obraBairro, cidade: obraCidade })
+          )
+        }
         if (obraMaps) setLinkMaps(obraMaps)
 
         // Auto-fill Description
@@ -363,6 +372,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
     setNomeReceptor("")
     setTelefoneReceptor("")
     setEnderecoEntrega("")
+    setEnderecoLocal({ bairro: "", cidade: "" })
     setLinkMaps("")
 
     setItems([])
@@ -414,7 +424,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
     const text = [
       nomeReceptor,
       telefoneReceptor,
-      enderecoEntrega,
+      composeEnderecoObra({ logradouro: enderecoEntrega, ...enderecoLocal }),
       linkMaps
     ].filter(Boolean).join("\n")
 
@@ -595,7 +605,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
                               onValueChange={(v) => onSelectMaterialForItem(item.clientId, v)}
                               disabled={!categoria || materiaisLoading}
                             >
-                              <SelectTrigger className="h-10 text-sm rounded-md border border-border justify-between">
+                              <SelectTrigger className="h-10 text-sm rounded-md justify-between">
                                 <SelectValue placeholder={materiaisLoading ? "Carregando..." : "Selecione um material"} />
                               </SelectTrigger>
 
@@ -657,7 +667,7 @@ export function PedidoCompraCreateModal({ open, onOpenChange, obraId, onCreate }
                               value={item.componente || ""}
                               onValueChange={(v) => updateItem(item.clientId, { componente: v })}
                             >
-                              <SelectTrigger className="h-10 text-sm rounded-md border border-border justify-between">
+                              <SelectTrigger className="h-10 text-sm rounded-md justify-between">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                               <SelectContent>

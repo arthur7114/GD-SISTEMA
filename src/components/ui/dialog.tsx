@@ -57,8 +57,9 @@ function DialogContent(
             "data-[state=open]:animate-in data-[state=closed]:animate-out " +
             "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 " +
             "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 " +
-            "w-full max-w-lg " +
-            "gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200",
+            "w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:w-full sm:max-w-lg " +
+            "max-h-[calc(100dvh-2rem)] overflow-y-auto " +
+            "gap-4 rounded-lg border bg-background p-4 shadow-lg duration-200 sm:p-6",
           className
         )}
         {...props}
@@ -71,7 +72,7 @@ function DialogContent(
             className="absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">Fechar</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

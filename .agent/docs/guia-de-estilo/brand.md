@@ -41,7 +41,7 @@
 | Borda geral (cards, shells)           | `#e8e1d6`                |
 | Borda de cabeçalho de tabela          | `#e7e0d4`                |
 | Borda de linha de tabela              | `#efe8dc`                |
-| Borda de controles / inputs           | `#d9d3c8`                |
+| Borda de campos, selects, checkbox    | `#8f8473` (3,7:1)        |
 | Borda de badges / sutis               | `#ddd7cc`                |
 
 ### Texto
@@ -50,7 +50,7 @@
 | ------------------------------- | ------------------------------------------------- |
 | Texto primário                  | `#2c201b`                                         |
 | Texto secundário / subtítulos   | `#6f6556`                                         |
-| Texto mudo / placeholder        | `#7b705f`                                         |
+| Texto mudo / placeholder        | `#736857` (5,0:1 no fundo da página)              |
 | Texto muito mudo / ícones       | `#9a8f7c`                                         |
 | Texto de data / entrega         | `#5b5347`                                         |
 | Opacidade sobre `primary`       | `rgba(44, 32, 27, X)` — nunca inventar hex novo   |
@@ -119,7 +119,7 @@
 - Fundo: `#393316` (`--brand-secondary`)
 - Texto: `#faf3e0` (`--brand-bg`)
 - Hover: `#2f2a13`
-- Focus ring: `#393316/20`
+- Focus ring: `ring-2 ring-[#393316] ring-offset-2` (sólido; a 20% ninguém via o foco)
 - Tamanho padrão: `h-10 rounded-lg px-4 text-sm`
 
 ### Secundário / Sutil
@@ -153,10 +153,10 @@
 
 - Altura padrão: `h-9`
 - Border-radius: `rounded-lg`
-- Borda: `border-[#d9d3c8]`
+- Borda: `border-input` (`#8f8473`, 3,7:1 no branco). A borda é o contorno do campo; não clarear abaixo de 3:1
 - Fundo: `bg-white`
 - Texto: `#2c201b`
-- Focus ring: `ring-[#393316]/15`
+- Focus: borda `#393316` + `ring-[3px] ring-[#393316]/20` (a borda sólida é o indicador)
 
 ---
 
@@ -184,6 +184,8 @@ rounded-md border border-[#ebe5da] bg-[#faf8f4] px-2 py-0.5 text-[11px] font-med
 6. **Título de página (h1)** sempre `#393316`, `font-bold tracking-tight`.
 7. **Fundo de página**: `#FAF3E0`.
 8. **Fontes**: Inter para tudo; `font-mono` apenas para IDs e números de referência.
+9. **Cores legadas** (`bege`, `marromEscuro`, `marromClaro`, `green`, `cinza`, de `src/styles/cores.css`): estão registradas no `@theme` só para as variantes que o código antigo já usa (`hover:`, `/opacidade`) funcionarem. Código novo usa os tokens deste guia.
+10. **Foco visível** em todo controle: anel ou borda sólida `#393316`. Nunca só uma sombra a 15–20%.
 
 ---
 
@@ -207,14 +209,14 @@ rounded-md border border-[#ebe5da] bg-[#faf8f4] px-2 py-0.5 text-[11px] font-med
   /* bordas */
   --border-shell:    #e8e1d6;
   --border-row:      #efe8dc;
-  --border-control:  #d9d3c8;
+  --border-control:  #8f8473;  /* campos, selects, checkbox e radio (3,7:1) */
   --border-badge:    #ddd7cc;
 
   /* texto */
   --text-primary:    #2c201b;
   --text-secondary:  #6f6556;
-  --text-muted:      #7b705f;
-  --text-faint:      #9a8f7c;
+  --text-muted:      #736857;  /* 5,0:1 na página */
+  --text-faint:      #7b705f;  /* só sobre branco (4,9:1) */
 }
 ```
 
@@ -237,8 +239,8 @@ Telas operacionais nao devem ser montadas apenas "com base na paleta". O baselin
 - **Toolbar / filtros:** `rounded-xl border border-[#e8e1d6] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]`
 - **Subtle panel:** `rounded-xl border border-[#ece6db] bg-[#faf8f3]`
 - **Selection toolbar:** `rounded-xl border border-[#ddd6c9] bg-[#f7f4ed] px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]`
-- **Controles:** `h-9 rounded-lg border-[#d9d3c8] bg-white text-[#2c201b]`
-- **Busca:** `h-10`, placeholder `#9a8f7c`, sem fundo destacado
+- **Controles:** `h-9 rounded-lg border-input bg-white text-[#2c201b]`
+- **Busca:** `h-10`, placeholder `#7b705f`, sem fundo destacado
 - **Chips ativos:** `rounded-md border border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]`
 - **Tabela header:** `bg-[#faf8f3]` com borda `#e7e0d4`
 - **Tabela body:** linhas `bg-white`, borda `#efe8dc`, hover `#faf8f4`
@@ -251,3 +253,17 @@ Telas operacionais nao devem ser montadas apenas "com base na paleta". O baselin
 - Se a tela for lista operacional, copiar o recipe aprovado primeiro.
 - Tokens de cor continuam sendo a base, mas a combinacao de shell, borda, hover, chips, toolbar e footer deve seguir esse recipe.
 - Quando `Contas a Pagar` e outro modulo divergirem, `Contas a Pagar` vence como referencia para telas financeiras operacionais.
+
+---
+
+## 12. Exceção: contador do milhão (IDV da GD)
+
+O card do contador do milhão, na Home, é a única peça de comemoração do sistema e usa a identidade visual da GD Multisserviços, a mesma da proposta comercial. Decisão do Arthur em 02/11/2026. Fora desse card, as regras acima continuam valendo.
+
+- **Cores:** tokens `--gd-espresso` `#382E2A` (fundo), `--gd-bronze` `#B88B61` (milhões fechados e o valor que falta), `--gd-creme` `#F3EEE7` (texto principal, 11,4:1), `--gd-creme-suave` `#CDBFB0` (texto secundário, 7,3:1) e `--gd-linha` (fio do rodapé). Em Tailwind: `bg-gd-espresso`, `text-gd-creme` etc.
+- **Bronze em texto:** só a partir de 24px, porque dá 4,3:1 sobre o espresso. Em texto pequeno, use creme ou creme-suave.
+- **Fonte:** Barlow Semi Condensed (`font-cond`) para números e legendas da régua. O corpo segue em Inter. A fonte é declarada em `src/app/home/fonte-gd.ts` e aplicada no próprio card, para só a Home carregar os arquivos.
+- **Forma:** canto superior direito cortado (`recorte-gd`), sem raio e sem sombra.
+- **Movimento:** o trecho da régua enche uma vez ao abrir (`animate-regua`), e não anima com `prefers-reduced-motion`.
+- **Documentos impressos** gerados pelo sistema para fora do escritório (a OS em PDF, como a proposta) também usam a IDV. As telas não.
+- **Não reaproveitar** esses tokens em telas operacionais. Se outra tela precisar de comemoração, decida antes com o Arthur.

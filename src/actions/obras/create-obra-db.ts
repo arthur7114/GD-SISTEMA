@@ -7,6 +7,8 @@ import { formatObraTitle } from "@/utils/name-formatter"
 import { getOrCreateActiveCostCenterForWork } from "@/actions/financeiro/cost-centers"
 import { syncObraReceivables } from "@/actions/financeiro/receivables/sync-obra-receivables"
 import { syncObraPayables } from "@/actions/financeiro/payables/sync-obra-payables"
+import { notifyContaPagarCriadaById, notifyContaReceberCriadaById } from "@/lib/email/notifications"
+import { syncFixedFinancialCategoryTaxonomy } from "@/actions/financeiro/categories/sync-fixed-taxonomy"
 
 export type ObraCreateErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -154,7 +156,13 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
     throw new ObraCreateError("PAYLOAD_INVALIDO", "orcamentoId inválido.", "validate")
   }
 
-  return await prisma.$transaction(
+  // Ids das contas auto-geradas, para notificar após o commit (fora da transação).
+  let createdReceivableIds: number[] = []
+  let createdPayableIds: number[] = []
+
+  await syncFixedFinancialCategoryTaxonomy()
+
+  const result = await prisma.$transaction(
     async (tx) => {
       const orc = await tx.orcamento.findUnique({
         where: { id: input.orcamentoId },
@@ -276,12 +284,15 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
       const telhaEscolhidaNorm = normalizeStr(input.telha_escolhida || "")
 
       // Find the budget item that matches the chosen tile
+      // Preferindo a linha marcada como "vai pra proposta" (proposta !== false) entre as candidatas,
+      // já que pode haver mais de um fornecedor cadastrado para a mesma telha.
       let telhaBudgetItem: (typeof orc.orcamento_material)[number] | undefined = undefined
       if (telhaEscolhidaNorm) {
-        telhaBudgetItem = orc.orcamento_material?.find((m) => {
+        const candidatas = orc.orcamento_material.filter((m) => {
           const d = normalizeStr(m.descricao || "")
           return d.includes(telhaEscolhidaNorm) || telhaEscolhidaNorm.includes(d)
         })
+        telhaBudgetItem = candidatas.find((m) => m.proposta !== false) ?? candidatas[0]
       }
 
       // If strict match fails, try looking for any "telha" item if the input was generic
@@ -319,8 +330,12 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
       // Resolve supplier IDs with fallback from orcamento
       const madeiraFornecedorId = input.fornecedor_madeira_id ?? orc.id_fornecedor ?? null
 
+      // Fornecedor da telha em cascata: input manual (override explícito) vence;
+      // senão, cai pro fornecedor marcado (ou primeiro) no orçamento; senão, null.
+      const telhaFornecedorId = input.fornecedor_telha_id ?? telhaBudgetItem?.fornecedor_id ?? null
+
       const gruposAutomated: { categoria: PedidoCategoria; itens: PedidoItemInput[]; fornecedor?: number | null }[] = [
-        { categoria: PedidoCategoria.TELHA, itens: telhaItems, fornecedor: input.fornecedor_telha_id },
+        { categoria: PedidoCategoria.TELHA, itens: telhaItems, fornecedor: telhaFornecedorId },
         { categoria: PedidoCategoria.MADEIRA, itens: madeiraItems, fornecedor: madeiraFornecedorId },
         { categoria: PedidoCategoria.ANDAIMES, itens: andaimeItems, fornecedor: input.andaimes_fornecedor_id },
       ]
@@ -348,12 +363,13 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
         // 1. I will calculate `somaFrete` for each group (Telha, Madeira, Andaime) separately above.
         // 2. Then I will pass it here. 
 
-        let somaFrete = 0
-
-        // For Telha, we already found `telhaBudgetItem` above. 
-        if (g.categoria === PedidoCategoria.TELHA && telhaBudgetItem) {
-          somaFrete = Number(telhaBudgetItem.frete || 0)
-        }
+        // Frete da telha NÃO entra aqui: `telhaBudgetItem.total` (usado em `telhaItems`)
+        // já é `quantidade * preco_unitario + frete` (ver salvar-orcamento-db.ts /
+        // edit-orcamento-db.ts). Se também somássemos o frete no header do pedido,
+        // `calculatePedidoAmount` (itens.total + pedido.frete) contaria o frete em dobro.
+        // Madeira e Andaimes não têm esse problema: seus `total` nunca incluem frete
+        // (frete de madeira é sempre 0 no orçamento; andaimes é regra fixa sem frete).
+        const somaFrete = 0
 
         const catLabel = g.categoria === PedidoCategoria.ANDAIMES ? "Andaimes" :
           g.categoria === PedidoCategoria.TELHA ? "Telha" : "Madeira"
@@ -393,6 +409,7 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
             },
           })
         }
+
       }
 
       if (Array.isArray(input.imagens) && input.imagens.length > 0) {
@@ -411,8 +428,8 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
         data: { lancado_obra: true, lancado_obra_em: new Date(), updatedBy: { connect: { id: input.actorUserId } } },
       })
 
-      await syncObraReceivables(tx, obra.id, input.actorUserId)
-      await syncObraPayables(tx, obra.id, input.actorUserId)
+      createdReceivableIds = await syncObraReceivables(tx, obra.id, input.actorUserId)
+      createdPayableIds = await syncObraPayables(tx, obra.id, input.actorUserId)
 
       return {
         obraId: obra.id,
@@ -424,4 +441,10 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
     },
     { maxWait: 20000, timeout: 60000 }
   )
+
+  // Notifica as contas auto-geradas após o commit (fire-and-forget).
+  for (const id of createdReceivableIds) await notifyContaReceberCriadaById(id)
+  for (const id of createdPayableIds) await notifyContaPagarCriadaById(id)
+
+  return result
 }

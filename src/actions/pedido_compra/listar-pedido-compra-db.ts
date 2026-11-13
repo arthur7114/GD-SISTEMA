@@ -204,7 +204,7 @@ export async function listarPedidosCompra(input: ListarPedidoCompraInput): Promi
       pc.categoria,
       pc.status,
       pc.valor_orcado,
-      (COALESCE(pi.total_itens, 0) + COALESCE(pc.frete, 0)) as valor_pedido,
+      COALESCE(pc.valor_fechado, COALESCE(pi.total_itens, 0) + COALESCE(pc.frete, 0)) as valor_pedido,
       pc.valor_realizado,
       pc.financeiro_integracao_status,
       pc.data_entrega,
@@ -287,7 +287,7 @@ export async function listarPedidosCompra(input: ListarPedidoCompraInput): Promi
       : orderBy === "data_entrega"
         ? Prisma.sql`ORDER BY COALESCE(pc.data_entrega, ${nullDateSql}) ${dirSql}, pc.id ASC`
         : orderBy === "valor_orcado"
-          ? Prisma.sql`ORDER BY (COALESCE(pi.total_itens, 0) + COALESCE(pc.frete, 0)) ${dirSql} NULLS LAST, pc.id ASC`
+          ? Prisma.sql`ORDER BY COALESCE(pc.valor_fechado, COALESCE(pi.total_itens, 0) + COALESCE(pc.frete, 0)) ${dirSql} NULLS LAST, pc.id ASC`
           : orderBy === "valor_realizado"
             ? Prisma.sql`ORDER BY pc.valor_realizado ${dirSql} NULLS LAST, pc.id ASC`
             : orderBy === "descricao"

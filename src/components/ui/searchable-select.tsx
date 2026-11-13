@@ -56,7 +56,7 @@ export function SearchableSelect({
                     aria-expanded={open}
                     disabled={disabled}
                     className={cn(
-                        "h-10 w-full justify-between rounded-lg border-[#d9d3c8] bg-white px-3 text-sm font-normal text-[#2C201B] hover:bg-white",
+                        "h-10 w-full justify-between rounded-lg border-input bg-white px-3 text-sm font-normal text-[#2C201B] hover:bg-white",
                         !selectedItem && "text-[#8a7d69]",
                         className
                     )}

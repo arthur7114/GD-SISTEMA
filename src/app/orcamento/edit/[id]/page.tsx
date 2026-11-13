@@ -23,6 +23,7 @@ function toInitialData(data: GetOrcamentoResult): InitialData {
       preco: m.preco ?? 0,
       tamanho: m.tamanho == null ? "" : m.tamanho,
       frete: m.frete == null ? undefined : m.frete,
+      precoManual: m.precoManual === true,
     }))
 
   // NOVO: normaliza observações — string vazia vira null

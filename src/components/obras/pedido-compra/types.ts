@@ -1,4 +1,5 @@
 import { formatDateOnlyLongPtBr, formatDateOnlyPtBr } from "@/lib/date-only"
+import type { PedidoFinanceIntegrationStatus } from "@/types/pedido-compra"
 
 export type PedidoCategoria = "TELHA" | "MADEIRA" | "MATERIAIS" | "ANDAIMES"
 
@@ -50,6 +51,7 @@ export type PedidoCompraVM = {
 
   viewed?: boolean
   integrado?: boolean
+  financeiroIntegracaoStatus?: PedidoFinanceIntegrationStatus | null
 }
 
 export type Mode = "new" | "view" | "edit"

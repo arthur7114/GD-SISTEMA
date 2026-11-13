@@ -16,12 +16,12 @@ type SessionLike =
   | undefined
 
 function getActorId(session: SessionLike): number | null {
-  const raw = (session as any)?.user?.id ?? (session as any)?.userId
+  const raw = session?.user?.id ?? session?.userId
   const n = Number(raw)
-  return Number.isFinite(n) ? n : null
+  return Number.isSafeInteger(n) && n > 0 ? n : null
 }
 
-function json(resBody: any, status = 200, requestId?: string) {
+function json(resBody: unknown, status = 200, requestId?: string) {
   const headers = new Headers({ "Content-Type": "application/json" })
   if (requestId) headers.set("X-Request-Id", requestId)
   return new NextResponse(JSON.stringify(resBody), { status, headers })
@@ -33,7 +33,7 @@ export async function PATCH(
 ) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
   try {
-    const session = (await getServerSession(authOptions as any)) as SessionLike
+    const session = (await getServerSession(authOptions)) as SessionLike
     const actorId = getActorId(session)
     if (!actorId) return json({ error: "unauthorized", requestId }, 401, requestId)
 
@@ -46,10 +46,10 @@ export async function PATCH(
     const body = await req.json().catch(() => null)
     if (!body) return json({ error: "BODY_REQUIRED", requestId }, 400, requestId)
 
-    const updated = await atualizarStatusPedidoCompra(id, body?.status)
+    const updated = await atualizarStatusPedidoCompra(id, body?.status, actorId, body?.integracao)
 
     return json({ data: updated, requestId }, 200, requestId)
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof PedidoCompraStatusError) {
       const statusMap: Record<string, number> = {
         PAYLOAD_INVALIDO: 400,
@@ -57,6 +57,11 @@ export async function PATCH(
         PEDIDO_NAO_ENCONTRADO: 404,
         PEDIDOS_NAO_ENCONTRADOS: 404,
         PEDIDO_INTEGRADO_FINANCEIRO: 409,
+        PEDIDO_SEM_FORNECEDOR: 422,
+        PEDIDO_SEM_VALOR: 422,
+        DADOS_INTEGRACAO_INVALIDOS: 422,
+        FORNECEDOR_NAO_ENCONTRADO: 422,
+        INTEGRACAO_AUTOMATICA_FALHOU: 500,
         STATUS_UPDATE_FAILED: 500,
       }
 
@@ -68,7 +73,6 @@ export async function PATCH(
     }
 
     console.error("[PATCH /api/pedido_compra/status/[id]] unexpected", error)
-    const requestId2 = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
-    return json({ error: "UNEXPECTED_ERROR", requestId: requestId2 }, 500, requestId2)
+    return json({ error: "UNEXPECTED_ERROR", requestId }, 500, requestId)
   }
 }
