@@ -1,5 +1,6 @@
 import { Prisma, StatusFinanceiro, TipoCategoria } from "@prisma/client"
 import { getTodayDateOnlyDate } from "@/lib/date-only"
+import { ensureBudgetSnapshot, lockObra } from "@/services/budget-snapshot-baseline"
 
 type Tx = Prisma.TransactionClient
 type ObraPayableOrigin = "MAO_DE_OBRA" | "COMISSAO" | "ARTHUR"
@@ -35,6 +36,16 @@ type PayablePlanItem = {
  */
 /** Nome do beneficiário da comissão; casa com o cadastro em `fornecedores`. */
 const COMISSAO_FORNECEDOR = "Josué de Castro Barbosa Neto"
+
+/**
+ * A comissão automática vale para obras com data-base a partir de 10/09/2026
+ * (a 113 foi a primeira). Antes disso a comissão era lançada à mão, fora da obra;
+ * sem o corte, salvar uma obra antiga criaria uma comissão em duplicidade.
+ */
+const COMISSAO_INICIO = new Date(2026, 8, 10)
+
+/** Marca a conta automática que o sync cancelou porque o item saiu do plano da obra. */
+const CANCELAMENTO_AUTO_OBRA = "AUTO_OBRA"
 
 /**
  * Toda obra a partir de 01/09/2026 paga R$ 100 ao Arthur, lançado em Folha de Pagamento.
@@ -171,6 +182,8 @@ export function buildObraPayablePlan(obra: {
     data_contrato: Date | null
     data_criacao: Date | null
     budget_snapshot: { comissao_previsto: Prisma.Decimal } | null
+    /** Já existe comissão lançada à mão para a obra (direto nela ou no centro de custo). */
+    comissaoLancadaManualmente?: boolean
 }) {
     const baseDate = startOfDate(obra.data_contrato ?? obra.data_criacao ?? new Date())
     const plan: PayablePlanItem[] = []
@@ -189,7 +202,7 @@ export function buildObraPayablePlan(obra: {
     // A comissão vem do orçamento, não de um valor fixo: a maioria das obras usa
     // R$ 300, mas há obras sem comissão e outras com valor diferente.
     const comissao = toNumber(obra.budget_snapshot?.comissao_previsto)
-    if (comissao > 0) {
+    if (comissao > 0 && baseDate >= COMISSAO_INICIO && !obra.comissaoLancadaManualmente) {
         plan.push({
             origem: "COMISSAO",
             parcela: 1,
@@ -218,10 +231,32 @@ function planKey(item: Pick<PayablePlanItem, "origem" | "parcela" | "totalParcel
 }
 
 /**
- * Gera/atualiza as contas a pagar automáticas da obra (mão de obra).
- * A conta a pagar é vinculada ao fornecedor da equipe da obra (quando houver).
+ * Comissão que alguém lançou à mão para a obra: conta não automática, não
+ * cancelada, do fornecedor ou da categoria de comissão, ligada à obra ou a
+ * qualquer centro de custo dela.
+ */
+async function hasManualComissao(tx: Tx, obraId: number, categoriaId: number, fornecedorId: number | null) {
+    const count = await tx.contaPagar.count({
+        where: {
+            auto_gerado: false,
+            status: { not: StatusFinanceiro.CANCELADO },
+            OR: [{ obra_id: obraId }, { centro_custo: { obra_id: obraId } }],
+            AND: [{ OR: [{ categoria_id: categoriaId }, ...(fornecedorId ? [{ fornecedor_id: fornecedorId }] : [])] }],
+        },
+    })
+    return count > 0
+}
+
+/**
+ * Gera/atualiza as contas a pagar automáticas da obra (mão de obra, comissão, Arthur).
+ *
+ * Trava a obra e garante o previsto antes de ler: a comissão sai do previsto, e
+ * sem ele a obra recém-criada ficava sem comissão.
  */
 export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) {
+    await lockObra(tx, obraId)
+    await ensureBudgetSnapshot(tx, obraId)
+
     const obra = await tx.obras.findUnique({
         where: { id: obraId },
         select: {
@@ -250,7 +285,8 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
     const comissaoFornecedorId = await getComissaoFornecedorId(tx)
     const folhaCategoriaId = await getFolhaPagamentoCategoryId(tx)
     const arthurFornecedorId = await getArthurFornecedorId(tx)
-    const plan = buildObraPayablePlan(obra)
+    const comissaoLancadaManualmente = await hasManualComissao(tx, obraId, comissaoCategoriaId, comissaoFornecedorId)
+    const plan = buildObraPayablePlan({ ...obra, comissaoLancadaManualmente })
     const plannedKeys = new Set(plan.map(planKey))
     const editableStatuses: StatusFinanceiro[] = [StatusFinanceiro.PENDENTE, StatusFinanceiro.ATRASADO]
     const createdIds: number[] = []
@@ -267,6 +303,7 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
             total_parcelas: true,
             status: true,
             valor_pago: true,
+            cancelamento_tipo: true,
         },
     })
 
@@ -291,11 +328,19 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
         const itemCategoriaId = isArthur ? folhaCategoriaId : isComissao ? comissaoCategoriaId : categoriaId
 
         if (current) {
-            if (!editableStatuses.includes(current.status) || toNumber(current.valor_pago) > 0) continue
+            // Conta que o próprio sync cancelou (o item saiu do plano) volta quando o item volta.
+            // Cancelamento feito por gente tem outro tipo e continua cancelado.
+            const reativar = current.status === StatusFinanceiro.CANCELADO &&
+                current.cancelamento_tipo === CANCELAMENTO_AUTO_OBRA &&
+                toNumber(current.valor_pago) === 0
+            if (!reativar && (!editableStatuses.includes(current.status) || toNumber(current.valor_pago) > 0)) continue
 
             await tx.contaPagar.update({
                 where: { id: current.id },
                 data: {
+                    ...(reativar
+                        ? { status: StatusFinanceiro.PENDENTE, cancelamento_tipo: null, cancelado_em: null, cancelado_por: null }
+                        : {}),
                     descricao,
                     valor_total: item.valor,
                     data_vencimento: item.vencimento,
@@ -346,6 +391,9 @@ export async function syncObraPayables(tx: Tx, obraId: number, userId?: number) 
             where: { id: { in: staleIds } },
             data: {
                 status: StatusFinanceiro.CANCELADO,
+                cancelamento_tipo: CANCELAMENTO_AUTO_OBRA,
+                cancelado_em: new Date(),
+                cancelado_por: userId ?? null,
                 updated_by: userId,
             },
         })
