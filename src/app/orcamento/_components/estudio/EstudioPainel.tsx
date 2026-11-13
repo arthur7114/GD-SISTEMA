@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useMemo, useState } from "react"
-import { AlertTriangle, ChevronDown, Plus, RotateCcw, Trash2, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, Minus, Plus, RotateCcw, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -67,7 +67,18 @@ const CAMPOS_AVANCADOS: CampoAvancado[] = [
 
 const MAO_FRANCESA = "mao-francesa"
 const PERSONALIZADA = "personalizada"
-const ROTULO_APOIO: Record<Apoio, string> = { coluna: "Coluna", pontalete: "Pontalete" }
+const ROTULO_APOIO: Record<Apoio, string> = { coluna: "coluna", pontalete: "pontalete" }
+const MAX_PECAS = 6
+const ROTULO_SECAO = "text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+
+/** "1 coluna · 2 pontaletes" */
+const resumoPecas = (pecas: Apoio[]) => {
+    const partes = (["coluna", "pontalete"] as const)
+        .map((t) => ({ t, n: pecas.filter((p) => p === t).length }))
+        .filter(({ n }) => n > 0)
+        .map(({ t, n }) => `${n} ${ROTULO_APOIO[t]}${n > 1 ? "s" : ""}`)
+    return partes.length ? partes.join(" · ") : "Pranchão sem apoio"
+}
 
 /** Traseiro, Meio e Frente, pela posição do apoio na lista. */
 const nomeApoio = (i: number, total: number) => {
@@ -103,6 +114,38 @@ function CampoNumero({ valor, minimo, onValor, ...resto }: {
             }}
             onBlur={() => setTexto(String(valor))}
         />
+    )
+}
+
+/** Escolha entre poucas opções, todas à vista. */
+function Segmento({ rotulo, valor, opcoes, onValor, compacto }: {
+    /** Id do elemento que nomeia o grupo, ou o próprio nome. */
+    rotulo: string
+    valor: string
+    opcoes: { valor: string; rotulo: string }[]
+    onValor: (v: string) => void
+    compacto?: boolean
+}) {
+    const nome = rotulo.includes(" ") ? { "aria-label": rotulo } : { "aria-labelledby": rotulo }
+    return (
+        <div role="radiogroup" {...nome} className={cn("grid auto-cols-fr grid-flow-col rounded-md border border-[var(--border-control)] bg-white p-0.5", compacto && "shrink-0")}>
+            {opcoes.map((o) => (
+                <button
+                    key={o.valor}
+                    type="button"
+                    role="radio"
+                    aria-checked={valor === o.valor}
+                    onClick={() => valor !== o.valor && onValor(o.valor)}
+                    className={cn(
+                        "rounded-[5px] font-medium transition-colors",
+                        compacto ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm",
+                        valor === o.valor ? "bg-marromEscuro text-white" : "text-muted-foreground hover:bg-cinza hover:text-foreground",
+                    )}
+                >
+                    {o.rotulo}
+                </button>
+            ))}
+        </div>
     )
 }
 
@@ -163,8 +206,8 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
     const alterados = camposVisiveis.filter((c) => c.chave in avancado).length
 
     return (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div className="min-w-0 rounded-lg border bg-white">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+            <div className="min-w-0 overflow-hidden rounded-lg border bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
                     <Tabs value={vista} onValueChange={(v) => setVista(v as Vista)}>
                         <TabsList>
@@ -181,7 +224,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                     )}
                 </div>
 
-                <div className="overflow-x-auto px-2 py-3">
+                <div className="overflow-x-auto">
                     {resultado ? (
                         <EstudioDesenho projeto={projeto} resultado={resultado} vista={vista} destaque={destaque} />
                     ) : (
@@ -190,7 +233,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                 </div>
 
                 {resultado && (
-                    <ul className="flex flex-wrap gap-1.5 border-t px-3 py-2" aria-label="Peças do desenho">
+                    <ul className="flex flex-wrap items-center gap-x-1 gap-y-1 border-t px-2 py-2" aria-label="Peças do desenho">
                         {ORDEM_LEGENDA.filter((t) => contagem(t) > 0).map((tipo) => (
                             <li key={tipo}>
                                 <button
@@ -198,13 +241,13 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                                     aria-pressed={destaque === tipo}
                                     onClick={() => setDestaque(destaque === tipo ? null : tipo)}
                                     className={cn(
-                                        "flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors",
-                                        destaque === tipo ? "border-marromEscuro bg-bege/40 font-medium" : "bg-white hover:bg-cinza",
+                                        "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors",
+                                        destaque === tipo ? "bg-bege/50 font-medium text-foreground" : "text-muted-foreground hover:bg-cinza hover:text-foreground",
                                     )}
                                 >
-                                    <span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: ESTILO_PECA[tipo].cor }} />
+                                    <span aria-hidden className="h-2.5 w-2.5 rounded-[3px] ring-1 ring-black/15" style={{ backgroundColor: ESTILO_PECA[tipo].cor }} />
                                     {ESTILO_PECA[tipo].rotulo}
-                                    <span className="tabular-nums text-muted-foreground">{contagem(tipo)}</span>
+                                    <span className="tabular-nums font-medium text-foreground">{contagem(tipo)}</span>
                                 </button>
                             </li>
                         ))}
@@ -212,73 +255,91 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                 )}
             </div>
 
-            <div className="space-y-3 rounded-lg border bg-white p-3">
-                <div className="flex flex-col gap-1">
-                    <Label htmlFor={`${uid}-estrutura`}>Estrutura</Label>
-                    <Select
-                        value={estruturaAtual}
-                        onValueChange={(v) => {
-                            if (v === MAO_FRANCESA) return ajustar({ estrutura: "mao-francesa", apoios: undefined })
-                            const e = ESTRUTURAS.find((x) => x.valor === v)
-                            if (e) ajustar({ estrutura: undefined, apoios: undefined, apoioTraseiro: e.apoioTraseiro, apoio: e.apoio })
-                        }}
-                    >
-                        <SelectTrigger id={`${uid}-estrutura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            {ESTRUTURAS.map((e) => <SelectItem key={e.valor} value={e.valor}>{e.rotulo}</SelectItem>)}
-                            <SelectItem value={MAO_FRANCESA}>Mão Francesa</SelectItem>
-                            {apoiosNaMao && <SelectItem value={PERSONALIZADA}>Apoios montados à mão</SelectItem>}
-                        </SelectContent>
-                    </Select>
-                </div>
+            <div className="divide-y rounded-lg border bg-white [&>section]:p-3">
+                <section className="space-y-3">
+                    <div className="flex flex-col gap-1">
+                        <Label htmlFor={`${uid}-estrutura`}>Estrutura</Label>
+                        <Select
+                            value={estruturaAtual}
+                            onValueChange={(v) => {
+                                if (v === MAO_FRANCESA) return ajustar({ estrutura: "mao-francesa", apoios: undefined })
+                                const e = ESTRUTURAS.find((x) => x.valor === v)
+                                if (e) ajustar({ estrutura: undefined, apoios: undefined, apoioTraseiro: e.apoioTraseiro, apoio: e.apoio })
+                            }}
+                        >
+                            <SelectTrigger id={`${uid}-estrutura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {ESTRUTURAS.map((e) => <SelectItem key={e.valor} value={e.valor}>{e.rotulo}</SelectItem>)}
+                                <SelectItem value={MAO_FRANCESA}>Mão Francesa</SelectItem>
+                                {apoiosNaMao && <SelectItem value={PERSONALIZADA}>Apoios montados à mão</SelectItem>}
+                            </SelectContent>
+                        </Select>
+                    </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                    {(["largura", "comprimento"] as const).map((k) => (
-                        <div key={k} className="flex flex-col gap-1">
-                            <Label htmlFor={`${uid}-${k}`}>{k === "largura" ? "Largura" : "Comprimento"} (m)</Label>
-                            <CampoNumero id={`${uid}-${k}`} minimo={0.5} step={0.5} valor={projeto[k]} onValor={(v) => ajustar({ [k]: v })} />
+                    <div className="grid grid-cols-2 gap-3">
+                        {(["largura", "comprimento"] as const).map((k) => (
+                            <div key={k} className="flex flex-col gap-1">
+                                <Label htmlFor={`${uid}-${k}`}>{k === "largura" ? "Largura" : "Comprimento"} (m)</Label>
+                                <CampoNumero id={`${uid}-${k}`} minimo={0.5} step={0.5} valor={projeto[k]} onValor={(v) => ajustar({ [k]: v })} className="tabular-nums" />
+                            </div>
+                        ))}
+                    </div>
+
+                    {!maoFrancesa && (
+                        <div className="flex flex-col gap-1">
+                            <span id={`${uid}-espessura`} className="text-sm font-medium leading-none">Espessura da coluna</span>
+                            <Segmento
+                                rotulo={`${uid}-espessura`}
+                                valor={projeto.espessura}
+                                opcoes={[{ valor: "15", rotulo: "15 cm" }, { valor: "11,5", rotulo: "11,5 cm" }]}
+                                onValor={(v) => ajustar({ espessura: v as Espessura })}
+                            />
                         </div>
-                    ))}
-                </div>
+                    )}
+                </section>
 
                 {!maoFrancesa && (
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium">Apoios</span>
+                    <section className="space-y-2">
+                        <div className="flex h-6 items-center justify-between">
+                            <h3 className={ROTULO_SECAO}>Apoios</h3>
                             {apoiosNaMao && (
-                                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => ajustar({ apoios: undefined })}>
-                                    <RotateCcw className="h-3.5 w-3.5" /> Voltar à regra
-                                </Button>
+                                <button
+                                    type="button"
+                                    onClick={() => ajustar({ apoios: undefined })}
+                                    className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-marromEscuro hover:bg-cinza"
+                                >
+                                    <RotateCcw aria-hidden className="h-3 w-3" /> Voltar à regra
+                                </button>
                             )}
                         </div>
+
                         <ol className="space-y-2">
                             {apoios.map((apoio, i) => {
                                 const nome = nomeApoio(i, apoios.length)
+                                const pecas = apoio.tipo === "pranchao" ? apoio.pecas : []
+                                const setPecas = (novas: Apoio[]) => mudarApoio(i, { tipo: "pranchao", pecas: novas })
                                 return (
-                                    <li key={i} className="space-y-1.5 rounded-md border p-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className="min-w-0 flex-1 truncate text-xs font-medium">{nome}</span>
+                                    <li key={i} className="rounded-md border bg-[#FBF8F2]">
+                                        <div className="flex items-center gap-2 py-1.5 pl-2.5 pr-1">
+                                            <span className="mr-auto shrink-0 text-sm font-medium">{nome}</span>
                                             {i === 0 ? (
-                                                <Select
-                                                    value={apoio.tipo}
-                                                    onValueChange={(v) =>
+                                                <Segmento
+                                                    compacto
+                                                    rotulo={`Tipo do apoio ${nome}`}
+                                                    valor={apoio.tipo}
+                                                    opcoes={[{ valor: "pranchao", rotulo: "Pranchão" }, { valor: "linha-parede", rotulo: "Na parede" }]}
+                                                    onValor={(v) =>
                                                         mudarApoio(i, v === "linha-parede"
                                                             ? { tipo: "linha-parede" }
                                                             : { tipo: "pranchao", pecas: [projeto.apoio, projeto.apoio] })
                                                     }
-                                                >
-                                                    <SelectTrigger aria-label={`Tipo do apoio ${nome}`} className="h-7 w-[8.5rem] bg-white text-xs"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="pranchao">Pranchão</SelectItem>
-                                                        <SelectItem value="linha-parede">Linha na parede</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
+                                                />
                                             ) : <span className="text-xs text-muted-foreground">Pranchão</span>}
                                             <Button
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-7 w-7 shrink-0"
+                                                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-red-700"
                                                 disabled={apoios.length === 1}
                                                 aria-label={`Remover apoio ${nome}`}
                                                 onClick={() => mudarApoios((lista) => lista.filter((_, j) => j !== i))}
@@ -286,71 +347,96 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </Button>
                                         </div>
-                                        {apoio.tipo === "pranchao" && (
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                {apoio.pecas.map((peca, j) => (
-                                                    <button
-                                                        key={j}
-                                                        type="button"
-                                                        aria-label={`Remover ${ROTULO_APOIO[peca].toLowerCase()} ${j + 1} do apoio ${nome}`}
-                                                        onClick={() => mudarApoio(i, { tipo: "pranchao", pecas: apoio.pecas.filter((_, x) => x !== j) })}
-                                                        className="flex items-center gap-1 rounded border bg-white px-1.5 py-0.5 text-xs hover:bg-cinza"
-                                                    >
-                                                        <span aria-hidden className="h-2 w-2 rounded-sm" style={{ backgroundColor: ESTILO_PECA[peca].cor }} />
-                                                        {ROTULO_APOIO[peca]}
-                                                        <X aria-hidden className="h-3 w-3 text-muted-foreground" />
-                                                    </button>
-                                                ))}
-                                                {apoio.pecas.length === 0 && <span className="text-xs text-amber-900">Pranchão sem apoio.</span>}
-                                                {(["coluna", "pontalete"] as const).map((peca) => (
-                                                    <button
-                                                        key={peca}
-                                                        type="button"
-                                                        onClick={() => mudarApoio(i, { tipo: "pranchao", pecas: [...apoio.pecas, peca] })}
-                                                        className="flex items-center gap-0.5 rounded border border-dashed px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-cinza hover:text-foreground"
-                                                    >
-                                                        <Plus aria-hidden className="h-3 w-3" />
-                                                        {ROTULO_APOIO[peca]}
-                                                    </button>
-                                                ))}
+
+                                        {apoio.tipo === "linha-parede" ? (
+                                            <div className="border-t px-2.5 py-2.5">
+                                                <div aria-hidden className="h-1.5 rounded-full" style={{ backgroundColor: ESTILO_PECA["linha-parede"].cor }} />
+                                                <p className="mt-2 text-xs text-muted-foreground">Linha presa na parede, sem peça de apoio.</p>
+                                            </div>
+                                        ) : (
+                                            <div className="border-t px-2.5 pb-2 pt-3">
+                                                {/* O pranchão visto de cima, com as peças na ordem em que ficam. */}
+                                                <div className="relative flex h-8 items-center">
+                                                    <div aria-hidden className="absolute inset-x-0 h-2 rounded-full" style={{ backgroundColor: ESTILO_PECA.pranchao.cor }} />
+                                                    <div className={cn("relative flex w-full", pecas.length === 1 ? "justify-center" : "justify-between")}>
+                                                        {pecas.map((peca, j) => {
+                                                            const outra: Apoio = peca === "coluna" ? "pontalete" : "coluna"
+                                                            return (
+                                                                <button
+                                                                    key={j}
+                                                                    type="button"
+                                                                    title={`Trocar para ${ROTULO_APOIO[outra]}`}
+                                                                    aria-label={`Peça ${j + 1} do apoio ${nome}: ${ROTULO_APOIO[peca]}. Trocar para ${ROTULO_APOIO[outra]}`}
+                                                                    onClick={() => setPecas(pecas.map((p, x) => (x === j ? outra : p)))}
+                                                                    className={cn(
+                                                                        "flex h-8 w-8 items-center justify-center border-2 border-[#FBF8F2] text-[11px] font-semibold text-white transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-marromEscuro",
+                                                                        peca === "coluna" ? "rounded-[5px]" : "rounded-full",
+                                                                    )}
+                                                                    style={{ backgroundColor: ESTILO_PECA[peca].cor }}
+                                                                >
+                                                                    {peca === "coluna" ? "C" : "P"}
+                                                                </button>
+                                                            )
+                                                        })}
+                                                    </div>
+                                                </div>
+                                                <div className="mt-2 flex items-center justify-between gap-2">
+                                                    <span className={cn("text-xs", pecas.length ? "text-muted-foreground" : "font-medium text-amber-900")}>{resumoPecas(pecas)}</span>
+                                                    <div className="flex items-center rounded-md border bg-white">
+                                                        <button
+                                                            type="button"
+                                                            aria-label={`Tirar uma peça do apoio ${nome}`}
+                                                            disabled={pecas.length === 0}
+                                                            onClick={() => setPecas(pecas.slice(0, -1))}
+                                                            className="flex h-7 w-7 items-center justify-center rounded-l-md hover:bg-cinza disabled:opacity-40"
+                                                        >
+                                                            <Minus aria-hidden className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        <span className="w-6 text-center text-xs font-medium tabular-nums">{pecas.length}</span>
+                                                        <button
+                                                            type="button"
+                                                            aria-label={`Pôr mais uma peça no apoio ${nome}`}
+                                                            disabled={pecas.length >= MAX_PECAS}
+                                                            onClick={() => setPecas([...pecas, pecas[pecas.length - 1] ?? projeto.apoio])}
+                                                            className="flex h-7 w-7 items-center justify-center rounded-r-md hover:bg-cinza disabled:opacity-40"
+                                                        >
+                                                            <Plus aria-hidden className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
                                         )}
                                     </li>
                                 )
                             })}
                         </ol>
-                        <Button type="button" variant="outline" size="sm" className="h-8 w-full text-xs" onClick={adicionarApoio}>
-                            <Plus className="h-3.5 w-3.5" /> Adicionar apoio na frente
-                        </Button>
-                    </div>
+
+                        <button
+                            type="button"
+                            onClick={adicionarApoio}
+                            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[var(--border-control)] text-xs font-medium text-marromEscuro hover:bg-cinza"
+                        >
+                            <Plus aria-hidden className="h-3.5 w-3.5" /> Adicionar apoio na frente
+                        </button>
+                        <p className="text-xs leading-snug text-muted-foreground">
+                            Da parede para a frente. <span className="font-medium text-foreground">C</span> é coluna, <span className="font-medium text-foreground">P</span> é pontalete: clique na peça para trocar.
+                        </p>
+                    </section>
                 )}
 
-                {!maoFrancesa && (
-                    <div className="flex flex-col gap-1">
-                        <Label htmlFor={`${uid}-espessura`}>Espessura</Label>
-                        <Select value={projeto.espessura} onValueChange={(v) => ajustar({ espessura: v as Espessura })}>
-                            <SelectTrigger id={`${uid}-espessura`} className="w-full bg-white"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="15">15 cm</SelectItem>
-                                <SelectItem value="11,5">11,5 cm</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                )}
-
-                <div className="border-t pt-2">
+                <section>
                     <button
                         type="button"
                         aria-expanded={avancadoAberto}
                         aria-controls={`${uid}-avancado`}
                         onClick={() => setAvancadoAberto((v) => !v)}
-                        className="flex w-full items-center justify-between rounded-md px-1 py-1.5 text-sm font-medium hover:bg-cinza"
+                        className="-mx-1 flex w-[calc(100%+0.5rem)] items-center justify-between rounded-md px-1 py-1 hover:bg-cinza"
                     >
-                        <span>
-                            Avançado
-                            {alterados > 0 && <span className="ml-2 rounded bg-bege/60 px-1.5 py-0.5 text-xs font-normal">{alterados} fora do padrão</span>}
+                        <span className="flex items-center gap-2">
+                            <span className={ROTULO_SECAO}>Avançado</span>
+                            {alterados > 0 && <span className="rounded bg-bege/60 px-1.5 py-0.5 text-xs">{alterados} fora do padrão</span>}
                         </span>
-                        <ChevronDown aria-hidden className={cn("h-4 w-4 transition-transform", avancadoAberto && "rotate-180")} />
+                        <ChevronDown aria-hidden className={cn("h-4 w-4 text-muted-foreground transition-transform", avancadoAberto && "rotate-180")} />
                     </button>
 
                     {avancadoAberto && (
@@ -371,7 +457,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                                             step={c.passo}
                                             valor={Number((atual * fator).toFixed(2))}
                                             onValor={(v) => setAvancado(c.chave, Number((v / fator).toFixed(4)))}
-                                            className={cn("h-8", mudou && "border-marromEscuro bg-bege/20")}
+                                            className={cn("h-8 tabular-nums", mudou && "border-marromEscuro bg-bege/20")}
                                         />
                                         {mudou ? (
                                             <Button
@@ -390,7 +476,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                             })}
                         </div>
                     )}
-                </div>
+                </section>
             </div>
         </div>
     )
