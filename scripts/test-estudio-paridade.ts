@@ -124,7 +124,11 @@ async function main() {
     const zParede = r.pecas.find((p) => p.id === "pranchao-0")!.z
     const zFrente = r.pecas.find((p) => p.id === "pranchao-2")!.z
     assert.ok(zParede > zFrente)
-    assert.equal(Number((zParede - zFrente).toFixed(2)), Number((7 * 0.3).toFixed(2)))
+    // O comprimento (7 m) vai até a ponta da coberta: o apoio da frente recua o beiral (0,5 m).
+    assert.equal(r.pecas.find((p) => p.id === "pranchao-2")!.y1, 6.5)
+    assert.ok(r.pecas.filter((p) => p.tipo === "terca").every((p) => p.y2 === 7))
+    assert.equal(r.pecas.find((p) => p.tipo === "beiral")!.y1, 7)
+    assert.equal(Number((zParede - zFrente).toFixed(2)), Number((6.5 * 0.3).toFixed(2)))
 
     // Parâmetro avançado muda a lista e o desenho juntos.
     const espacado = calcularProjeto({ ...base, avancado: { espacamentoCaibro: 0.5 } })
@@ -149,7 +153,7 @@ async function main() {
     assert.equal(qtdDe(misto, "Coluna"), 3 * 2)
     assert.equal(qtdDe(misto, "Linha na Parede"), 1)
     assert.equal(misto.pecas.filter((p) => p.tipo === "coluna").length, 3)
-    assert.deepEqual(misto.pecas.filter((p) => p.tipo === "pranchao").map((p) => p.y1), [3.5, 7])
+    assert.deepEqual(misto.pecas.filter((p) => p.tipo === "pranchao").map((p) => p.y1), [3.25, 6.5])
     assert.equal(misto.materiais.find((m) => m.descricao === "Parafusos Franceses")?.quantidade, 3 * 3 + 3)
     assert.equal(misto.materiais.find((m) => m.descricao === "Parafuso Sextavado")?.quantidade, 2 * 3 + 6 + 2)
     assert.equal(

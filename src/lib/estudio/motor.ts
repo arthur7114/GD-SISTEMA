@@ -97,6 +97,10 @@ export type TipoPeca =
     | "barrote"
 
 /** Mão francesa: tamanho de cada peça como fração do comprimento (regra atual). */
+/** Distância da parede ao apoio da frente: o comprimento menos o beiral, nunca menos que metade. */
+export const apoioDaFrente = (comprimento: number, beiral: number) =>
+    Math.max(comprimento / 2, comprimento - Math.max(0, beiral))
+
 export const MAO_FRANCESA = Object.freeze({ vertical: 0.9, horizontal: 0.67, diagonal: 0.89, barroteInclinado: 1.3 })
 
 /**
@@ -279,7 +283,10 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
     }
 
     // Altura do topo da estrutura em cada ponto: cai da parede para a frente.
-    const zEm = (y: number) => par.alturaFrente + Math.max(0, C - y) * par.inclinacao
+    // O comprimento vai da parede até a ponta da coberta. O apoio da frente fica
+    // recuado pelo beiral; a altura da frente é medida nesse apoio.
+    const yFrente = maoFrancesa ? C : apoioDaFrente(C, par.sobraTerca)
+    const zEm = (y: number) => par.alturaFrente + Math.max(0, yFrente - y) * par.inclinacao
     const espalhar = (n: number, de: number, ate: number) =>
         n <= 1 ? [de] : Array.from({ length: n }, (_, i) => de + ((ate - de) * i) / (n - 1))
     // Peça de apoio sozinha fica no meio do pranchão.
@@ -316,7 +323,7 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
         )
     } else {
         /* ---- Apoios: de trás (parede) para a frente, espaçados por igual ---- */
-        const yApoios = espalhar(apoios.length, 0, C)
+        const yApoios = espalhar(apoios.length, 0, yFrente)
         let linhasParede = 0
         let pranchoes = 0
         let colunasTraseiras = 0
@@ -355,8 +362,9 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
         let bitolaTerca = "Linha 11,5cm"
         if (C > 4.5) bitolaTerca = C >= 6 && C <= 7 ? "Linha 11,5cm" : "Linha 15cm"
         const qtdTercas = ROUND_INT(L / par.espacamentoTerca) + 1
-        const pontaTerca = C + par.sobraTerca
-        add(bitolaTerca, "Terças", qtdTercas, ROUND_HALF(pontaTerca))
+        // A peça comprada segue a regra de hoje (comprimento + beiral); no desenho a terça acaba na ponta.
+        const pontaTerca = C
+        add(bitolaTerca, "Terças", qtdTercas, ROUND_HALF(C + par.sobraTerca))
         espalhar(qtdTercas, 0, L).forEach((x, i) =>
             pecas.push({ id: `terca-${i}`, tipo: "terca", componente: "Terças", x1: x, y1: 0, x2: x, y2: pontaTerca, z: zEm(0) }),
         )
