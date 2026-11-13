@@ -82,7 +82,7 @@ Catálogo inicial:
 | Tipo | Quem emite | Uso |
 |---|---|---|
 | `CONVERSA_ABERTA` | IA (1ª mensagem) | início do funil |
-| `ANUNCIO_CLICADO` | registro de anúncio | atribuição |
+| `ANUNCIO_CLICADO` | GD, na rota `/api/integracoes/leads/anuncio` que o fluxo de anúncios chama | atribuição |
 | `DADOS_COLETADOS` | IA, ferramenta `finalizarAtendimentoWhatsApp` | lead pronto para orçar; começa o relógio de 12 h |
 | `IA_PAUSADA` | IA (`ia_offline`) | conversa passou para o time |
 | `ORCAMENTO_CRIADO` | GD, ao salvar orçamento | para o relógio de 12 h |
@@ -97,7 +97,7 @@ Catálogo inicial:
 O `status` do `lead` continua existindo como resumo, recalculado a partir dos eventos.
 
 **No código (13/11/2026):** catálogo em `src/services/leads/lead-eventos.ts`; gravação em `lead-eventos-repo.ts`.
-O GD grava sozinho `ORCAMENTO_CRIADO` (ao salvar orçamento ou rascunho, ligando `orcamento.lead_id` pelo cliente ou telefone, 180 dias) e `OBRA_FECHADA` (ao lançar obra, com o orçamento virando `GANHO`).
+O GD grava sozinho `ANUNCIO_CLICADO` (na rota de anúncio), `ORCAMENTO_CRIADO` (ao salvar orçamento ou rascunho, ligando `orcamento.lead_id` pelo cliente ou telefone, 180 dias) e `OBRA_FECHADA` (ao lançar obra, com o orçamento virando `GANHO`).
 O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por gatilho no banco.
 
 **API para o n8n:** `POST /api/integracoes/leads/eventos`, token `LEADS_API_TOKEN` (o mesmo da captura).
