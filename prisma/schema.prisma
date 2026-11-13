@@ -799,6 +799,10 @@ model obra_budget_snapshot {
   // Taxa de cartão prevista (derivada do parcelamento da obra)
   taxa_cartao_previsto Decimal @default(0.00) @db.Decimal(15, 2)
 
+  /// Campos que alguém ajustou à mão no previsto. O recálculo ao salvar a obra
+  /// não toca neles; só o "recalcular pelo orçamento" limpa a lista.
+  campos_manuais String[] @default([])
+
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
