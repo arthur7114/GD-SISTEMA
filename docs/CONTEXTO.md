@@ -51,7 +51,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Fluxo | Id | Quando | Para quem | Fila vem de | Grava |
 |---|---|---|---|---|---|
 | Follow-up das medidas | `ytJLKEhIvprbHTj5` | 3, 18 e 72 h de silêncio, antes dos dados | cliente | Redis `gd_lead_*` | `LEMBRETE_ENVIADO` motivo `medidas` |
-| Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
+| Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente; quando a IA diz `ESPERAR`, o Arthur, pelo 5576 | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
 | Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
 | Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | dados coletados há 12 h sem orçamento | Arthur, pelo 5576 | `GET /api/integracoes/leads/orcamentos-atrasados` | `AVISO_EQUIPE` |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
@@ -60,7 +60,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 Regras comuns aos follow-ups ao cliente:
 
 - Só das 8h às 20h (Fortaleza). Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
-- A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo) ou `ESPERAR` (segura 48 h; usado quando a próxima ação é da GD).
+- A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo) ou `ESPERAR` (segura 48 h; usado quando a próxima ação é da GD). Cada `ESPERAR` vai numa lista "GD deve resposta" para o WhatsApp do Arthur, com o link da conversa. Nota interna no Chatwoot não serve: ninguém lê.
 - Texto que não termina em pontuação é tratado como cortado e não sai.
 - Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
 
