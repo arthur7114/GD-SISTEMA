@@ -22,6 +22,7 @@ import {
 import { contarItens, linhaSemPreco, linhasSemPreco, resumoSemPreco } from "@/lib/orcamento/itens-sem-preco"
 import { cn } from "@/lib/utils"
 import {
+    operationalListGhostButtonClass,
     operationalListIconButtonClass,
     operationalListMutedButtonClass,
     operationalListPrimaryButtonClass,
@@ -2322,6 +2323,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         </>
     )
 
+    // Estúdio: painel interno sem sombra (não é card dentro de card) e rótulos da composição do preço.
+    const cartaoEstudio = cn(operationalListShellClass, "gap-0 py-0")
+    const cabecalhoCartaoEstudio = "gap-1 border-b border-[#efe8dc] px-4 py-3"
+    const painelEstudio = "gap-0 rounded-xl border-[#e8e1d6] py-0 shadow-none tabular-nums"
+    const ROTULO_TOTAL_ESTUDIO: Partial<Record<TotKey, string>> = {
+        materiais: "Materiais gerais",
+        empresaPS: "Mão de obra (Empresa PS)",
+        empresaGD: "Grandesign (Empresa GD)",
+    }
+
     // Estúdio: tabelas da lista no padrão das listas do Financeiro.
     const thEstudio = estudio ? operationalListTableHeadCellClass : undefined
     const btEstudio = estudio ? operationalListIconButtonClass : undefined
@@ -2800,8 +2811,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
                 {/* Card: Observações (acompanha a Etapa 1; não é uma etapa própria) */}
-                <Card>
-                    <CardHeader className="p-4">
+                <Card className={estudio ? cartaoEstudio : undefined}>
+                    <CardHeader className={estudio ? cabecalhoCartaoEstudio : "p-4"}>
                         <div className="flex justify-between items-start sm:items-center">
                             <div className="flex items-center gap-2">
                                 {estudio ? <h2 className="text-base font-semibold text-[#2c201b]">Observações</h2> : (<>
@@ -2815,7 +2826,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setObservacoes("")}
-                                className="text-red-500 hover:text-red-700"
+                                className={estudio ? operationalListGhostButtonClass : "text-red-500 hover:text-red-700"}
                                 title="Limpar observações"
                             >
                                 <Trash className="h-4 w-4 mr-1" /> Limpar
@@ -2828,11 +2839,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                     <CardContent className="p-4">
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="obs-textarea">Observações</Label>
+                            <Label htmlFor="obs-textarea" className={estudio ? "sr-only" : undefined}>Observações</Label>
                             <Textarea
                                 id="obs-textarea"
-                                placeholder="Ex.: Cliente prefere contato à tarde; telhas devem ser entregues pela fornecedora X..."
-                                className="min-h-[180px] resize-y border-0 bg-cinza rounded-xl px-3 py-2 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
+                                placeholder={estudio ? "Ex.: cliente prefere contato à tarde; entregar as telhas pela fornecedora X." : "Ex.: Cliente prefere contato à tarde; telhas devem ser entregues pela fornecedora X..."}
+                                className={estudio
+                                    ? "min-h-[132px] resize-y rounded-lg border border-input bg-white px-3 py-2 text-[#2c201b] focus-visible:ring-2 focus-visible:ring-[#393316]/15 focus-visible:outline-none"
+                                    : "min-h-[180px] resize-y border-0 bg-cinza rounded-xl px-3 py-2 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"}
                                 value={observacoes}
                                 onChange={(e) => setObservacoes(e.target.value)}
                             />
@@ -2974,8 +2987,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             {/* ---------------------------------------------------------------
        *                          ETAPA 3
        * --------------------------------------------------------------- */}
-            <Card className={cn("mt-4", estudio && operationalListShellClass)}>
-                <CardHeader className="p-4">
+            <Card className={cn("mt-4", estudio && cartaoEstudio)}>
+                <CardHeader className={estudio ? cabecalhoCartaoEstudio : "p-4"}>
                     {estudio ? <TituloSecao n={3} titulo="Preço e margem" /> : (
                     <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-xs">Etapa 3</Badge>
@@ -2984,25 +2997,35 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     )}
                 </CardHeader>
 
-                <CardContent className="p-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <CardContent className={cn("p-4 grid grid-cols-1 gap-4", estudio ? "xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start" : "xl:grid-cols-2")}>
                     {/* Totais por Categoria */}
-                    <Card className="shadow-sm">
+                    <Card className={estudio ? painelEstudio : "shadow-sm"}>
                         <CardHeader className="p-3">
-                            <div className="flex justify-between items-center">
-                                <CardTitle className="text-sm">Totais por Categoria</CardTitle>
+                            <div className="flex justify-between items-center gap-2">
+                                {estudio
+                                    ? <h3 className="text-sm font-semibold text-[#2c201b]">Composição do preço</h3>
+                                    : <CardTitle className="text-sm">Totais por Categoria</CardTitle>}
 
                                 <div className="flex gap-1">
-                                    <Button variant="ghost" size="sm" className="text-marromEscuro" onClick={() => setHideTotals(p => !p)}>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className={estudio ? operationalListIconButtonClass : "text-marromEscuro"}
+                                        onClick={() => setHideTotals(p => !p)}
+                                        aria-label={hideTotals ? "Mostrar valores" : "Ocultar valores"}
+                                        title={hideTotals ? "Mostrar valores" : "Ocultar valores"}
+                                    >
                                         {hideTotals ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                                     </Button>
 
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="flex items-center gap-1 bg-bege text-marromEscuro hover:bg-bege/70"
+                                        className={estudio ? cn(operationalListGhostButtonClass, "h-8 gap-1") : "flex items-center gap-1 bg-bege text-marromEscuro hover:bg-bege/70"}
                                         onClick={resetTotais}
+                                        title={estudio ? "Refaz os valores a partir da lista de materiais" : undefined}
                                     >
-                                        <RotateCcw className="h-4 w-4" /> Resetar Valores
+                                        <RotateCcw className="h-4 w-4" /> {estudio ? "Recalcular pela lista" : "Resetar Valores"}
                                     </Button>
                                 </div>
                             </div>
@@ -3014,7 +3037,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     {(Object.entries(totEdit) as [TotKey, number][]).map(([k]) => (
                                         <TableRow key={k}>
                                             {/* rótulo quebra linha no celular para o valor caber na tela */}
-                                            <TableCell className="whitespace-normal">{displayLabel[k]}</TableCell>
+                                            <TableCell className="whitespace-normal">{estudio ? (ROTULO_TOTAL_ESTUDIO[k] ?? displayLabel[k]) : displayLabel[k]}</TableCell>
 
                                             <TableCell className="pr-0">
                                                 {hideTotals ? (
@@ -3024,7 +3047,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         <span className="text-muted-foreground">R$</span>
                                                         <input
                                                             inputMode="decimal"
-                                                            aria-label={`${displayLabel[k]} (R$)`}
+                                                            aria-label={`${estudio ? (ROTULO_TOTAL_ESTUDIO[k] ?? displayLabel[k]) : displayLabel[k]} (R$)`}
                                                             className="w-28 sm:w-36 h-8 rounded-md border border-input px-2 text-right"
                                                             value={totEditStr[k] ?? ""}
                                                             onFocus={(e) => {
@@ -3056,7 +3079,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     ))}
 
                                     <TableRow className="font-semibold border-t">
-                                        <TableCell>Total Geral</TableCell>
+                                        <TableCell>{estudio ? "Total geral" : "Total Geral"}</TableCell>
                                         <TableCell className="text-right">
                                             {hideTotals ? "••••••" : formatBR(somaTotal)}
                                         </TableCell>
@@ -3072,12 +3095,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                 const maxVal = vals.length ? Math.max(...vals) : 0
                                                 const margem = maxVal > 0 ? (totEdit.empresaGD / maxVal) : 0
 
-                                                if (margem === 0) return "-"
+                                                if (margem === 0) return estudio ? "—" : "-"
 
                                                 const pct = Math.round(margem * 100)
-                                                let color = "text-red-600"
-                                                if (pct >= 15) color = "text-green-600"
-                                                else if (pct >= 10) color = "text-yellow-600"
+                                                let color = estudio ? "text-red-700" : "text-red-600"
+                                                if (pct >= 15) color = estudio ? "text-green-700" : "text-green-600"
+                                                else if (pct >= 10) color = estudio ? "text-amber-700" : "text-yellow-600"
 
                                                 return <span className={`font-bold ${color}`}>{pct}%</span>
                                             })()}
@@ -3103,9 +3126,18 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     </Card>
 
                     {/* Telhas – valores fixos */}
-                    <Card className="shadow-sm">
+                    <Card className={estudio ? painelEstudio : "shadow-sm"}>
                         <CardHeader className="p-3">
+                            {estudio ? (
+                                <div>
+                                    <h3 className="text-sm font-semibold text-[#2c201b]">Preço ao cliente por telha</h3>
+                                    <p className="mt-0.5 text-xs text-[#7b705f]">
+                                        A proposta leva o fornecedor marcado de cada telha. O mais barato já vem marcado.
+                                    </p>
+                                </div>
+                            ) : (
                             <CardTitle className="text-sm">Telhas – valores fixos*</CardTitle>
+                            )}
                         </CardHeader>
                         <CardContent className="p-3">
                             {(() => {
@@ -3113,15 +3145,15 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     a.nome.trim().localeCompare(b.nome.trim(), "pt-BR")
                                 )
                                 return (
-                                    <Table>
+                                    <Table className={estudio ? "text-[13px] [&_td]:px-2 [&_th]:px-2" : undefined}>
                                         <TableHeader>
-                                            <TableRow className="bg-bege">
-                                                <TableHead className="w-16">Proposta</TableHead>
-                                                <TableHead>Tipo</TableHead>
-                                                <TableHead>Fornecedor</TableHead>
-                                                <TableHead className="text-right">Pix</TableHead>
-                                                <TableHead className="text-right">10×</TableHead>
-                                                <TableHead className="text-right">18×</TableHead>
+                                            <TableRow className={estudio ? cn(operationalListTableHeadClass, operationalListTableHeadRowClass) : "bg-bege"}>
+                                                <TableHead className={cn(thEstudio, estudio ? "w-[5.5rem]" : "w-16")}>{estudio ? "Na proposta" : "Proposta"}</TableHead>
+                                                <TableHead className={cn(thEstudio, estudio && "px-2")}>{estudio ? "Telha" : "Tipo"}</TableHead>
+                                                <TableHead className={cn(thEstudio, estudio && "px-2")}>Fornecedor</TableHead>
+                                                <TableHead className={cn(thEstudio, estudio && "px-2", "text-right")}>Pix</TableHead>
+                                                <TableHead className={cn(thEstudio, estudio && "px-2", "text-right")}>10×</TableHead>
+                                                <TableHead className={cn(thEstudio, estudio && "px-2", "text-right")}>18×</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -3135,7 +3167,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                 return (
                                                     <TableRow
                                                         key={`${t.nome}-${t.fornecedorId ?? "s/f"}`}
-                                                        className={selecionada ? "bg-green-50/60" : "opacity-60"}
+                                                        className={estudio ? (selecionada ? "bg-[#f6f2e7]" : "text-[#7b705f]") : selecionada ? "bg-green-50/60" : "opacity-60"}
                                                     >
                                                         <TableCell>
                                                             <Checkbox
@@ -3166,9 +3198,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     </Table>
                                 )
                             })()}
+                            {materiais.telhas.length === 0 && estudio ? (
+                                <p className="px-2 py-4 text-center text-sm text-[#7b705f]">Os preços aparecem quando a lista tiver telhas.</p>
+                            ) : null}
+                            {!estudio && (
                             <p className="mt-2 text-xs text-marromEscuro/60">
                                 * A proposta vai com o fornecedor marcado de cada telha (pré-marcado o mais barato).
                             </p>
+                            )}
                         </CardContent>
                     </Card>
                 </CardContent>
@@ -3181,8 +3218,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             {/* ---------------------------------------------------------------
        *                          ETAPA 4
        * --------------------------------------------------------------- */}
-            <Card className={cn("mt-4", estudio && operationalListShellClass)}>
-                <CardHeader className="p-4">
+            <Card className={cn("mt-4", estudio && cartaoEstudio)}>
+                <CardHeader className={estudio ? cabecalhoCartaoEstudio : "p-4"}>
                     {estudio ? <TituloSecao n={5} titulo="Proposta" /> : (
                     <div className="flex items-center gap-2">
                         <Badge variant="outline" className="text-xs">Etapa 4</Badge>
@@ -3209,8 +3246,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             />
                         </div>
                     )}
-                    <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <Button
                                 className={cn("min-w-[140px]", estudio ? operationalListPrimaryButtonClass : "bg-bege text-marromEscuro hover:bg-marromEscuro/90")}
                                 onClick={onClickGerarAgora}
@@ -3224,19 +3261,20 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         </div>
                     </div>
 
-                    <div className="grid gap-5">
+                    <div className={cn("grid gap-5", estudio && "sm:grid-cols-2 sm:gap-4")}>
 
                         {/* Link do Slide */}
                         <div className="grid gap-2">
-                            <Label className="text-sm">Link do Slide</Label>
+                            <Label className="text-sm" htmlFor={estudio ? "link-slide" : undefined}>{estudio ? "Link do slide" : "Link do Slide"}</Label>
                             <div className="flex gap-2">
                                 <Button
                                     type="button"
                                     size="icon"
                                     variant="ghost"
-                                    className="bg-bege text-marromEscuro hover:bg-bege/80"
+                                    className={estudio ? cn(operationalListMutedButtonClass, "w-9 shrink-0 px-0") : "bg-bege text-marromEscuro hover:bg-bege/80"}
                                     disabled={!links.slide}
-                                    title={links.slide ? "Abrir em nova aba" : "Sem link ainda"}
+                                    aria-label="Abrir o slide em nova aba"
+                                    title={links.slide ? "Abrir em nova aba" : estudio ? "Gere a proposta para ter o link" : "Sem link ainda"}
                                     onClick={() =>
                                         links.slide && window.open(links.slide, "_blank", "noopener,noreferrer")
                                     }
@@ -3247,26 +3285,28 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 <Input
                                     value={links.slide ?? ""}
                                     onChange={(e) => setLinks((prev) => ({ ...prev, slide: e.target.value }))}
-                                    placeholder="Cole ou gere o link do slide"
+                                    id={estudio ? "link-slide" : undefined}
+                                    placeholder={estudio ? "Aparece aqui depois de gerar. Também dá para colar." : "Cole ou gere o link do slide"}
                                     className="flex-1"
                                 />
 
                                 {/* aqui usamos o botão reaproveitável */}
-                                <CopyLinkButton value={links.slide ?? ""} label="Copiar link do Slide" />
+                                <CopyLinkButton value={links.slide ?? ""} label="Copiar link do Slide" className={estudio ? cn(operationalListMutedButtonClass, "w-9 shrink-0 px-0") : undefined} />
                             </div>
                         </div>
 
                         {/* Link do PDF */}
                         <div className="grid gap-2">
-                            <Label className="text-sm">Link do PDF</Label>
+                            <Label className="text-sm" htmlFor={estudio ? "link-pdf" : undefined}>{estudio ? "Link do PDF" : "Link do PDF"}</Label>
                             <div className="flex gap-2">
                                 <Button
                                     type="button"
                                     size="icon"
                                     variant="ghost"
-                                    className="bg-bege text-marromEscuro hover:bg-bege/80"
+                                    className={estudio ? cn(operationalListMutedButtonClass, "w-9 shrink-0 px-0") : "bg-bege text-marromEscuro hover:bg-bege/80"}
                                     disabled={!links.pdf}
-                                    title={links.pdf ? "Abrir em nova aba" : "Sem link ainda"}
+                                    aria-label="Abrir o PDF em nova aba"
+                                    title={links.pdf ? "Abrir em nova aba" : estudio ? "Gere a proposta para ter o link" : "Sem link ainda"}
                                     onClick={() =>
                                         links.pdf && window.open(links.pdf, "_blank", "noopener,noreferrer")
                                     }
@@ -3277,12 +3317,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 <Input
                                     value={links.pdf ?? ""}
                                     onChange={(e) => setLinks((prev) => ({ ...prev, pdf: e.target.value }))}
-                                    placeholder="Cole ou gere o link do PDF"
+                                    id={estudio ? "link-pdf" : undefined}
+                                    placeholder={estudio ? "Aparece aqui depois de gerar. Também dá para colar." : "Cole ou gere o link do PDF"}
                                     className="flex-1"
                                 />
 
                                 {/* aqui também */}
-                                <CopyLinkButton value={links.pdf ?? ""} label="Copiar link do PDF" />
+                                <CopyLinkButton value={links.pdf ?? ""} label="Copiar link do PDF" className={estudio ? cn(operationalListMutedButtonClass, "w-9 shrink-0 px-0") : undefined} />
                             </div>
                         </div>
 

@@ -98,12 +98,18 @@ export default function DadosPessoaisCard({
   openClienteModalCreate,
   openClienteModalEdit,
 }: Props) {
+  // Com `cabecalho`, o card é o do estúdio: mesmo conteúdo, visual das telas do Financeiro.
+  const estudio = Boolean(cabecalho)
+  const campo = estudio
+    ? "h-9 rounded-lg border border-input bg-white px-3 text-[#2c201b] focus-visible:ring-2 focus-visible:ring-[#393316]/15 focus-visible:outline-none"
+    : "h-9 border-0 bg-cinza rounded-xl px-3 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
+  const semValor = estudio ? "—" : "-"
   const showNomeDropdown = qNome.trim().length >= 2 && (loadingNome || resNome.length > 0)
   const showTelDropdown = qTel.replace(/\D/g, "").length >= 3 && (loadingTel || resTel.length > 0)
 
   return (
-    <Card>
-      <CardHeader className="p-4">
+    <Card className={estudio ? "gap-0 border-[#e8e1d6] py-0 shadow-[0_1px_2px_rgba(16,24,40,0.04)]" : undefined}>
+      <CardHeader className={estudio ? "gap-1 border-b border-[#efe8dc] px-4 py-3" : "p-4"}>
         <div className="flex justify-between items-start sm:items-center gap-3">
           <div className="flex flex-col gap-1">
             {cabecalho ?? (
@@ -126,7 +132,7 @@ export default function DadosPessoaisCard({
             variant="ghost"
             size="sm"
             onClick={clearEtapa1}
-            className="text-red-500 hover:text-red-700"
+            className={estudio ? "h-9 rounded-lg px-3 text-[#6f6556] shadow-none hover:bg-[#f3efe6] hover:text-[#2c201b]" : "text-red-500 hover:text-red-700"}
           >
             <Trash className="h-4 w-4 mr-1" /> Limpar
           </Button>
@@ -140,14 +146,14 @@ export default function DadosPessoaisCard({
           <Input
             id={fieldIds.nome}
             name="nome"
-            placeholder="Ex.: João Luiz"
+            placeholder={estudio ? "Busque pelo nome" : "Ex.: João Luiz"}
             autoComplete="off"
             value={form.nome}
             onChange={(e) => {
               onFormChange(e)
               setQNome(e.target.value)
             }}
-            className="h-9 border-0 bg-cinza rounded-xl px-3 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
+            className={campo}
           />
 
           {showNomeDropdown && (
@@ -204,14 +210,14 @@ export default function DadosPessoaisCard({
           <Input
             id={fieldIds.telefone}
             name="telefone"
-            placeholder="Ex.: (85) 98765-4321"
+            placeholder={estudio ? "Ou pelo telefone" : "Ex.: (85) 98765-4321"}
             autoComplete="off"
             value={form.telefone}
             onChange={(e) => {
               onFormChange(e)
               setQTel(e.target.value)
             }}
-            className="h-9 border-0 bg-cinza rounded-xl px-3 focus-visible:ring-2 focus-visible:ring-marromEscuro focus-visible:outline-none"
+            className={campo}
           />
 
           {showTelDropdown && (
@@ -267,10 +273,10 @@ export default function DadosPessoaisCard({
           <Label htmlFor={fieldIds.cidade}>Cidade</Label>
           <p
             id={fieldIds.cidade}
-            className="text-sm text-marromEscuro leading-6"
-            title={form.cidade?.trim() ? form.cidade : "-"}
+            className={estudio ? "text-sm leading-6 text-[#2c201b]" : "text-sm text-marromEscuro leading-6"}
+            title={form.cidade?.trim() ? form.cidade : semValor}
           >
-            {form.cidade?.trim() ? form.cidade : "-"}
+            {form.cidade?.trim() ? form.cidade : semValor}
           </p>
         </div>
 
@@ -279,16 +285,29 @@ export default function DadosPessoaisCard({
           <Label htmlFor={fieldIds.bairro}>Bairro</Label>
           <p
             id={fieldIds.bairro}
-            className="text-sm text-marromEscuro leading-6"
-            title={form.bairro?.trim() ? form.bairro : "-"}
+            className={estudio ? "text-sm leading-6 text-[#2c201b]" : "text-sm text-marromEscuro leading-6"}
+            title={form.bairro?.trim() ? form.bairro : semValor}
           >
-            {form.bairro?.trim() ? form.bairro : "-"}
+            {form.bairro?.trim() ? form.bairro : semValor}
           </p>
         </div>
       </CardContent>
 
       {/* quebra linha no celular: lado a lado os dois botões pediam 413 px em 375 */}
       <div className="p-4 pt-0 flex flex-wrap items-center justify-between gap-3">
+        {estudio ? (
+          <p
+            id={fieldIds.cadastrarCliente}
+            role="status"
+            className={[
+              "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium",
+              clienteId ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900",
+            ].join(" ")}
+          >
+            {clienteId ? <UserCheck aria-hidden className="h-4 w-4" /> : <UserPlus aria-hidden className="h-4 w-4" />}
+            {clienteId ? "Cliente do cadastro" : "Sem cliente do cadastro: busque ou cadastre"}
+          </p>
+        ) : (
         <Button
           id={fieldIds.cadastrarCliente}
           type="button"
@@ -314,11 +333,12 @@ export default function DadosPessoaisCard({
             </>
           )}
         </Button>
+        )}
 
         <Button
           type="button"
           size="sm"
-          className="sm:min-w-[160px]"
+          className={estudio ? "h-9 rounded-lg border border-[#ddd7cc] bg-white px-3 text-[#2c201b] hover:bg-[#f7f4ec] sm:min-w-[160px]" : "sm:min-w-[160px]"}
           variant={clienteId ? "secondary" : "outline"}
           onClick={() => {
             if (clienteId) openClienteModalEdit()
