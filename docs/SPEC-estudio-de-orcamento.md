@@ -258,3 +258,26 @@ Organizada em 13/11/2026. Os detalhes estão em `docs/deploy-gd.md`.
 5. O caibro a cada 32 cm vale para toda telha de cerâmica, inclusive a Maxxi?
 6. As peças de 4,5 m, 3,5 m e 2,5 m: quanto fica enterrado ou chumbado, e qual o pé-direito padrão?
 7. A leitura da estrutura na seção "Desenho" está certa?
+
+## Ordem da página e lista automática (13/11/2026)
+
+Saiu da crítica da página (21/40). Vale só no estúdio; a tela Gerar Orçamento segue como estava.
+
+| Antes | Agora |
+|---|---|
+| Cliente, Materiais, Resumo, Proposta ("Etapa 1 a 4") | Projeto, Lista de materiais, Preço e margem, Cliente, Proposta |
+| Fornecedor e stain numa linha abaixo do desenho | Na bandeja, junto dos parâmetros |
+| Total só no fim da página | Total geral e margem ao lado do desenho |
+| Botão Calcular; lista velha parecia válida | Lista recalcula sozinha (350 ms depois do último ajuste) |
+| Barra de progresso | Removida |
+
+Regras do recálculo:
+
+- A chave do cálculo é desenho + fornecedor + cor do stain. Mudou a chave, recalcula.
+- Preço de madeira digitado à mão fica na peça que continuou na lista (mesma descrição, componente e tamanho).
+- Edição manual em Materiais Gerais não sobrevive a um recálculo.
+- Com a lista desatualizada, sem fornecedor ou com erro, "Gerar proposta" e "Salvar rascunho" não saem.
+- Erro de cálculo não entra em laço: fica o aviso com "Tentar de novo".
+- Orçamento salvo reabre sem recalcular (a chave é remontada com o fornecedor e o stain gravados).
+
+Fica para depois: copy e visual das tabelas da lista, e o desenho cortado na largura do celular.

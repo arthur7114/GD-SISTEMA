@@ -22,10 +22,15 @@ import {
 import { contarItens, linhaSemPreco, linhasSemPreco, resumoSemPreco } from "@/lib/orcamento/itens-sem-preco"
 import { cn } from "@/lib/utils"
 import {
+    operationalListIconButtonClass,
     operationalListMutedButtonClass,
     operationalListPrimaryButtonClass,
     operationalListShellClass,
     operationalListSubtlePanelClass,
+    operationalListTableHeadCellClass,
+    operationalListTableHeadClass,
+    operationalListTableHeadRowClass,
+    operationalListTableRowClass,
 } from "@/components/ui/operational-list-styles"
 
 import DadosPessoaisCard from "./DadosPessoaisCard"
@@ -2317,27 +2322,50 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         </>
     )
 
+    // Estúdio: tabelas da lista no padrão das listas do Financeiro.
+    const thEstudio = estudio ? operationalListTableHeadCellClass : undefined
+    const btEstudio = estudio ? operationalListIconButtonClass : undefined
+    const subtotalCategoria = (cat: Categoria) =>
+        cat === "madeiras"
+            ? subtotalMadeiras(materiais.madeiras)
+            : cat === "materiaisGerais"
+                ? subtotalGeral(materiais.materiaisGerais)
+                : materiais.telhas.reduce((s, m) => s + toPos(m.quantidade) * toPos(m.preco) + toPos(m.frete ?? 0), 0)
+
     const tabelasPorCategoria = (
         <>
                     {/* Tabelas por categoria */}
                     {(
                         [
                             ["madeiras", "Madeiras"],
-                            ["materiaisGerais", "Materiais Gerais"],
+                            ["materiaisGerais", estudio ? "Materiais gerais" : "Materiais Gerais"],
                             ["telhas", "Telhas"],
                         ] as [Categoria, string][]
                     ).map(([cat, titulo]) => (
-                        <div key={cat} className="border rounded-lg shadow-sm" id={cat === "madeiras" ? FIELD_IDS.madeiras : undefined}>
+                        <div key={cat} className={estudio ? "overflow-hidden rounded-xl border border-[#e8e1d6] bg-white" : "border rounded-lg shadow-sm"} id={cat === "madeiras" ? FIELD_IDS.madeiras : undefined}>
                             {/* Cabeçalho da tabela */}
-                            <div className="flex justify-between items-center gap-2 px-3 py-2 bg-bege rounded-t-lg">
+                            <div className={cn("flex justify-between items-center gap-2 px-3 py-2", estudio ? "border-b border-[#e7e0d4] bg-[#faf8f3]" : "bg-bege rounded-t-lg")}>
+                                {estudio ? (
+                                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                                        <h3 className="text-sm font-semibold text-[#2c201b]">{titulo}</h3>
+                                        <span className="text-xs text-[#7b705f]">
+                                            {[
+                                                cat === "madeiras" && fornecedorNome ? fornecedorNome : null,
+                                                materiais[cat].length > 0 ? contarItens(materiais[cat].length) : "nenhum item",
+                                                materiais[cat].length > 0 && !hideTotals ? formatBR(subtotalCategoria(cat)) : null,
+                                            ].filter(Boolean).join(" · ")}
+                                        </span>
+                                    </div>
+                                ) : (
                                 <span className="font-medium text-sm">
                                     {cat === "madeiras" && fornecedorNome ? `Madeiras — ${fornecedorNome}` : titulo}
                                 </span>
+                                )}
 
                                 <div className="flex items-center gap-2">
                                     <ComboboxAdd
                                         aria-label={`Adicionar item em ${titulo}`}
-                                        buttonText="+ Adicionar"
+                                        buttonText={estudio ? "Adicionar item" : "+ Adicionar"}
                                         placeholder="Buscar item..."
                                         widthClass="w-40 sm:w-52"
                                         disabled={cat === "madeiras" && !fornecedorSel}
@@ -2385,27 +2413,29 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                 da tela, à direita de uma tabela de 700 px. */}
                             <div className="@container overflow-x-auto">
                                 <Table className="@max-2xl:block">
-                                    <TableHeader className="@max-2xl:hidden">
-                                        <TableRow className="bg-cinza">
+                                    <TableHeader className={cn("@max-2xl:hidden", estudio && operationalListTableHeadClass)}>
+                                        <TableRow className={estudio ? operationalListTableHeadRowClass : "bg-cinza"}>
                                             {cat === "madeiras" ? (
                                                 <>
-                                                    <TableHead>Componente</TableHead>
-                                                    <TableHead>Madeira</TableHead>
-                                                    <TableHead className="w-28 text-right">Quantidade</TableHead>
-                                                    <TableHead className="w-28 text-right">Tamanho</TableHead>
+                                                    <TableHead className={thEstudio}>Componente</TableHead>
+                                                    <TableHead className={thEstudio}>Madeira</TableHead>
+                                                    <TableHead className={cn(thEstudio, "w-28 text-right")}>Quantidade</TableHead>
+                                                    <TableHead className={cn(thEstudio, "w-28 text-right")}>{estudio ? "Tamanho (m)" : "Tamanho"}</TableHead>
                                                 </>
                                             ) : (
                                                 <>
-                                                    <TableHead>Descrição</TableHead>
-                                                    <TableHead className="w-28 text-right">Quantidade</TableHead>
+                                                    <TableHead className={thEstudio}>{estudio ? "Item" : "Descrição"}</TableHead>
+                                                    <TableHead className={cn(thEstudio, "w-28 text-right")}>Quantidade</TableHead>
                                                 </>
                                             )}
-                                            <TableHead className="w-28 text-right">
-                                                {cat === "madeiras" ? "Preço (m)" : "Preço (un)"}
+                                            <TableHead className={cn(thEstudio, estudio ? "w-36" : "w-28", "text-right")}>
+                                                {estudio
+                                                    ? cat === "madeiras" ? "Preço por metro" : "Preço unitário"
+                                                    : cat === "madeiras" ? "Preço (m)" : "Preço (un)"}
                                             </TableHead>
-                                            {cat === "telhas" && <TableHead className="w-28 text-right">Frete</TableHead>}
-                                            <TableHead className="w-28 text-right">Total</TableHead>
-                                            <TableHead className="w-20 text-center">Ações</TableHead>
+                                            {cat === "telhas" && <TableHead className={cn(thEstudio, "w-28 text-right")}>Frete</TableHead>}
+                                            <TableHead className={cn(thEstudio, "w-28 text-right")}>Total</TableHead>
+                                            <TableHead className={cn(thEstudio, "w-20 text-center")}>{estudio ? <span className="sr-only">Ações</span> : "Ações"}</TableHead>
                                         </TableRow>
                                     </TableHeader>
 
@@ -2428,7 +2458,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             return (
                                                 <TableRow
                                                     key={m.id}
-                                                    className="@max-2xl:grid @max-2xl:grid-cols-2 @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:py-2"
+                                                    className={cn("@max-2xl:grid @max-2xl:grid-cols-2 @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:py-2", estudio && operationalListTableRowClass)}
                                                 >
                                                     {cat === "madeiras" ? (
                                                         <>
@@ -2527,7 +2557,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                             {/* Outras categorias */}
                                                             {/* Descrição (Materiais Gerais / Telhas) */}
                                                             <TableCell className="@max-2xl:col-span-2 @max-2xl:whitespace-normal">
-                                                                <RotuloCelula>Descrição</RotuloCelula>
+                                                                <RotuloCelula>{estudio ? "Item" : "Descrição"}</RotuloCelula>
                                                                 {ed ? (
                                                                     <ComboboxAdd
                                                                         aria-label={`Descrição: ${editData.nome?.trim() || "não escolhida"}`}
@@ -2583,7 +2613,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
                                                     {/* Preço: linha sem preço fica marcada para dar para achar olhando */}
                                                     <TableCell className={cn("text-right @max-2xl:text-left", semPreco && "bg-amber-50")}>
-                                                        <RotuloCelula>{cat === "madeiras" ? "Preço (m)" : "Preço (un)"}</RotuloCelula>
+                                                        <RotuloCelula>{cat === "madeiras" ? (estudio ? "Preço por metro" : "Preço (m)") : (estudio ? "Preço unitário" : "Preço (un)")}</RotuloCelula>
                                                         {ed ? (
                                                             <>
                                                                 <Input
@@ -2615,7 +2645,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         ) : cat === "madeiras" && m.precoManual ? (
                                                             <span
                                                                 className="inline-flex items-center gap-1"
-                                                                title="Preço digitado à mão — não é atualizado pela tabela do fornecedor"
+                                                                title="Preço digitado à mão. A tabela do fornecedor não muda este valor."
                                                             >
                                                                 {formatBR(m.preco)}
                                                                 <Pencil className="size-3 text-muted-foreground" />
@@ -2662,16 +2692,16 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                         )}
                                                     >
                                                         {ed ? (
-                                                            <Button size="icon" variant="ghost" onClick={saveEdit} aria-label={`Salvar ${rotulo}`}>
+                                                            <Button size="icon" variant="ghost" className={btEstudio} onClick={saveEdit} aria-label={`Salvar ${rotulo}`} title="Salvar linha">
                                                                 <Save className="h-4 w-4" />
                                                             </Button>
                                                         ) : (
                                                             <>
-                                                                <Button size="icon" variant="ghost" onClick={() => startEdit(cat, m)} aria-label={`Editar ${rotulo}`}>
+                                                                <Button size="icon" variant="ghost" className={btEstudio} onClick={() => startEdit(cat, m)} aria-label={`Editar ${rotulo}`} title="Editar linha">
                                                                     <Edit className="h-4 w-4" />
                                                                 </Button>
-                                                                <Button size="icon" variant="ghost" onClick={() => removeItem(cat, m.id)} aria-label={`Excluir ${rotulo}`}>
-                                                                    <Trash className="h-4 w-4 text-red-500" />
+                                                                <Button size="icon" variant="ghost" className={btEstudio} onClick={() => removeItem(cat, m.id)} aria-label={`Excluir ${rotulo}`} title="Excluir linha">
+                                                                    <Trash className={cn("h-4 w-4", estudio ? "text-red-700" : "text-red-500")} />
                                                                 </Button>
                                                             </>
                                                         )}

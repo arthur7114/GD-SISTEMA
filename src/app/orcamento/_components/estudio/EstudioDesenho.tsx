@@ -119,6 +119,9 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
     const zParede = z(0)
     const yBraco = MAO_FRANCESA.horizontal * C
     const zBraco = z(yBraco)
+    // Beiral: da ponta da mão francesa até a ponta da coberta (o trecho em balanço).
+    const braco = Math.round(yBraco * 100) / 100
+    const beiral = Math.round((C - braco) * 100) / 100
     const zPe = Math.max(0.1, zParede - MAO_FRANCESA.vertical * C)
     const maos = resultado.pecas.filter((p) => p.tipo === "mao-francesa")
     const barrotes = (prefixo: string) => resultado.pecas.filter((p) => p.id.startsWith(`barrote-${prefixo}`))
@@ -143,7 +146,9 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
                     {maos.map((p) => <rect key={p.id} x={px(p.x1) - eMao / 2} y={py(0)} width={eMao} height={yBraco * k} stroke="#fff" strokeWidth={1.5} />)}
                 </g>
                 <CotaH x1={px(0)} x2={px(L)} y={py(C) + 22} texto={`largura ${m(L)}`} />
-                <CotaV y1={py(0)} y2={py(C)} x={px(L) + 20} texto={m(C)} />
+                <CotaV y1={py(0)} y2={py(C)} x={px(0) - 24} texto={m(C)} lado="esquerda" />
+                <CotaV y1={py(0)} y2={py(yBraco)} x={px(L) + 20} texto={m(braco)} />
+                <CotaV y1={py(yBraco)} y2={py(C)} x={px(L) + 20} texto={`beiral ${m(beiral)}`} />
             </>
         )
     }
@@ -198,7 +203,8 @@ function MaoFrancesa({ projeto, resultado, vista, opacidade }: {
                 stroke={TELHA} strokeWidth={5} strokeLinecap="round"
             />
             <Chao x1={px(-0.3) - 10} x2={px(C) + 30} y={pz(0)} />
-            <CotaH x1={px(0)} x2={px(C)} y={pz(0) + 20} texto={`comprimento ${m(C)}`} />
+            <CotaH x1={px(0)} x2={px(yBraco)} y={pz(0) + 20} texto={`mão francesa ${m(braco)}`} />
+            <CotaH x1={px(yBraco)} x2={px(C)} y={pz(0) + 20} texto={`beiral ${m(beiral)}`} />
             <CotaV y1={pz(zParede)} y2={pz(0)} x={px(-0.3) - 16} texto={m(zParede)} lado="esquerda" />
             <CotaV y1={pz(z(C))} y2={pz(0)} x={px(C) + 18} texto={m(z(C))} />
             <text x={px(C * 0.62)} y={pz(z(C * 0.62)) - eMao / 2 - eBarrote - 30} textAnchor="middle" className={TXT} fill={COTA} {...HALO}>
