@@ -157,6 +157,7 @@ model lead {
   motivo_perda motivo_perda? @relation(fields: [motivo_perda_id], references: [id], onDelete: SetNull)
   cliente      cliente?      @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
   orcamentos   orcamento[]
+  eventos      lead_evento[]
 
   @@index([telefone])
   @@index([status])
@@ -165,6 +166,28 @@ model lead {
   @@index([meta_ad_id])
   @@index([cliente_id])
   @@index([primeiro_contato_em(sort: Desc)])
+}
+
+/// Linha do tempo do lead: uma linha por fato, só inserção.
+/// Catálogo de `tipo` e `origem` em src/services/leads/lead-eventos.ts.
+model lead_evento {
+  id            BigInt   @id @default(autoincrement())
+  lead_id       Int
+  orcamento_id  Int?
+  tipo          String   @db.VarChar(40)
+  origem        String   @db.VarChar(40)
+  ocorrido_em   DateTime @db.Timestamptz(6)
+  /// Idempotência: o mesmo fato enviado duas vezes grava uma linha.
+  chave_externa String?  @unique @db.VarChar(120)
+  dados         Json?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  lead      lead       @relation(fields: [lead_id], references: [id], onDelete: Cascade)
+  orcamento orcamento? @relation(fields: [orcamento_id], references: [id], onDelete: SetNull)
+
+  @@index([lead_id, ocorrido_em])
+  @@index([tipo, ocorrido_em])
+  @@index([orcamento_id])
 }
 
 model componentes {
@@ -269,6 +292,7 @@ model orcamento {
   tipo_obra           tipo_obra?            @relation(fields: [tipo_obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   orcamento_material  orcamento_material[]
   orcamento_pagamento orcamento_pagamento[]
+  lead_eventos        lead_evento[]
 
   // Financeiro
   contas_receber ContaReceber[]

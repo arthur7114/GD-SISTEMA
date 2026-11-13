@@ -96,6 +96,28 @@ Catálogo inicial:
 
 O `status` do `lead` continua existindo como resumo, recalculado a partir dos eventos.
 
+**No código (13/11/2026):** catálogo em `src/services/leads/lead-eventos.ts`; gravação em `lead-eventos-repo.ts`.
+O GD grava sozinho `ORCAMENTO_CRIADO` (ao salvar orçamento ou rascunho, ligando `orcamento.lead_id` pelo cliente ou telefone, 180 dias) e `OBRA_FECHADA` (ao lançar obra, com o orçamento virando `GANHO`).
+O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por gatilho no banco.
+
+**API para o n8n:** `POST /api/integracoes/leads/eventos`, token `LEADS_API_TOKEN` (o mesmo da captura).
+
+```json
+{
+  "conversation_id": 1027,
+  "tipo": "LEMBRETE_ENVIADO",
+  "origem": "followup",
+  "ocorrido_em": "2026-11-13T15:00:00-03:00",
+  "chave_externa": "followup:1027:medidas:1",
+  "dados": { "motivo": "medidas", "etapa": 1 }
+}
+```
+
+- `conversation_id` (Chatwoot) ou `lead_id`; `ocorrido_em` padrão é agora; aceita lote de até 50 num array.
+- Respostas: 201 gravou, 200 já existia (mesma `chave_externa`), 404 lead não encontrado, 400 payload inválido. Em lote, 200 com o resultado de cada um.
+- `ORCAMENTO_CRIADO` e `OBRA_FECHADA` são recusados: só o GD grava.
+- Status do lead só avança; `GANHO` é final; `PERDIDO` sai só com novo orçamento ou obra.
+
 ### O que cada necessidade vira
 
 | Necessidade | Como fica |
