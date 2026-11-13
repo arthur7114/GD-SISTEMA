@@ -13,7 +13,7 @@ import {
   tokenValido,
   variantesTelefone,
 } from "@/services/leads/leads-captura"
-import { comTravaDoTelefone, janelaDoContato } from "@/services/leads/leads-repo"
+import { absorverLeadDaEvolution, comTravaDoTelefone, leadDaEvolutionSemConversa } from "@/services/leads/leads-repo"
 
 // Integração com o n8n (WhatsApp → Chatwoot → n8n). Autenticação por token
 // próprio (LEADS_API_TOKEN), sem sessão de usuário; o middleware libera
@@ -99,6 +99,9 @@ export async function POST(req: Request) {
   // Mesma trava do fluxo de anúncios: mensagens do mesmo telefone, venham da
   // IA ou da Evolution, passam uma de cada vez.
   const resultado = await comTravaDoTelefone(telefone, async (tx) => {
+    // O fluxo de anúncios pode ter criado o lead deste telefone segundos antes.
+    const daEvolution = await leadDaEvolutionSemConversa(tx, telefones)
+
     const existente = await tx.lead.findUnique({
       where: { chatwoot_conversation_id: input.conversation_id },
       select: { id: true, origem: true, anuncio_post_url: true },
@@ -116,6 +119,8 @@ export async function POST(req: Request) {
           },
         })
       }
+      // Contato que voltou numa conversa que já tinha lead.
+      if (daEvolution) await absorverLeadDaEvolution(tx, existente.id, daEvolution)
       return { lead_id: existente.id, criado: false }
     }
 
@@ -125,24 +130,6 @@ export async function POST(req: Request) {
       select: { id: true },
     })
 
-    // O fluxo de anúncios pode ter criado o lead deste telefone segundos antes.
-    const daEvolution = await tx.lead.findFirst({
-      where: {
-        telefone: { in: telefones },
-        chatwoot_conversation_id: null,
-        primeiro_contato_em: janelaDoContato(recebida),
-      },
-      orderBy: { primeiro_contato_em: "desc" },
-      select: {
-        id: true,
-        nome: true,
-        cliente_id: true,
-        meta_ad_id: true,
-        anuncio_titulo: true,
-        anuncio_post_url: true,
-        origem: true,
-      },
-    })
     if (daEvolution) {
       await tx.lead.update({
         where: { id: daEvolution.id },

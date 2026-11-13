@@ -64,8 +64,13 @@ export async function POST(req: Request) {
 
   const resultado = await comTravaDoTelefone(telefone, async (tx) => {
     const lead = await tx.lead.findFirst({
-      where: { telefone: { in: telefones }, primeiro_contato_em: janelaDoContato(recebido) },
-      orderBy: { primeiro_contato_em: "desc" },
+      // Pela data do 1º contato ou pela de criação: o lead de um contato que
+      // voltou nasce hoje com a data antiga da conversa do Chatwoot.
+      where: {
+        telefone: { in: telefones },
+        OR: [{ primeiro_contato_em: janelaDoContato(recebido) }, { created_at: janelaDoContato(recebido) }],
+      },
+      orderBy: { created_at: "desc" },
       select: { id: true, meta_ad_id: true, anuncio_titulo: true, anuncio_post_url: true, origem: true },
     })
 
