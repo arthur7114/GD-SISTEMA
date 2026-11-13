@@ -59,7 +59,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 
 Regras comuns aos follow-ups ao cliente:
 
-- Só das 8h às 20h (Fortaleza). Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
+- Só de segunda a sexta, das 8h às 19h, e no sábado, das 8h às 12h (Fortaleza); domingo não sai nada. Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
 - A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo) ou `ESPERAR` (segura 48 h; usado quando a próxima ação é da GD). Cada `ESPERAR` vai numa lista "GD deve resposta" para o WhatsApp do Arthur, com o link da conversa. Nota interna no Chatwoot não serve: ninguém lê.
 - Texto que não termina em pontuação é tratado como cortado e não sai.
 - Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
