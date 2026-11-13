@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import {
+    MIN_APOIOS,
     PADRAO_AVANCADO,
     apoiosDoProjeto,
     calcularProjeto,
@@ -82,7 +83,7 @@ const resumoPecas = (pecas: Apoio[]) => {
 
 /** Traseiro, Meio e Frente, pela posição do apoio na lista. */
 const nomeApoio = (i: number, total: number) => {
-    if (i === 0) return total === 1 ? "Apoio" : "Traseiro"
+    if (i === 0) return "Traseiro"
     if (i === total - 1) return "Frente"
     return total === 3 ? "Meio" : `Meio ${i}`
 }
@@ -271,7 +272,7 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                             <SelectContent>
                                 {ESTRUTURAS.map((e) => <SelectItem key={e.valor} value={e.valor}>{e.rotulo}</SelectItem>)}
                                 <SelectItem value={MAO_FRANCESA}>Mão Francesa</SelectItem>
-                                {apoiosNaMao && <SelectItem value={PERSONALIZADA}>Apoios montados à mão</SelectItem>}
+                                {apoiosNaMao && <SelectItem value={PERSONALIZADA}>Personalizado</SelectItem>}
                             </SelectContent>
                         </Select>
                     </div>
@@ -340,7 +341,8 @@ export function EstudioPainel({ projeto, onChange, desatualizado }: Props) {
                                                 variant="ghost"
                                                 size="icon"
                                                 className="h-7 w-7 shrink-0 text-muted-foreground hover:text-red-700"
-                                                disabled={apoios.length === 1}
+                                                disabled={apoios.length <= MIN_APOIOS}
+                                                title={apoios.length <= MIN_APOIOS ? "A coberta precisa de pelo menos dois apoios" : undefined}
                                                 aria-label={`Remover apoio ${nome}`}
                                                 onClick={() => mudarApoios((lista) => lista.filter((_, j) => j !== i))}
                                             >

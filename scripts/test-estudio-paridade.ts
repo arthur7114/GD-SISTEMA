@@ -5,6 +5,7 @@ import { precificarProjeto } from "../src/lib/estudio/precificar"
 import {
     PREDEFINICOES,
     calcularProjeto,
+    normalizarProjeto,
     tipoObraDoProjeto,
     type LinhaLista,
     type Projeto,
@@ -167,7 +168,9 @@ async function main() {
     assert.equal(qtdDe(semParede, "Colunas Traseiras"), 6)
     assert.equal(qtdDe(semParede, "Colunas Frontais"), 2)
     assert.equal(semParede.pecas.find((p) => p.id === "coluna-1-1")?.x1, 6)
+    // Menos de dois apoios não é coberta.
     assert.throws(() => calcularProjeto({ ...base, apoios: [] }))
+    assert.throws(() => calcularProjeto({ ...base, apoios: [{ tipo: "pranchao", pecas: ["coluna", "coluna"] }] }))
 
     // Mão francesa: um triângulo a cada 2 m, sem apoio no chão.
     const mf = calcularProjeto({ ...base, estrutura: "mao-francesa", largura: 5, comprimento: 2 })
@@ -175,6 +178,25 @@ async function main() {
     assert.equal(mf.pecas.filter((p) => p.tipo === "barrote").length, qtdDe(mf, "barrote"))
     assert.equal(mf.pecas.some((p) => p.tipo === "coluna" || p.tipo === "pranchao" || p.tipo === "terca"), false)
     assert.equal(mf.colunas, 0)
+
+    // Projeto que volta do banco: só passa o que está no formato, e só os campos conhecidos.
+    const guardado = {
+        ...base,
+        intruso: "x",
+        apoios: [{ tipo: "linha-parede" }, { tipo: "pranchao", pecas: ["pontalete", "coluna"] }],
+        avancado: { espacamentoCaibro: 0.4, inventado: 3 },
+    }
+    assert.deepEqual(normalizarProjeto(JSON.parse(JSON.stringify(guardado))), {
+        ...base,
+        apoios: [{ tipo: "linha-parede" }, { tipo: "pranchao", pecas: ["pontalete", "coluna"] }],
+        avancado: { espacamentoCaibro: 0.4 },
+    })
+    assert.equal(normalizarProjeto({ ...base, estrutura: "mao-francesa" })?.estrutura, "mao-francesa")
+    assert.equal(normalizarProjeto(null), null)
+    assert.equal(normalizarProjeto({ ...base, versao: 2 }), null)
+    assert.equal(normalizarProjeto({ ...base, largura: "8" }), null)
+    assert.equal(normalizarProjeto({ ...base, apoios: [{ tipo: "pranchao", pecas: ["viga"] }] }), null)
+    assert.equal(normalizarProjeto({ ...base, apoios: [{ tipo: "pranchao", pecas: ["coluna"] }] }), null)
 
     // Medida inválida não passa calada.
     assert.throws(() => calcularProjeto({ ...base, largura: 0 }))

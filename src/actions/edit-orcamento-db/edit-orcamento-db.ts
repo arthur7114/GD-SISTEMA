@@ -1,5 +1,7 @@
 // src/actions/edit-orcamento-db/edit-orcamento-db.ts
+import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { normalizarProjeto, type Projeto } from "@/lib/estudio/motor"
 
 /* ========================= Helpers e Tipos ========================= */
 
@@ -48,6 +50,8 @@ export type GetOrcamentoResult = {
     larguraMenor: number | null
     comprimentoMaior: number | null
     comprimentoMenor: number | null
+    /** Estúdio: desenho gravado com o orçamento, se houver. */
+    projeto: Projeto | null
   }
   materiais: {
     madeiras: UIMaterial[]
@@ -97,6 +101,8 @@ export type UpdateOrcamentoInput = {
     larguraMenor?: number | string | null
     comprimentoMaior?: number | string | null
     comprimentoMenor?: number | string | null
+    /** Estúdio: sem o campo, o desenho gravado fica como está. */
+    projeto?: unknown
   }
   materiais: {
     madeiras: Array<{
@@ -341,6 +347,7 @@ export async function getOrcamentoById(id: number): Promise<GetOrcamentoResult> 
         larguraMenor: toNumber((data.orc as any).largura_menor),
         comprimentoMaior: toNumber((data.orc as any).comprimento_maior),
         comprimentoMenor: toNumber((data.orc as any).comprimento_menor),
+        projeto: normalizarProjeto((data.orc as any).projeto),
       },
 
       materiais: {
@@ -477,6 +484,9 @@ export async function updateOrcamento(id: number, input: UpdateOrcamentoInput): 
             link_slide: input.links.slideUrl ?? null,
             link_pdf: input.links.pdfUrl ?? null,
             ...dimUpdate,
+            ...(input.parametros.projeto === undefined
+              ? {}
+              : { projeto: normalizarProjeto(input.parametros.projeto) ?? Prisma.DbNull }),
             updated_by: input.actorUserId,
           },
         })

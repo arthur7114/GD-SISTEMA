@@ -6,11 +6,18 @@
    - Dimensões: salva SEM CONDICIONAL, aceitando null nos 6 campos
 ------------------------------------------------------------------ */
 
+import { normalizarProjeto } from "@/lib/estudio/motor"
 import { prisma } from "@/lib/prisma"
 /** ================================================================
  * AppError (códigos e contexto)
  * - Não altera funcionalidade nem contratos; só enriquece erros.
  * ================================================================ */
+/** Desenho do estúdio pronto para a coluna jsonb; fora do formato, grava nulo. */
+const projetoJson = (valor: unknown): string | null => {
+  const projeto = normalizarProjeto(valor)
+  return projeto ? JSON.stringify(projeto) : null
+}
+
 export type AppErrorCode =
   | "DUPLICATE_TITLE"
   | "CHECK_DUPLICATE_FAILED"
@@ -75,6 +82,8 @@ export type ParametrosInput = {
   larguraMenor?: number | null
   comprimentoMaior?: number | null
   comprimentoMenor?: number | null
+  /** Estúdio: desenho da coberta. Passa por `normalizarProjeto` antes de gravar. */
+  projeto?: unknown
 }
 
 export type TotaisInput = {
@@ -247,6 +256,8 @@ async function insertOrcamento(
     largura_menor: number | null
     comprimento_maior: number | null
     comprimento_menor: number | null
+    /** Desenho do estúdio já em JSON, ou null. */
+    projeto: string | null
     link_slide: string | null
     link_pdf: string | null
     titulo: string
@@ -260,13 +271,13 @@ async function insertOrcamento(
       totais_madeiras_preco, totais_materiais_preco, totais_comissao_preco,
       totais_empresa_ps_preco, totais_empresa_gd_preco, totais_frete_preco,
       largura, comprimento, largura_maior, largura_menor, comprimento_maior, comprimento_menor,
-      link_slide, link_pdf, titulo, created_by, updated_by
+      projeto, link_slide, link_pdf, titulo, created_by, updated_by
     ) VALUES (
       ${data.cliente_id}, ${data.tipo_obra_id}, ${data.id_fornecedor}, ${data.observacoes}, ${data.cor_stain},
       ${data.totais_madeiras_preco}, ${data.totais_materiais_preco}, ${data.totais_comissao_preco},
       ${data.totais_empresa_ps_preco}, ${data.totais_empresa_gd_preco}, ${data.totais_frete_preco},
       ${data.largura}, ${data.comprimento}, ${data.largura_maior}, ${data.largura_menor}, ${data.comprimento_maior}, ${data.comprimento_menor},
-      ${data.link_slide}, ${data.link_pdf}, ${data.titulo}, ${data.created_by}, ${data.updated_by}
+      ${data.projeto}::jsonb, ${data.link_slide}, ${data.link_pdf}, ${data.titulo}, ${data.created_by}, ${data.updated_by}
     )
     RETURNING id
   `) as Array<{ id: number }>
@@ -399,6 +410,7 @@ export async function salvarOrcamentoDB(params: SalvarOrcamentoParams): Promise<
           largura_menor: params.parametros.larguraMenor ?? null,
           comprimento_maior: params.parametros.comprimentoMaior ?? null,
           comprimento_menor: params.parametros.comprimentoMenor ?? null,
+          projeto: projetoJson(params.parametros.projeto),
           link_slide: params.links.slideUrl,
           link_pdf: params.links.pdfUrl,
           titulo: tituloLimpo,
@@ -626,6 +638,7 @@ export async function salvarRascunhoOrcamentoDB(params: SalvarRascunhoParams): P
           largura_menor: params.parametros.larguraMenor ?? null,
           comprimento_maior: params.parametros.comprimentoMaior ?? null,
           comprimento_menor: params.parametros.comprimentoMenor ?? null,
+          projeto: projetoJson(params.parametros.projeto),
           link_slide: null,
           link_pdf: null,
           titulo: tituloLimpo,

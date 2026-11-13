@@ -190,6 +190,8 @@ export type InitialData = {
         larguraMenor?: number | null
         comprimentoMaior?: number | null
         comprimentoMenor?: number | null
+        /** Estúdio: desenho gravado com o orçamento. */
+        projeto?: Projeto | null
     }
     materiais: MateriaisPorCategoria
     totais: {
@@ -760,7 +762,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
 
     const isEdit = props.mode === "edit"
-    const estudio = props.mode !== "edit" && Boolean(props.estudio)
+    // Orçamento que nasceu no estúdio reabre no estúdio, com o desenho gravado.
+    const estudio = props.mode === "edit" ? Boolean(props.initialData.parametros.projeto) : Boolean(props.estudio)
 
     // props comuns (existem em ambos os ramos)
     const {
@@ -1261,6 +1264,13 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             comprimentoMaior: Number(initialData.parametros.comprimentoMaior ?? 0),
             comprimentoMenor: Number(initialData.parametros.comprimentoMenor ?? 0),
         }))
+
+        // A lista salva é a do desenho salvo: nada de aviso de "desenho mudou" ao abrir.
+        const projetoSalvo = initialData.parametros.projeto
+        if (projetoSalvo) {
+            setProjeto(projetoSalvo)
+            setProjetoCalculado(JSON.stringify(projetoSalvo))
+        }
 
         setMateriais(initialData.materiais)
         setTotEdit(normalizeTotais(initialData.totais))
@@ -2070,6 +2080,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
 
         // monta 'parametros' de forma inteligente
         const parametros: any = { tipoObra: tipoObra ?? "", tipoObraId: selectedTipoId }
+        if (estudio) parametros.projeto = projeto
 
         if (isCobertaL) {
             // Para Coberta em L, enviamos as 4 dimensões e limpamos as 2 padrões

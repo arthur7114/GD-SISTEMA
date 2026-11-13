@@ -181,6 +181,61 @@ export function tipoObraDoProjeto(p: Pick<Projeto, "estrutura" | "apoioTraseiro"
     return `${base} ${p.espessura}`
 }
 
+/* ================= Projeto que veio de fora (banco, navegador) ================= */
+
+/** Uma coberta se apoia em pelo menos duas linhas: uma atrás e uma na frente. */
+export const MIN_APOIOS = 2
+const MAX_APOIOS = 12
+const MAX_PECAS_POR_APOIO = 12
+
+/**
+ * Confere e limpa um projeto que veio do banco ou do navegador. Devolve só
+ * os campos conhecidos; qualquer coisa fora do formato vira `null`, e o
+ * orçamento segue sem desenho em vez de quebrar.
+ */
+export function normalizarProjeto(valor: unknown): Projeto | null {
+    if (!valor || typeof valor !== "object") return null
+    const v = valor as Record<string, unknown>
+    const positivo = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0 && n <= 100
+    if (v.versao !== 1 || !positivo(v.largura) || !positivo(v.comprimento)) return null
+    if (v.apoioTraseiro !== "pranchao" && v.apoioTraseiro !== "linha-parede") return null
+    if (v.apoio !== "coluna" && v.apoio !== "pontalete") return null
+    if (v.espessura !== "15" && v.espessura !== "11,5") return null
+
+    const projeto: Projeto = {
+        versao: 1,
+        apoioTraseiro: v.apoioTraseiro,
+        apoio: v.apoio,
+        espessura: v.espessura,
+        largura: v.largura,
+        comprimento: v.comprimento,
+    }
+    if (v.estrutura === "mao-francesa") projeto.estrutura = "mao-francesa"
+
+    if (v.apoios != null) {
+        if (!Array.isArray(v.apoios) || v.apoios.length < MIN_APOIOS || v.apoios.length > MAX_APOIOS) return null
+        const apoios: LinhaApoio[] = []
+        for (const a of v.apoios as Array<Record<string, unknown> | null>) {
+            if (a?.tipo === "linha-parede") apoios.push({ tipo: "linha-parede" })
+            else if (a?.tipo === "pranchao" && Array.isArray(a.pecas) && a.pecas.length <= MAX_PECAS_POR_APOIO) {
+                if (!a.pecas.every((p) => p === "coluna" || p === "pontalete")) return null
+                apoios.push({ tipo: "pranchao", pecas: [...(a.pecas as Apoio[])] })
+            } else return null
+        }
+        projeto.apoios = apoios
+    }
+
+    if (v.avancado && typeof v.avancado === "object") {
+        const avancado: Partial<ParametrosAvancados> = {}
+        for (const chave of Object.keys(PADRAO_AVANCADO) as Array<keyof ParametrosAvancados>) {
+            const n = (v.avancado as Record<string, unknown>)[chave]
+            if (typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100) avancado[chave] = n
+        }
+        if (Object.keys(avancado).length) projeto.avancado = avancado
+    }
+    return projeto
+}
+
 /* ================= Arredondamentos (os mesmos do cálculo atual) ================= */
 
 const ROUND_HALF = (v: number) => Math.ceil(v / 0.5) * 0.5
@@ -207,7 +262,7 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
     const par: ParametrosAvancados = { ...PADRAO_AVANCADO, ...(projeto.avancado ?? {}) }
     const maoFrancesa = ehMaoFrancesa(projeto)
     const apoios = maoFrancesa ? [] : apoiosDoProjeto(projeto)
-    if (!maoFrancesa && apoios.length === 0) throw new Error("A coberta precisa de pelo menos um apoio.")
+    if (!maoFrancesa && apoios.length < MIN_APOIOS) throw new Error("A coberta precisa de pelo menos dois apoios.")
     const linhaParede = apoios.some((a) => a.tipo === "linha-parede")
     const largArred = ROUND_HALF(L)
     const bitolaColuna = `Linha ${espessura}cm`
@@ -268,8 +323,8 @@ export function calcularProjeto(projeto: Projeto): ResultadoMotor {
         let colunasDemais = 0
 
         apoios.forEach((apoio, i) => {
-            // Apoio sozinho fica na frente; a linha na parede, sempre na parede.
-            const y = apoio.tipo === "linha-parede" ? 0 : apoios.length === 1 ? C : yApoios[i]
+            // A linha na parede fica sempre na parede.
+            const y = apoio.tipo === "linha-parede" ? 0 : yApoios[i]
             if (apoio.tipo === "linha-parede") {
                 pecas.push({ id: `linha-parede-${i}`, tipo: "linha-parede", componente: "Linha na Parede", x1: 0, y1: y, x2: L, y2: y, z: zEm(y) })
                 linhasParede++
