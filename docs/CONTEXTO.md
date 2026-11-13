@@ -127,7 +127,7 @@ Fluxos antigos ainda têm chave escrita em nós HTTP (IA, pós-orçamento, gerar
 
 - **Deploy:** merge na `main` dispara o Easypanel; o build leva de 8 a 10 min. Um merge por vez: deploy novo durante um build derruba os dois.
 - **Migração:** o deploy não migra. Rodar `prisma migrate deploy` pelo túnel (`docs/operacao/acesso-banco-gd-via-ssh.md`), com backup antes.
-- **n8n:** `update_workflow` salva rascunho; só `publish` põe no ar. Publicar pede ok do Arthur. Antes de publicar, conferir que o rascunho não tem edição de outra pessoa.
+- **n8n:** `update_workflow` salva rascunho; só `publish` põe no ar. Publicar pede ok do Arthur. Antes de publicar, conferir que o rascunho não tem edição de outra pessoa. Fluxo novo vai para a subpasta da sua frente em Grand Design, com nome `[GD] …`, descrição e alerta de erro ligado ([pastas](arquitetura/fluxos-n8n.md#pastas)).
 - **Testes do GD:** `npm test`; integração em banco temporário criado no servidor e apagado no fim.
 
 ## Regras

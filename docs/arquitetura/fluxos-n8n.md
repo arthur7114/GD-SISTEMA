@@ -3,41 +3,57 @@
 Inventário de 13/11/2026. Coluna "Alvo" diz o que muda no desenho de [README.md](README.md).
 Visão de conjunto em [../CONTEXTO.md](../CONTEXTO.md).
 
-Fluxos marcados com ⚠ avisam erro pelo `[GD] Alerta de fluxo com erro` (`m8GjtrbICTfYWfLv`). Todos os fluxos ativos têm, menos os legados (formulário de nova obra e botão do Power BI). Fluxo novo: ligar em Configurações → Fluxo de erro.
+Fluxos marcados com ⚠ avisam erro pelo `[GD] Alerta de fluxo com erro` (`m8GjtrbICTfYWfLv`). Todos os fluxos ativos têm, menos os da pasta Legado e os dois ainda fora do padrão (Gerar OS e Reinicia instâncias). Fluxo novo: ligar em Configurações → Fluxo de erro.
+
+## Pastas
+
+Tudo da GD fica na pasta **Grand Design**, numa subpasta por frente. Nome sempre começa com `[GD]`; todo fluxo tem descrição.
+
+| Subpasta | Guarda |
+|---|---|
+| Atendimento | IA Edson, registro de anúncios, harness |
+| Proposta e contrato | gerar proposta, pós-orçamento, gerar contrato, ordem de serviço |
+| Follow-ups | medidas, fechamento e equipe, aviso de orçamento atrasado |
+| Alertas e manutenção | conexão do WhatsApp, fluxo com erro, saldo do OpenRouter, reinício da Evolution |
+| Prospecção | IA e disparo dos condomínios |
+| Relatórios | leituras `[TMP]` do relatório de campanha, só execução manual |
+| Legado | fluxos que só ficam para consulta; desligados |
+
+Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Configurações para o Claude conseguir mover, renomear e arquivar.
 
 ## No ar
 
-| Fluxo | Id | Gatilho | Faz | Guarda estado em | Alvo |
-|---|---|---|---|---|---|
-| [GD] Pré-atendimento whatsapp (IA Edson) ⚠ | `OecPlRL3BqSG604K` | webhook do Chatwoot | IA de atendimento; cria e atualiza o lead; nota, áudio, kanban; pausa com `ia_offline` | Redis `gd_lead_*`, `n8n_chat_histories`, GD | emite `CONVERSA_ABERTA`, `DADOS_COLETADOS`, `IA_PAUSADA`, `CLIENTE_RESPONDEU` |
-| [GD] Registro de anúncios (Evolution) ⚠ | `4Cuk6qdJ8a4Au5IJ` | webhook da Evolution | grava id do anúncio e clique no lead | GD (`lead.meta_ad_id`), tabela `gd_anuncios_evolution` | emite `ANUNCIO_CLICADO`; aposentar a tabela do n8n |
-| [GD] Follow-up das medidas ⚠ | `ytJLKEhIvprbHTj5` | a cada 30 min, seg-sex 8h-19h, sábado 8h-12h | até 3 lembretes por IA (3, 18 e 72 h) para quem parou antes de mandar medida e foto | Redis, tabela `gd_followup` | fila vem do GD; emite `LEMBRETE_ENVIADO`; nós do Chatwoot com chave escrita viram credencial |
-| [GD] Pós orçamento ordenado ⚠ | `pEaf96N9ii0eoIDM` | macro do Chatwoot | manda a sequência da proposta pela Evolution | nenhum | emite `PROPOSTA_ENVIADA` |
-| Macro: áudios proposta enviada | `MdsPjZYWn0GZ8Sh4` | macro do Chatwoot | áudios depois da proposta | nenhum | juntar ao pós-orçamento |
-| [GD] Gerar proposta ⚠ | `kfu9NF0Ginghy4v1` | webhook do GD | monta a proposta | Drive | sem mudança |
-| [GD] webhook gerar contrato ⚠ | `qR381fD84LDmyC9EPZbl3` | webhook do GD | contrato via Apps Script | Drive | sem mudança |
-| [GD] Aviso de orçamento atrasado ⚠ | `Skyd6akX2efFdB6l` | a cada 30 min, 8h às 20h | avisa o Arthur de quem passou os dados há 12 h sem orçamento | GD | emite `AVISO_EQUIPE` |
-| [GD] Follow-ups de fechamento e da equipe ⚠ | `K878l6lnEK2T1CQv` | a cada 30 min, seg-sex 8h-19h, sábado 8h-12h | fechamento 2, 5 e 10 dias depois da proposta; equipe 1 e 3 dias depois da pausa; IA escreve, pula ou espera | GD (`/followups`) | emite `LEMBRETE_ENVIADO` e `FOLLOWUP_PULADO` |
-| [GD] Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | erro em fluxo ligado | avisa o Arthur no WhatsApp se houver número conectado, senão por e-mail; mesmo erro só a cada 2 h | n8n (dados estáticos) | sem mudança |
-| [GD] Alerta de saldo do OpenRouter ⚠ | `2ocOhTuaX7ZfVboQ` | de hora em hora | avisa o Arthur quando o saldo das IAs fica em US$ 0,50 ou menos | nenhum | repete 1 vez por dia até recarregar |
-| [GD] Formulário de nova obra | `sBjNpTeTo4nqfrsQ` | formulário | dados da obra para o contrato | Drive | legado (Arthur, 13/11); sem alerta de erro |
-| Gerar OS (Apps Script) | `UUl6nKpTirB8giHSxY-VK` | webhook | ordem de serviço | Drive | sem mudança |
-| [GD] Alerta de conexão do WhatsApp ⚠ | `kQtONRPjftBKqOyO` | a cada 5 min | avisa quando um número cai ou volta | nenhum | sem mudança |
-| Reinicia instâncias do EvoAPI | `HRlP8QHCpKu2Pjax` | agendado | reinicia instâncias da Evolution | nenhum | rever se ainda é preciso |
-| [GD] Prospecção condomínios: IA ⚠ | `riQhk18pIAxO4tDv` | webhook do Chatwoot (caixa 12) | IA da prospecção | Redis, `n8n_chat_histories` | fora do funil de leads por enquanto |
-| [GD] Prospecção condomínios: disparo ⚠ | `Kpw0d5XWrh8eDZsx` | a cada hora, seg-sex | 1 condomínio por hora | tabela `prospeccao_condominios` | fora do funil de leads por enquanto |
-| logs | `nlPyOX4G5PIGF7NJ` | webhook | registro antigo | n8n | conferir uso; candidato a arquivar |
-| [GD] Botão power BI | `ReI1hTLrQ6wkpd6p` | webhook | botão antigo | nenhum | legado (Arthur, 13/11); candidato a arquivar |
+| Fluxo | Id | Pasta | Gatilho | Faz | Guarda estado em | Alvo |
+|---|---|---|---|---|---|---|
+| [GD] IA Edson: pré-atendimento ⚠ | `OecPlRL3BqSG604K` | Atendimento | webhook do Chatwoot | IA de atendimento; cria e atualiza o lead; nota, áudio, kanban; pausa com `ia_offline` | Redis `gd_lead_*`, `n8n_chat_histories`, GD | emite `CONVERSA_ABERTA`, `DADOS_COLETADOS`, `IA_PAUSADA`, `CLIENTE_RESPONDEU` |
+| [GD] Registro de anúncios (Evolution) ⚠ | `4Cuk6qdJ8a4Au5IJ` | Atendimento | webhook da Evolution | grava id do anúncio e clique no lead | GD (`lead.meta_ad_id`), tabela `gd_anuncios_evolution` | emite `ANUNCIO_CLICADO`; aposentar a tabela do n8n |
+| [GD] Gerar proposta ⚠ | `kfu9NF0Ginghy4v1` | Proposta e contrato | webhook do GD | monta a proposta | Drive | sem mudança |
+| [GD] Pós-orçamento: envio da proposta ⚠ | `pEaf96N9ii0eoIDM` | Proposta e contrato | macro do Chatwoot | manda a sequência da proposta pela Evolution | nenhum | emite `PROPOSTA_ENVIADA` |
+| [GD] Pós-orçamento: áudios da proposta ⚠ | `MdsPjZYWn0GZ8Sh4` | Proposta e contrato | macro do Chatwoot | áudios depois da proposta | nenhum | juntar ao envio da proposta |
+| [GD] Gerar contrato ⚠ | `qR381fD84LDmyC9EPZbl3` | Proposta e contrato | webhook do GD | contrato via Apps Script | Drive | sem mudança |
+| Gerar OS (Apps Script) | `UUl6nKpTirB8giHSxY-VK` | raiz, falta mover | webhook | ordem de serviço | Drive | renomear `[GD]`, ligar alerta de erro |
+| [GD] Follow-up das medidas ⚠ | `ytJLKEhIvprbHTj5` | Follow-ups | a cada 30 min, seg-sex 8h-19h, sábado 8h-12h | até 3 lembretes por IA (3, 18 e 72 h) para quem parou antes de mandar medida e foto | Redis, tabela `gd_followup` | fila vem do GD; emite `LEMBRETE_ENVIADO`; nós do Chatwoot com chave escrita viram credencial |
+| [GD] Follow-ups de fechamento e da equipe ⚠ | `K878l6lnEK2T1CQv` | Follow-ups | a cada 30 min, seg-sex 8h-19h, sábado 8h-12h | fechamento 2, 5 e 10 dias depois da proposta; equipe 1 e 3 dias depois da pausa; IA escreve, pula ou espera | GD (`/followups`) | emite `LEMBRETE_ENVIADO` e `FOLLOWUP_PULADO` |
+| [GD] Aviso de orçamento atrasado ⚠ | `Skyd6akX2efFdB6l` | Follow-ups | a cada 30 min, 8h às 20h | avisa o Arthur de quem passou os dados há 12 h sem orçamento | GD | emite `AVISO_EQUIPE` |
+| [GD] Alerta de conexão do WhatsApp ⚠ | `kQtONRPjftBKqOyO` | Alertas e manutenção | a cada 5 min | avisa quando um número cai ou volta | nenhum | sem mudança |
+| [GD] Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | Alertas e manutenção | erro em fluxo ligado | avisa o Arthur no WhatsApp se houver número conectado, senão por e-mail; mesmo erro só a cada 2 h | n8n (dados estáticos) | sem mudança |
+| [GD] Alerta de saldo do OpenRouter ⚠ | `2ocOhTuaX7ZfVboQ` | Alertas e manutenção | de hora em hora | avisa o Arthur quando o saldo das IAs fica em US$ 0,50 ou menos | nenhum | repete 1 vez por dia até recarregar |
+| Reinicia instâncias do EvoAPI | `HRlP8QHCpKu2Pjax` | raiz, falta mover | agendado | reinicia instâncias da Evolution | nenhum | rever se ainda é preciso |
+| [GD] Prospecção condomínios: IA ⚠ | `riQhk18pIAxO4tDv` | Prospecção | webhook do Chatwoot (caixa 12) | IA da prospecção | Redis, `n8n_chat_histories` | fora do funil de leads por enquanto |
+| [GD] Prospecção condomínios: disparo ⚠ | `Kpw0d5XWrh8eDZsx` | Prospecção | a cada hora, seg-sex | 1 condomínio por hora | tabela `prospeccao_condominios` | fora do funil de leads por enquanto |
+| [GD] Formulário de nova obra | `sBjNpTeTo4nqfrsQ` | Grand Design, falta ir para Legado | formulário | dados da obra para o contrato | Drive | legado (Arthur, 13/11); desligar |
+| [GD] Botão power BI | `ReI1hTLrQ6wkpd6p` | Grand Design, falta ir para Legado | webhook | botão antigo | nenhum | legado (Arthur, 13/11); desligar |
+| logs | `nlPyOX4G5PIGF7NJ` | Grand Design, falta ir para Legado | webhook | registro antigo | n8n | desligar |
 
 ## Fora do ar
 
 | Fluxo | Id | Situação |
 |---|---|---|
-| [GD] Harness de teste do Edson | `BDezsssSO9vlSD69` | ferramenta de teste do prompt; manter |
-| [GD] Whisper | `RZ5BLr6wPXzTM88B` | desligado; arquivar |
-| [Igreen] Pré-atendimento whatsapp | `PO8iO6Pj4OT9WeHa` | outro cliente; tirar deste n8n |
+| [GD] Harness de teste do Edson | `BDezsssSO9vlSD69` | ferramenta de teste do prompt, na pasta Atendimento; manter |
+| [TMP] Relatório: conversas, Meta, anúncios | `kfCdjrVCMLv4YSpu`, `3pKmTtsqxFH00Fu1`, `w3dPLaJ3YuthXcX3` | pasta Relatórios; leitura para o relatório de campanha; somem quando o schema `dados` existir |
+| [Igreen] Pré-atendimento whatsapp | `PO8iO6Pj4OT9WeHa` | outro cliente, na pasta Igreen; tirar deste n8n |
 | My workflow 8, 9, 10, 10 copy | `SxFLgjyRgnwWqHMRNq_FI`, `ZRaVwRAfMb7i7syTS0MPz`, `GwthlPm6AcINTaE6`, `FBaSSP73mZGgPCbC` | rascunhos; arquivar |
-| [TMP] Relatório: conversas, Meta, anúncios | `kfCdjrVCMLv4YSpu`, `3pKmTtsqxFH00Fu1`, `w3dPLaJ3YuthXcX3` | leitura para o relatório de campanha; somem quando o schema `dados` existir |
+| [GD] Whisper | `RZ5BLr6wPXzTM88B` | arquivado em 13/11 |
 
 ## Fluxos novos do desenho
 
