@@ -68,6 +68,7 @@ function toInitialData(data: GetOrcamentoResult): InitialData {
       larguraMenor: data.parametros?.larguraMenor ?? null,
       comprimentoMaior: data.parametros?.comprimentoMaior ?? null,
       comprimentoMenor: data.parametros?.comprimentoMenor ?? null,
+      projeto: data.parametros?.projeto ?? null,
     },
     materiais: {
       madeiras: mapMat(data.materiais.madeiras),

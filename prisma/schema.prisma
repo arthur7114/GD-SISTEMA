@@ -238,6 +238,8 @@ model orcamento {
   cor_stain               String?       @db.VarChar(50)
   observacoes             String?       @db.Text
   excluido                Boolean       @default(false)
+  /// Estúdio: desenho da coberta (src/lib/estudio/motor.ts, tipo Projeto). Nulo na tela comum.
+  projeto                 Json?
   // Fornecedor (madeira) opcional do orçamento
   id_fornecedor           Int?
   fornecedor              fornecedores? @relation("FornecedorOrcamentos", fields: [id_fornecedor], references: [id], onDelete: SetNull)

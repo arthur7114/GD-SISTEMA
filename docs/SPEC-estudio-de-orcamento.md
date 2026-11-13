@@ -215,10 +215,21 @@ Pedido do Arthur depois do primeiro teste: a coberta real mistura apoios.
 
 A paridade cobre os 8 tipos de coberta e a mão francesa. O desenho da mão francesa é esquema: o encaixe da diagonal é suposição, a confirmar com a equipe.
 
+### Desenho gravado no orçamento (13/11/2026)
+
+| Item | Como ficou |
+|---|---|
+| Onde | coluna `orcamento.projeto` (JSON), nula em todo orçamento da tela comum |
+| O que grava | medidas, estrutura, apoios e parâmetros avançados fora do padrão |
+| Quando | em todo salvamento feito no estúdio: rascunho, proposta e cópia |
+| Reabrir | orçamento que tem desenho abre no estúdio, com o desenho e a lista salvos |
+| Segurança | o servidor confere o formato e guarda só os campos conhecidos; fora do formato, grava nulo |
+| Mínimo | dois apoios; a tela não deixa remover abaixo disso |
+
+Migração `20261113180000_orcamento_projeto`: uma coluna nova, sem mexer em dado existente. O deploy não migra: rodar `npx prisma migrate deploy` no banco antes de publicar.
+
 Ficou para a próxima etapa:
 
-- Gravar o `projeto` no banco. Hoje os parâmetros avançados valem para a lista calculada, mas não reabrem junto com o orçamento. Precisa de coluna nova e migração em produção.
-- Reabrir um orçamento no estúdio. Hoje ele reabre na tela de edição normal, com a lista intacta.
 - Clicar numa peça e destacar a linha dela na tabela.
 - Telha em chapa e seletor de telha em vista. Toda cerâmica usa 30%, então o caimento ficou como campo do Avançado.
 - Pontalete: o desenho mostra um apoio existente a 0,90 m abaixo do pranchão. É suposição, a confirmar com a equipe.
