@@ -18,6 +18,7 @@ import { listarAcrescimosObra } from "@/actions/obras/acrescimos"
 import { carregarSaldoQuitacao } from "@/services/ordem-servico/carregar-ordem-servico"
 import { ssrJSON } from "@/lib/ssrFetch"
 import { extractLogradouro } from "../lib/endereco-obra"
+import { conversaChatwootDoTelefone } from "@/services/leads/conversa-do-cliente"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -419,6 +420,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
   }
 
   const pedidosCompra = normalizePedidosCompra(dto)
+  const conversaChatwootId = await conversaChatwootDoTelefone((dto as any)?.cliente?.telefone)
 
   return (
     <ObrasPage
@@ -443,6 +445,7 @@ export default async function ObraViewPage({ params }: { params: Promise<{ id: s
       ordemServicoId={ordemServicoId}
       pedidosCompraInit={pedidosCompra}
       agendaInit={(dto as any)?.agenda ?? []}
+      conversaChatwootId={conversaChatwootId}
     />
   )
 }
