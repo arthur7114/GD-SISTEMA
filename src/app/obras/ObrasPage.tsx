@@ -135,6 +135,8 @@ type Props = {
   /** Equipe preferencial — vem pré-selecionada ao lançar obra (mode "new") */
   preferredEquipeId?: number | null
   agendaInit?: any[] // TODO: Define strict type if needed
+  /** Conversa do Chatwoot do cliente, para o atalho no card do cliente. */
+  conversaChatwootId?: number | null
   anexosInit?: {
     orcamento?: string | null
     proposta?: string | null
@@ -564,6 +566,7 @@ export default function ObrasPage({
   equipesList = [],
   preferredEquipeId = null,
   agendaInit = [],
+  conversaChatwootId = null,
   anexosInit,
   cidades = [],
 }: Props) {
@@ -1723,6 +1726,7 @@ export default function ObrasPage({
         savingStatus={salvandoStatus}
         efeitosFinalizacao={efeitosFinalizacao}
         cartaoPendente={cartaoPendente}
+        conversaChatwootId={conversaChatwootId}
       />
 
       <div className="mt-6">

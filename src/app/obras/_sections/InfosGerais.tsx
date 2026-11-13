@@ -43,6 +43,7 @@ import type { CobrancaCartao } from "@/services/ordem-servico/ordem-servico-dado
 import { composeEnderecoObra } from "../lib/endereco-obra"
 import type { EfeitosDaFinalizacao } from "../lib/finalizacao"
 import FinalizarObraDialog from "./FinalizarObraDialog"
+import ContatoClienteLinks from "@/components/contato/ContatoClienteLinks"
 
 type Option = { value: string; label: string }
 
@@ -62,6 +63,8 @@ type Props = {
   efeitosFinalizacao?: EfeitosDaFinalizacao
   /** Quitação no cartão ainda não passada: vira aviso forte no diálogo de finalizar. */
   cartaoPendente?: CobrancaCartao | null
+  /** Conversa do Chatwoot do cliente (achada pelo lead), para o atalho. */
+  conversaChatwootId?: number | null
 }
 
 // Tons das semânticas do guia (brand.md), com texto e fundo a 4,5:1 ou mais.
@@ -115,6 +118,7 @@ export default function InfosGerais({
   savingStatus = false,
   efeitosFinalizacao,
   cartaoPendente,
+  conversaChatwootId = null,
 }: Props) {
   const dims = useMemo(
     () => ({
@@ -542,6 +546,7 @@ export default function InfosGerais({
                     <div className="text-sm">{value.cliente?.telefone || "-"}</div>
                   </div>
                 </div>
+                <ContatoClienteLinks telefone={value.cliente?.telefone} conversaChatwootId={conversaChatwootId} />
               </div>
             </CardContent>
           </Card>
