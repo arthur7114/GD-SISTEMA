@@ -94,7 +94,8 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | `LEMBRETE_ENVIADO` | follow-ups | `dados.motivo`: `medidas`, `fechamento` ou `equipe` |
 | `FOLLOWUP_PULADO` | follow-ups | `dados.decisao`: `pular` ou `esperar` |
 | `OBRA_FECHADA` | GD, ao lançar obra | status vira `GANHO` |
-| `PERDIDO`, `AVALIACAO_IA` | ainda sem emissor | previstos no desenho |
+| `PERDIDO` | quem marcar a perda (API de eventos) | status vira `PERDIDO`; `dados.motivo` = nome do motivo, `dados.detalhe` = texto livre |
+| `AVALIACAO_IA` | ainda sem emissor | previsto no desenho |
 
 `chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO` e `OBRA_FECHADA` só o GD grava.
 
@@ -112,6 +113,23 @@ A etapa sai da linha do tempo; o kanban do Chatwoot só espelha. Regra em `src/s
 | Perdido | status `PERDIDO` |
 
 O fluxo do n8n só avança o card. Visita técnica e Visita Edson são colunas manuais entre Negociação e Fechado: a automação não tira o card de lá. Card em Perdido volta quando chega orçamento novo ou obra.
+
+## Motivos de perda
+
+Todo lead perdido leva um motivo da tabela `motivo_perda`. O motivo pertence a um grupo: o BANT mais o que ele não cobre. Vale o primeiro motivo que o cliente der.
+
+| Grupo | Motivos |
+|---|---|
+| Budget (dinheiro) | Acima do que esperava · Sem dinheiro agora |
+| Authority (quem decide) | Quem decide não aprovou |
+| Need (necessidade) | Era só orçamento · Desistiu da obra |
+| Timing (momento) | Adiou / sem previsão |
+| Contato | Sumiu / sem resposta |
+| Fora do perfil | Fora da área de atendimento · Não era cliente (curioso ou spam) · Serviço que a GD não faz |
+| Concorrência | Fechou com concorrente |
+| Outro | Outro |
+
+"Acima do que esperava" é falta de valor percebido (cabe outra opção ou mostrar o valor); "Sem dinheiro agora" é falta de caixa (cabe parcelar ou voltar depois). Motivo novo entra na tabela, sem migração; grupo novo pede migração.
 
 ## Onde cada coisa mora
 
