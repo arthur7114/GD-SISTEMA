@@ -49,9 +49,9 @@ assert.equal(chaveCidade("  Maracanaú "), "maracanau")
 assert.equal(chaveCidade("EUSÉBIO"), chaveCidade("Eusebio"))
 
 // Origem inicial.
-assert.equal(origemInicial({ temAnuncio: true, jaECliente: true }), "ANUNCIO")
-assert.equal(origemInicial({ temAnuncio: false, jaECliente: true }), "CLIENTE_ANTIGO")
-assert.equal(origemInicial({ temAnuncio: false, jaECliente: false }), "NAO_INFORMADA")
+assert.equal(origemInicial({ temAnuncio: true, jaTeveObra: true }), "ANUNCIO")
+assert.equal(origemInicial({ temAnuncio: false, jaTeveObra: true }), "CLIENTE_ANTIGO")
+assert.equal(origemInicial({ temAnuncio: false, jaTeveObra: false }), "NAO_INFORMADA")
 
 // Token.
 assert.equal(tokenValido("Bearer abc123", "abc123"), true)
