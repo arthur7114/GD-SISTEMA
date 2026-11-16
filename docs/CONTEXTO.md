@@ -58,13 +58,13 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
-| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 0,50 ou menos, repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
+| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 1,00 ou menos (era 0,50 até 16/11/2026), repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
 
 Regras comuns aos follow-ups ao cliente:
 
 - Só de segunda a sexta, das 8h às 19h, e no sábado, das 8h às 12h (Fortaleza); domingo não sai nada. Nunca em hora cheia: os fluxos rodam 5 vezes por hora em minutos quebrados, mandam poucos por rodada e esperam de 30 s a 5 min antes de cada envio. Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
 - A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo), `ESPERAR` (cliente avisou que responde depois; segura 48 h) ou `GD_DEVE` (a próxima ação é da GD; segura 48 h e entra na lista `gd_deve_resposta`). Nota interna no Chatwoot não serve: ninguém lê.
-- **Resumo do dia** (desde 16/11/2026, no mesmo fluxo `K878l6lnEK2T1CQv`): o único aviso de clientes que vai pro Arthur, às 11h52 e 17h52 seg-sex e 11h52 no sábado, pelo 5576. Três blocos, com nome e telefone e sem link: aguardando orçamento (rota de atrasados, desde 1 h), com proposta e a GD deve resposta (`GD_DEVE` de fechamento) e dúvida antes da medida (`GD_DEVE` de equipe). Grava `AVISO_EQUIPE` dos atrasados. Execução manual = ensaio.
+- **Resumo do dia** (desde 16/11/2026, no mesmo fluxo `K878l6lnEK2T1CQv`): o único aviso de clientes, pro Arthur e (desde 16/11/2026) também pro 3078, onde a equipe vê na caixa 11; às 11h52 e 17h52 seg-sex e 11h52 no sábado, pelo 5576. Três blocos, com nome e telefone e sem link: aguardando orçamento (rota de atrasados, desde 1 h), com proposta e a GD deve resposta (`GD_DEVE` de fechamento) e dúvida antes da medida (`GD_DEVE` de equipe). Grava `AVISO_EQUIPE` dos atrasados. Execução manual = ensaio e não vai pro 3078. O 5576 está na blocklist do Edson (Redis `gd_block_+558594115576` e `gd_block_+5585994115576`), então a IA não responde o resumo nem cria lead.
 - Texto que não termina em pontuação é tratado como cortado e não sai.
 - Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
 
