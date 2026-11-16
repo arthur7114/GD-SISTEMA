@@ -116,14 +116,14 @@ O fluxo do n8n só avança o card. Visita técnica e Visita Edson são colunas m
 
 ## Motivos de perda
 
-Todo lead perdido leva um motivo da tabela `motivo_perda`. O motivo pertence a um grupo: o BANT mais o que ele não cobre. Vale o primeiro motivo que o cliente der.
+Todo lead perdido leva um motivo da tabela `motivo_perda`. O motivo pertence a um grupo: o BANT, gravado em português (`DINHEIRO`, `DECISAO`, `NECESSIDADE`, `MOMENTO`), mais `CONTATO`, `FORA_DO_PERFIL`, `CONCORRENCIA` e `OUTRO`. Vale o primeiro motivo que o cliente der.
 
 | Grupo | Motivos |
 |---|---|
-| Budget (dinheiro) | Acima do que esperava · Sem dinheiro agora |
-| Authority (quem decide) | Quem decide não aprovou |
-| Need (necessidade) | Era só orçamento · Desistiu da obra |
-| Timing (momento) | Adiou / sem previsão |
+| Dinheiro (Budget) | Acima do que esperava · Sem dinheiro agora |
+| Decisão (Authority) | Quem decide não aprovou |
+| Necessidade (Need) | Era só orçamento · Desistiu da obra |
+| Momento (Timing) | Adiou / sem previsão |
 | Contato | Sumiu / sem resposta |
 | Fora do perfil | Fora da área de atendimento · Não era cliente (curioso ou spam) · Serviço que a GD não faz |
 | Concorrência | Fechou com concorrente |
