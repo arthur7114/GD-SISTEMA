@@ -135,10 +135,13 @@ export function chaveCidade(nome: string | null | undefined): string {
 
 export type OrigemInicial = "ANUNCIO" | "CLIENTE_ANTIGO" | "NAO_INFORMADA"
 
-/** Origem na criação: anúncio vence; sem anúncio, quem já é cliente é cliente antigo. */
-export function origemInicial(opts: { temAnuncio: boolean; jaECliente: boolean }): OrigemInicial {
+/**
+ * Origem na criação: anúncio vence; sem anúncio, cliente antigo é só quem já
+ * teve obra. Estar no cadastro não basta: quem só recebeu orçamento também está lá.
+ */
+export function origemInicial(opts: { temAnuncio: boolean; jaTeveObra: boolean }): OrigemInicial {
   if (opts.temAnuncio) return "ANUNCIO"
-  if (opts.jaECliente) return "CLIENTE_ANTIGO"
+  if (opts.jaTeveObra) return "CLIENTE_ANTIGO"
   return "NAO_INFORMADA"
 }
 
