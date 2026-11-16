@@ -33,7 +33,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
-| Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligado em 16/11/2026, a pedido) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
+| Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` (desligada em 16/11/2026) e disparo `Kpw0d5XWrh8eDZsx` (desligado em 16/11/2026, a pedido) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 
 ### 2. Motor de atendimento
 
