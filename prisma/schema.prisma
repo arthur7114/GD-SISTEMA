@@ -106,11 +106,11 @@ enum OrcamentoStatus {
   PERDIDO
 }
 
-/// Grupo do motivo de perda: o BANT em português (preço, decisão,
+/// Grupo do motivo de perda: o BANT em português (preço, autoridade,
 /// necessidade, momento) mais o que ele não cobre.
 enum GrupoPerda {
   PRECO
-  DECISAO
+  AUTORIDADE
   NECESSIDADE
   MOMENTO
   CONTATO
