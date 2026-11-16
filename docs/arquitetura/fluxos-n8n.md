@@ -37,7 +37,7 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 | [GD] Aviso de orçamento atrasado ⚠ | `Skyd6akX2efFdB6l` | Follow-ups | a cada 30 min, 8h às 20h | avisa o Arthur de quem passou os dados há 12 h sem orçamento | GD | emite `AVISO_EQUIPE` |
 | [GD] Alerta de conexão do WhatsApp ⚠ | `kQtONRPjftBKqOyO` | Alertas e manutenção | a cada 5 min | avisa quando um número cai ou volta | nenhum | sem mudança |
 | [GD] Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | Alertas e manutenção | erro em fluxo ligado | avisa o Arthur no WhatsApp se houver número conectado, senão por e-mail; mesmo erro só a cada 2 h | n8n (dados estáticos) | sem mudança |
-| [GD] Alerta de saldo do OpenRouter ⚠ | `2ocOhTuaX7ZfVboQ` | Alertas e manutenção | de hora em hora | avisa o Arthur quando o saldo das IAs fica em US$ 0,50 ou menos | nenhum | repete 1 vez por dia até recarregar |
+| [GD] Alerta de saldo do OpenRouter ⚠ | `2ocOhTuaX7ZfVboQ` | Alertas e manutenção | de hora em hora | avisa o Arthur quando o saldo das IAs fica em US$ 1,00 ou menos | nenhum | repete 1 vez por dia até recarregar |
 | Reinicia instâncias do EvoAPI | `HRlP8QHCpKu2Pjax` | raiz, falta mover | agendado | reinicia instâncias da Evolution | nenhum | rever se ainda é preciso |
 | [GD] Prospecção condomínios: IA ⚠ | `riQhk18pIAxO4tDv` | Prospecção | webhook do Chatwoot (caixa 12) | IA da prospecção | Redis, `n8n_chat_histories` | fora do funil de leads por enquanto |
 | [GD] Prospecção condomínios: disparo ⚠ | `Kpw0d5XWrh8eDZsx` | Prospecção | a cada hora, seg-sex | 1 condomínio por hora | tabela `prospeccao_condominios` | fora do funil de leads por enquanto |
