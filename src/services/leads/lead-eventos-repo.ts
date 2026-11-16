@@ -49,10 +49,27 @@ export async function gravarEvento(tx: Tx, e: NovoEvento): Promise<boolean> {
   if (novo) {
     await tx.lead.update({
       where: { id: e.lead_id },
-      data: { status: novo, ...(novo === "PERDIDO" ? { perdido_em: e.ocorrido_em } : {}) },
+      data: { status: novo, ...(novo === "PERDIDO" ? await dadosDaPerda(tx, e) : {}) },
     })
   }
   return true
+}
+
+/**
+ * Data e motivo da perda. O motivo vem pelo nome em `dados.motivo` (lista em
+ * `motivo_perda`); nome que não existe na lista grava a perda sem motivo.
+ */
+async function dadosDaPerda(tx: Tx, e: NovoEvento): Promise<Prisma.leadUncheckedUpdateInput> {
+  const nome = typeof e.dados?.motivo === "string" ? e.dados.motivo.trim() : ""
+  const detalhe = typeof e.dados?.detalhe === "string" ? e.dados.detalhe.trim() : ""
+  const motivo = nome
+    ? await tx.motivo_perda.findFirst({ where: { nome, ativo: true }, select: { id: true } })
+    : null
+  return {
+    perdido_em: e.ocorrido_em,
+    ...(motivo ? { motivo_perda_id: motivo.id } : {}),
+    ...(detalhe ? { motivo_perda_detalhe: detalhe } : {}),
+  }
 }
 
 export type ResultadoEvento =

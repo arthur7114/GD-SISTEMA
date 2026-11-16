@@ -42,7 +42,8 @@
     "test:estudio-paridade": "tsx scripts/test-estudio-paridade.ts",
     "test:lead-eventos": "tsx scripts/test-lead-eventos.ts",
     "test:funil": "tsx scripts/test-funil.ts",
-    "test:followups": "tsx scripts/test-followups.ts"
+    "test:followups": "tsx scripts/test-followups.ts",
+    "test:perda": "tsx scripts/test-perda.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.962.0",

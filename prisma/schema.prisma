@@ -106,10 +106,24 @@ enum OrcamentoStatus {
   PERDIDO
 }
 
+/// Grupo do motivo de perda: o BANT (dinheiro, quem decide, necessidade,
+/// momento) mais o que ele não cobre.
+enum GrupoPerda {
+  BUDGET
+  AUTHORITY
+  NEED
+  TIMING
+  CONTATO
+  FORA_DO_PERFIL
+  CONCORRENCIA
+  OUTRO
+}
+
 /// Lista fechada de motivos de perda, editável sem migração.
 model motivo_perda {
   id         Int         @id @default(autoincrement())
   nome       String      @unique @db.VarChar(80)
+  grupo      GrupoPerda  @default(OUTRO)
   ordem      Int         @default(0)
   ativo      Boolean     @default(true)
   leads      lead[]
