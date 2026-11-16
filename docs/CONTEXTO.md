@@ -53,7 +53,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Follow-up das medidas | `ytJLKEhIvprbHTj5` | 3, 18 e 72 h de silêncio, antes dos dados | cliente | Redis `gd_lead_*` | `LEMBRETE_ENVIADO` motivo `medidas` |
 | Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente; quando a IA diz `ESPERAR`, o Arthur, pelo 5576 | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
 | Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
-| Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | dados coletados há 12 h sem orçamento | Arthur, pelo 5576 | `GET /api/integracoes/leads/orcamentos-atrasados` | `AVISO_EQUIPE` |
+| Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | desligado em 16/11/2026: virou o 1º bloco do resumo do dia | | `GET /api/integracoes/leads/orcamentos-atrasados` | |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
 | Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 0,50 ou menos, repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
@@ -61,7 +61,8 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 Regras comuns aos follow-ups ao cliente:
 
 - Só de segunda a sexta, das 8h às 19h, e no sábado, das 8h às 12h (Fortaleza); domingo não sai nada. Nunca em hora cheia: os fluxos rodam 5 vezes por hora em minutos quebrados, mandam poucos por rodada e esperam de 30 s a 5 min antes de cada envio. Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
-- A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo) ou `ESPERAR` (segura 48 h; usado quando a próxima ação é da GD). Cada `ESPERAR` vai numa lista "GD deve resposta" para o WhatsApp do Arthur, com o link da conversa. Nota interna no Chatwoot não serve: ninguém lê.
+- A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo), `ESPERAR` (cliente avisou que responde depois; segura 48 h) ou `GD_DEVE` (a próxima ação é da GD; segura 48 h e entra na lista `gd_deve_resposta`). Nota interna no Chatwoot não serve: ninguém lê.
+- **Resumo do dia** (desde 16/11/2026, no mesmo fluxo `K878l6lnEK2T1CQv`): o único aviso de clientes que vai pro Arthur, às 11h52 e 17h52 seg-sex e 11h52 no sábado, pelo 5576. Três blocos, com nome e telefone e sem link: aguardando orçamento (rota de atrasados, desde 1 h), com proposta e a GD deve resposta (`GD_DEVE` de fechamento) e dúvida antes da medida (`GD_DEVE` de equipe). Grava `AVISO_EQUIPE` dos atrasados. Execução manual = ensaio.
 - Texto que não termina em pontuação é tratado como cortado e não sai.
 - Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
 
@@ -85,7 +86,7 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | `CLIENTE_RESPONDEU` | IA | mede efeito dos lembretes |
 | `DADOS_COLETADOS` | IA | lead pronto para orçar; começa o relógio de 12 h |
 | `IA_PAUSADA` | IA | equipe assumiu; começa o follow-up da equipe |
-| `AVISO_EQUIPE` | aviso de orçamento atrasado | evita avisar de novo em 24 h |
+| `AVISO_EQUIPE` | resumo do dia (bloco aguardando orçamento) | marca que o Arthur foi avisado |
 | `ORCAMENTO_CRIADO` | GD, ao salvar orçamento | para o relógio de 12 h; status vira `ORCAMENTO` |
 | `PROPOSTA_ENVIADA` | pós-orçamento | começa o follow-up de fechamento |
 | `LEMBRETE_ENVIADO` | follow-ups | `dados.motivo`: `medidas`, `fechamento` ou `equipe` |

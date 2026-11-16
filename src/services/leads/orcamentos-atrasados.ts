@@ -7,6 +7,7 @@ export type OrcamentoAtrasado = {
   lead_id: number
   conversation_id: number | null
   nome: string | null
+  telefone: string
   bairro: string | null
   cidade: string | null
   dados_em: Date
@@ -39,6 +40,7 @@ export async function orcamentosAtrasados(op: OpcoesAtraso = OPCOES_PADRAO): Pro
     SELECT l.id AS lead_id,
            l.chatwoot_conversation_id AS conversation_id,
            l.nome,
+           l.telefone,
            l.bairro,
            c.nome AS cidade,
            d.dados_em,
