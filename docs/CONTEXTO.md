@@ -54,6 +54,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente; quando a IA diz `ESPERAR`, o Arthur, pelo 5576 | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
 | Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
 | Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | desligado em 16/11/2026: virou o 1º bloco do resumo do dia | | `GET /api/integracoes/leads/orcamentos-atrasados` | |
+| Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
 | Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 0,50 ou menos, repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
@@ -75,7 +76,7 @@ Regras comuns aos follow-ups ao cliente:
 | Obras | obra, contrato, OS, financeiro | contrato pelo Apps Script; OS é PDF do próprio sistema |
 | Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN` |
 
-Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gravação em `lead-eventos-repo.ts`, regra dos follow-ups em `followups.ts`, fila do aviso em `orcamentos-atrasados.ts`.
+Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gravação em `lead-eventos-repo.ts`, regra dos follow-ups em `followups.ts`, fila do aviso em `orcamentos-atrasados.ts`, etapa do funil em `funil.ts`.
 
 ## Linha do tempo do lead
 
@@ -95,6 +96,21 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | `PERDIDO`, `AVALIACAO_IA` | ainda sem emissor | previstos no desenho |
 
 `chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO` e `OBRA_FECHADA` só o GD grava.
+
+## Funil padrão
+
+A etapa sai da linha do tempo; o kanban do Chatwoot só espelha. Regra em `src/services/leads/funil.ts`.
+
+| Etapa (coluna) | Quando o lead está nela |
+|---|---|
+| Lead / medidas | nada abaixo aconteceu |
+| Aguardando orçamento | `DADOS_COLETADOS` ou `IA_PAUSADA` |
+| Proposta recebida | `ORCAMENTO_CRIADO` ou `PROPOSTA_ENVIADA` |
+| Negociação | `CLIENTE_RESPONDEU` depois da primeira proposta |
+| Fechado | `OBRA_FECHADA` ou status `GANHO` |
+| Perdido | status `PERDIDO` |
+
+O fluxo do n8n só avança o card. Visita técnica e Visita Edson são colunas manuais entre Negociação e Fechado: a automação não tira o card de lá. Card em Perdido volta quando chega orçamento novo ou obra.
 
 ## Onde cada coisa mora
 
