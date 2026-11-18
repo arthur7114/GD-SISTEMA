@@ -10,7 +10,7 @@ description: Use para lançar ou corrigir contas a pagar e a receber no Grandesi
 1. **Tipo:** despesa = `pagar`; receita = `receber`.
 2. **Cadastros** com `buscar_cadastro`:
    - `categoria`: use só uma que tenha `serve_conta_pagar` (ou `serve_conta_receber`) verdadeiro. Se o usuário não disser a categoria, sugira a mais provável pelo nome e confirme.
-   - `fornecedor` (conta a pagar) ou `cliente` (conta a receber).
+   - `fornecedor` (conta a pagar) ou `cliente` (conta a receber). Fornecedor que não existe se cadastra com `cadastrar_fornecedor` (nome e tipo); veja abaixo.
    - `centro_custo`, quando a despesa é de uma obra. Os centros de custo ligados a obras trazem `obra_id`.
 3. **Datas:** `data_emissao` é a do documento (ou hoje). `data_vencimento` é o vencimento; com parcelas, é o da primeira.
 4. **Parcelas:** `parcelas: N` divide o **valor total** em N parcelas mensais. Diga na prévia quanto fica cada parcela e as datas.
@@ -19,7 +19,7 @@ description: Use para lançar ou corrigir contas a pagar e a receber no Grandesi
 
 ### De um documento (boleto, NF, fatura)
 
-Leia beneficiário, CNPJ, valor, vencimento, número do documento e competência. Procure o fornecedor pelo nome e, se não achar, pelo começo do nome. Se o fornecedor não existir, diga que precisa ser cadastrado no sistema: esse cadastro não é feito pelo conector.
+Leia beneficiário, CNPJ, valor, vencimento, número do documento e competência. Procure o fornecedor pelo nome e, se não achar, pelo começo do nome. Se o fornecedor não existir, cadastre com `cadastrar_fornecedor`: nome como aparece no documento e o tipo, que é o ramo da empresa (madeira, telha, andaime, material, mão de obra, comissão, serviço, tecnologia, marketing, financeiro ou outro). O tipo não é a categoria financeira; a categoria continua sendo escolhida na conta. Se a prévia trouxer nomes parecidos, confirme com o usuário antes. Cliente novo ainda não se cadastra pelo conector.
 
 Depois de lançar, ofereça anexar o boleto ou a NF com `anexar_arquivo`.
 
