@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Toaster, toast } from "sonner"
+import { toast } from "sonner"
 import {
   Dialog,
   DialogContent,
@@ -47,16 +47,13 @@ import {
   Pencil,
   Trash2,
   Package,
-  TreePine,
   Home,
   Truck,
   Users,
   Search,
-  ChevronRight,
   ArrowLeft,
   X,
   Loader2,
-  Construction,
   MapPin
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -67,6 +64,14 @@ import {
   FornecedorDTO, MaterialDTO, ComponenteDTO
 } from "@/services/api/cadastros"
 import { ConfigurationPageIntro } from "@/components/configuracoes/ConfigurationChrome"
+import {
+  normalizarTipoFornecedor,
+  rotuloTipoFornecedor,
+  tipoTemCatalogo,
+  TIPOS_FORNECEDOR,
+} from "@/lib/fornecedores/tipos"
+import { FornecedoresTab } from "./_components/FornecedoresTab"
+import { iconeTipoFornecedor } from "./_components/fornecedor-tipo-ui"
 import {
   operationalListPageBackgroundClass,
   operationalListPrimaryButtonClass,
@@ -199,34 +204,7 @@ export default function CadastrosPage() {
     loadData()
   }, [loadData])
 
-  const getTipoFornecedorLabel = (tipo?: string | null) => {
-    switch (tipo?.toLowerCase()) {
-      case "madeira": return "Madeira"
-      case "telha": return "Telha"
-      case "material": return "Material"
-      case "materiais": return "Materiais"
-      case "andaime": return "Andaime"
-      default: return "Material"
-    }
-  }
-
-  const getTipoFornecedorIcon = (tipo?: string | null) => {
-    switch (tipo?.toLowerCase()) {
-      case "madeira": return TreePine
-      case "telha": return Home
-      case "andaime": return Construction
-      default: return Package
-    }
-  }
-
-  const getTipoFornecedorColor = (tipo?: string | null) => {
-    switch (tipo?.toLowerCase()) {
-      case "madeira": return "bg-green-100 text-green-800 border-green-300"
-      case "telha": return "bg-orange-100 text-orange-800 border-orange-300"
-      case "andaime": return "bg-yellow-100 text-yellow-800 border-yellow-300"
-      default: return "bg-blue-100 text-blue-800 border-blue-300"
-    }
-  }
+  const getTipoFornecedorLabel = (tipo?: string | null) => rotuloTipoFornecedor(tipo)
 
   // Get filtered data based on current view
   const getFilteredData = () => {
@@ -276,8 +254,7 @@ export default function CadastrosPage() {
     // Populate form
     if (type === "fornecedor") {
       // Normalize tipo to lowercase since DB stores in uppercase
-      const tipoNormalized = item.tipo?.toLowerCase() || "material"
-      setFormData({ nome: item.nome || "", tipo: tipoNormalized })
+      setFormData({ nome: item.nome || "", tipo: normalizarTipoFornecedor(item.tipo) ?? "" })
     } else if (type === "material" || type === "madeira" || type === "telha" || type === "andaime") {
       setFormData({
         nome: item.descricao || "",
@@ -323,11 +300,15 @@ export default function CadastrosPage() {
       setProcessing(true)
 
       if (modalType === "fornecedor") {
+        if (!formData.nome?.trim() || !formData.tipo) {
+          toast.error("Informe o nome e o tipo do fornecedor")
+          return
+        }
         if (editingItem) {
           await updateFornecedor(editingItem.id, { nome: formData.nome, tipo: formData.tipo })
           toast.success("Fornecedor atualizado!")
         } else {
-          await createFornecedor({ nome: formData.nome, tipo: formData.tipo || "material" })
+          await createFornecedor({ nome: formData.nome, tipo: formData.tipo })
           toast.success("Fornecedor criado!")
         }
         await loadFornecedores()
@@ -422,8 +403,8 @@ export default function CadastrosPage() {
       setModalOpen(false)
       setFormData({})
       setEditingItem(null)
-    } catch {
-      toast.error("Erro ao salvar")
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : "Erro ao salvar")
     } finally {
       setProcessing(false)
     }
@@ -492,8 +473,7 @@ export default function CadastrosPage() {
 
   const handleFornecedorClick = (fornecedor: FornecedorDTO) => {
     // Fornecedores de madeira e andaime podem ser expandidos
-    const t = fornecedor.tipo?.toLowerCase()
-    if (t !== "madeira" && t !== "andaime") return
+    if (!tipoTemCatalogo(fornecedor.tipo)) return
     setSelectedFornecedor(fornecedor)
     setSearchTerm("")
   }
@@ -515,7 +495,6 @@ export default function CadastrosPage() {
     <PageLayout
       pageBackground={operationalListPageBackgroundClass}
     >
-      <Toaster richColors />
 
       <div className="space-y-6">
         <ConfigurationPageIntro
@@ -542,7 +521,7 @@ export default function CadastrosPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <CardTitle className="text-xl">{selectedFornecedor.nome}</CardTitle>
-                      <Badge className={getTipoFornecedorColor(selectedFornecedor.tipo)}>
+                      <Badge variant="outline" className="border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]">
                         {getTipoFornecedorLabel(selectedFornecedor.tipo)}
                       </Badge>
                     </div>
@@ -644,38 +623,38 @@ export default function CadastrosPage() {
         ) : (
           // Main Tabs View
           <Tabs value={activeCategory} onValueChange={(v) => setActiveCategory(v as Category)}>
-            <TabsList className={cn(operationalListShellClass, "grid w-full grid-cols-3 sm:grid-cols-6 h-auto gap-1 p-1")}>
-              <TabsTrigger value="fornecedores" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+            <TabsList className={cn(operationalListShellClass, "flex w-full flex-wrap justify-start h-auto gap-1 p-1")}>
+              <TabsTrigger value="fornecedores" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <Truck className="w-4 h-4" />
                 <span className="hidden lg:inline">Fornecedores</span>
                 <span className="lg:hidden">Forn.</span>
                 <Badge variant="secondary" className="text-xs ml-1 bg-muted text-muted-foreground">{fornecedores.length}</Badge>
               </TabsTrigger>
-              <TabsTrigger value="materiais" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+              <TabsTrigger value="materiais" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <Package className="w-4 h-4" />
                 <span className="hidden lg:inline">Materiais</span>
                 <span className="lg:hidden">Mat.</span>
                 <Badge variant="secondary" className="text-xs ml-1 bg-muted text-muted-foreground">{materiais.filter(m => m.tipo === 'geral' || !m.tipo).length}</Badge>
               </TabsTrigger>
-              <TabsTrigger value="telhas" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+              <TabsTrigger value="telhas" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <Home className="w-4 h-4" />
                 <span className="hidden lg:inline">Telhas</span>
                 <span className="lg:hidden">Tel.</span>
                 <Badge variant="secondary" className="text-xs ml-1 bg-muted text-muted-foreground">{materiais.filter(m => m.tipo?.toLowerCase() === 'telha').length}</Badge>
               </TabsTrigger>
-              <TabsTrigger value="componentes" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+              <TabsTrigger value="componentes" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <Package className="w-4 h-4" />
                 <span className="hidden lg:inline">Componentes</span>
                 <span className="lg:hidden">Comp.</span>
                 <Badge variant="secondary" className="text-xs ml-1 bg-muted text-muted-foreground">{componentes.length}</Badge>
               </TabsTrigger>
-              <TabsTrigger value="equipes" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+              <TabsTrigger value="equipes" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <Users className="w-4 h-4" />
                 <span className="hidden lg:inline">Equipes</span>
                 <span className="lg:hidden">Eqp.</span>
                 <Badge variant="secondary" className="text-xs ml-1 bg-muted text-muted-foreground">{equipes.length}</Badge>
               </TabsTrigger>
-              <TabsTrigger value="cidades" className="gap-2 data-[state=active]:bg-background data-[state=active]:text-foreground">
+              <TabsTrigger value="cidades" className="flex-none gap-2 px-3 py-1.5 data-[state=active]:bg-[#faf3e0] data-[state=active]:text-[#2c201b] data-[state=active]:shadow-none">
                 <MapPin className="w-4 h-4" />
                 <span className="hidden lg:inline">Cidades</span>
                 <span className="lg:hidden">Cid.</span>
@@ -684,127 +663,18 @@ export default function CadastrosPage() {
             </TabsList>
 
             {/* Fornecedores Tab */}
-            <TabsContent value="fornecedores" className="space-y-4 mt-4">
-              <Card className="bg-card border-border">
-                <CardHeader className="border-b border-border">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="relative flex-1 max-w-md">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input
-                        placeholder="Buscar fornecedor..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-10"
-                      />
-                    </div>
-                    <Button onClick={() => openAddModal('fornecedor')} className={cn(operationalListPrimaryButtonClass, "h-10 px-4")}>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Novo Fornecedor
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/50 hover:bg-muted/50">
-                        <TableHead className="px-4 py-3 font-semibold text-muted-foreground">Nome</TableHead>
-                        <TableHead className="px-4 py-3 font-semibold text-muted-foreground">Tipo</TableHead>
-                        <TableHead className="text-right px-4 py-3 font-semibold text-muted-foreground w-24">Ações</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {loading ? (
-                        <TableRow>
-                          <TableCell colSpan={3} className="px-4 py-12 text-center">
-                            <Loader2 className="w-8 h-8 mx-auto animate-spin text-muted-foreground" />
-                          </TableCell>
-                        </TableRow>
-                      ) : filteredData.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={3} className="px-4 py-12 text-center">
-                            <div className="text-muted-foreground">
-                              <Truck className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                              <p className="font-medium">Nenhum fornecedor encontrado</p>
-                              <p className="text-sm mt-1">Adicione um novo fornecedor</p>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        filteredData.map((item) => {
-                          const fornecedor = item as FornecedorDTO
-                          const Icon = getTipoFornecedorIcon(fornecedor.tipo)
-                          const isClickable = fornecedor.tipo?.toLowerCase() === "madeira" || fornecedor.tipo?.toLowerCase() === "andaime"
-                          const productCount = materiais.filter(m => m.fornecedorId === fornecedor.id).length
-
-                          return (
-                            <TableRow
-                              key={fornecedor.id}
-                              onClick={() => isClickable && handleFornecedorClick(fornecedor)}
-                              className={cn(
-                                "hover:bg-muted/30 transition-colors",
-                                isClickable ? "cursor-pointer" : ""
-                              )}
-                            >
-                              <TableCell className="px-4 py-3">
-                                <div className="flex items-center gap-3">
-                                  <span className="font-medium">{fornecedor.nome}</span>
-                                  {isClickable && (
-                                    <Badge variant="outline" className="text-xs">
-                                      {productCount} itens
-                                    </Badge>
-                                  )}
-                                </div>
-                              </TableCell>
-                              <TableCell className="px-4 py-3">
-                                <Badge className={cn("text-xs gap-1", getTipoFornecedorColor(fornecedor.tipo))}>
-                                  <Icon className="w-3 h-3" />
-                                  {getTipoFornecedorLabel(fornecedor.tipo)}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="px-4 py-3 text-right">
-                                <div className="flex items-center justify-end gap-1">
-                                  {isClickable && (
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        handleFornecedorClick(fornecedor)
-                                      }}
-                                      className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                                      aria-label="Ver produtos"
-                                    >
-                                      <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      openEditModal("fornecedor", fornecedor)
-                                    }}
-                                    className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                                    aria-label="Editar"
-                                  >
-                                    <Pencil className="w-4 h-4" />
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      openDeleteDialog("fornecedor", fornecedor)
-                                    }}
-                                    className="p-1.5 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10 transition-colors"
-                                    aria-label="Excluir"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          )
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
+            <TabsContent value="fornecedores" className="mt-4">
+              <FornecedoresTab
+                fornecedores={fornecedores}
+                materiais={materiais}
+                loading={loading}
+                searchTerm={searchTerm}
+                onSearchChange={setSearchTerm}
+                onAdd={() => openAddModal("fornecedor")}
+                onOpen={handleFornecedorClick}
+                onEdit={(f) => openEditModal("fornecedor", f)}
+                onDelete={(f) => openDeleteDialog("fornecedor", f)}
+              />
             </TabsContent>
 
             {/* Materiais Tab */}
@@ -1326,39 +1196,30 @@ export default function CadastrosPage() {
                 <div className="space-y-2">
                   <Label htmlFor="tipo">Tipo</Label>
                   <Select
-                    value={formData.tipo || "material"}
+                    value={formData.tipo || undefined}
                     onValueChange={(value) => setFormData({ ...formData, tipo: value })}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o tipo" />
+                    <SelectTrigger id="tipo" className="w-full">
+                      <SelectValue placeholder="De que é esse fornecedor?" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="madeira">
-                        <div className="flex items-center gap-2">
-                          <TreePine className="w-4 h-4" />
-                          Madeira
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="telha">
-                        <div className="flex items-center gap-2">
-                          <Home className="w-4 h-4" />
-                          Telha
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="material">
-                        <div className="flex items-center gap-2">
-                          <Package className="w-4 h-4" />
-                          Material
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="andaime">
-                        <div className="flex items-center gap-2">
-                          <Construction className="w-4 h-4" />
-                          Andaime
-                        </div>
-                      </SelectItem>
+                      {TIPOS_FORNECEDOR.map((t) => {
+                        const Icone = iconeTipoFornecedor(t.value)
+                        return (
+                          <SelectItem key={t.value} value={t.value}>
+                            <div className="flex items-center gap-2">
+                              <Icone className="w-4 h-4 text-muted-foreground" />
+                              {t.label}
+                            </div>
+                          </SelectItem>
+                        )
+                      })}
                     </SelectContent>
                   </Select>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    O tipo é o ramo do fornecedor. A categoria financeira (onde o gasto entra no resultado)
+                    continua sendo escolhida em cada conta a pagar. Madeira e andaime abrem catálogo de preços.
+                  </p>
                 </div>
               </>
             )}

@@ -24,7 +24,7 @@ O Grandesign é o sistema de gestão da Grand Design (obras de pergolado, telhad
 
 ## Regras que valem para tudo
 
-1. **Ache os ids antes.** Fornecedor, cliente, categoria, centro de custo, conta bancária e obra saem de `buscar_cadastro`. Nunca invente um id. Se vier mais de um resultado parecido, pergunte qual é.
+1. **Ache os ids antes.** Fornecedor, cliente, categoria, centro de custo, conta bancária e obra saem de `buscar_cadastro`. Nunca invente um id. Fornecedor que não existe se cadastra com `cadastrar_fornecedor`. Se vier mais de um resultado parecido, pergunte qual é.
 2. **Gravação em duas etapas.** Toda ferramenta que grava (menos `anexar_arquivo`) responde primeiro com `status: "PREVIA"` e um código em `confirmacao`.
    - Mostre a prévia ao usuário em linguagem simples (valor em R$, data em DD/MM/AAAA, nomes em vez de ids).
    - Só depois do "pode" do usuário chame de novo com **exatamente os mesmos argumentos** e o código em `confirmacao`. A resposta vem com `status: "GRAVADO"`.
