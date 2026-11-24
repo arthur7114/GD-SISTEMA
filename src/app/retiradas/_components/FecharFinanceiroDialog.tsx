@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Textarea } from "@/components/ui/textarea"
-import { operationalListMutedButtonClass, operationalListPrimaryButtonClass } from "@/components/ui/operational-list-styles"
+import { operationalListMutedButtonClass } from "@/components/ui/operational-list-styles"
 import { carregarFechamento, fecharFinanceiro, reabrirFechamento } from "@/actions/retiradas/retiradas"
 import { formatDateOnlyPtBr } from "@/lib/date-only"
 import { calcularSaldoObra, formatarReais, reaisParaCentavos } from "@/lib/retiradas/calculo"
 import type { DetalheFechamento } from "@/lib/retiradas/dados"
 import { cn } from "@/lib/utils"
+
+import { botaoPrimario, numero, vermelho } from "./estilos"
 
 type Props = { obraId: number; onFechar: () => void; onConcluido: () => void }
 
@@ -103,7 +105,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
           <div className="space-y-4 py-6">
             <DialogTitle className="text-lg font-semibold text-[#2c201b]">Não deu para abrir</DialogTitle>
             <p className="text-sm text-[#6f6556]">{estado.mensagem}</p>
-            <Button className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg")} onClick={() => setTentativa((t) => t + 1)}>
+            <Button className={cn(botaoPrimario, "h-10 rounded-lg")} onClick={() => setTentativa((t) => t + 1)}>
               Tentar de novo
             </Button>
           </div>
@@ -113,10 +115,10 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
           <div className="space-y-4 py-4">
             <DialogTitle className="text-lg font-semibold text-[#2c201b]">Obra fechada</DialogTitle>
             <p className="text-sm text-[#2c201b]">
-              <span className="font-mono font-semibold">{formatarReais(estado.liberadoC)}</span> liberado para retirada.
+              <span className={cn(numero, "font-semibold")}>{formatarReais(estado.liberadoC)}</span> liberado para retirada.
             </p>
             <DialogFooter>
-              <Button className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg")} onClick={onFechar}>
+              <Button className={cn(botaoPrimario, "h-10 rounded-lg")} onClick={onFechar}>
                 Ir para retiradas
               </Button>
             </DialogFooter>
@@ -127,7 +129,9 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
           (() => {
             const d = estado.detalhe
             // Prévia ao vivo; o servidor recalcula ao fechar.
-            const previa = calcularSaldoObra({ ...d.numeros, ajustesC: reservaC + impostoC })
+            // Obra já fechada usa os ajustes gravados; aberta, os digitados agora.
+            const ajustesC = d.fechada && d.fechamento ? d.fechamento.reservaC + d.fechamento.impostoC : reservaC + impostoC
+            const previa = calcularSaldoObra({ ...d.numeros, ajustesC })
             const podeFechar = d.finalizada && !d.fechada
             return (
               <>
@@ -144,20 +148,37 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                   </DialogDescription>
                 </DialogHeader>
 
-                {/* Resumo */}
-                <section className="grid grid-cols-2 gap-3 rounded-xl border border-[#ece6db] bg-[#faf8f3] p-4 sm:grid-cols-4">
-                  <Numero rotulo="Recebido" valor={d.numeros.recebidoC} />
-                  <Numero rotulo="Pago" valor={d.numeros.pagoC} />
-                  <Numero rotulo="Lucro da obra" valor={previa.lucroC} forte />
-                  <Numero
-                    rotulo="Previsto no orçamento"
-                    valor={d.lucroPrevistoC}
-                    rodape={
-                      <Link href={`/obras/${d.obraId}/orcado-vs-realizado`} className="underline underline-offset-2">
-                        Ver previsto × realizado
-                      </Link>
-                    }
-                  />
+                {/* A conta inteira, do recebido ao liberado */}
+                <section className="rounded-xl border border-[#ece6db] bg-[#faf8f3] px-4 py-2">
+                  <dl className="text-sm">
+                    <Parcela rotulo="Recebido" valor={d.numeros.recebidoC} sinal="+" />
+                    {d.numeros.aReceberAbertoC > 0 && (
+                      <Parcela rotulo="A receber" valor={d.numeros.aReceberAbertoC} sinal="+" />
+                    )}
+                    <Parcela rotulo="Pago" valor={d.numeros.pagoC} sinal="−" />
+                    {d.numeros.aPagarAbertoC > 0 && <Parcela rotulo="A pagar" valor={d.numeros.aPagarAbertoC} sinal="−" />}
+                    {ajustesC > 0 && <Parcela rotulo="Reserva e imposto" valor={ajustesC} sinal="−" />}
+                    <Parcela rotulo="Lucro da obra" valor={previa.lucroC} total />
+                    {(previa.travadoC > 0 || previa.retiradoC > 0) && (
+                      <>
+                        {previa.travadoC > 0 && (
+                          <Parcela rotulo="Travado até receber" valor={previa.travadoC} sinal="−" />
+                        )}
+                        {previa.retiradoC > 0 && <Parcela rotulo="Já retirado" valor={previa.retiradoC} sinal="−" />}
+                        <Parcela rotulo="Liberado para retirar" valor={previa.liberadoC} total />
+                      </>
+                    )}
+                  </dl>
+                  <p className="border-t border-[#ece6db] py-2 text-xs text-[#6f6556]">
+                    Previsto no orçamento:{" "}
+                    <span className={cn(numero, "text-[#2c201b]")}>
+                      {d.lucroPrevistoC == null ? "sem previsto" : formatarReais(d.lucroPrevistoC)}
+                    </span>
+                    {" · "}
+                    <Link href={`/obras/${d.obraId}/orcado-vs-realizado`} className="font-medium text-[#393316] underline underline-offset-2">
+                      Ver previsto × realizado
+                    </Link>
+                  </p>
                 </section>
 
                 {/* Alertas */}
@@ -173,7 +194,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                             : "border-amber-200 bg-amber-50 text-amber-900"
                         )}
                       >
-                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         <span>
                           {a.texto}{" "}
                           {a.href && (
@@ -197,7 +218,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                       <ListaContas titulo="A pagar" tipo="pagar" contas={d.contasPagar} />
                       <ListaContas titulo="A receber" tipo="receber" contas={d.contasReceber} />
                       <p className="text-xs text-[#6f6556]">
-                        {d.contasPagar.length > 0 && "Contas a pagar já saem do lucro. "}
+                        {d.contasPagar.length > 0 && "As contas a pagar já estão descontadas do lucro. "}
                         {d.contasReceber.length > 0 &&
                           `${formatarReais(previa.travadoC)} fica travado até as contas a receber entrarem; depois é liberado sozinho.`}
                       </p>
@@ -229,8 +250,13 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                           placeholder="Ex.: garantia de 3 meses"
                           className="bg-white"
                           aria-invalid={faltaMotivo}
+                          aria-describedby={faltaMotivo ? "erro-motivo" : undefined}
                         />
-                        {faltaMotivo && <span className="text-xs text-[#8f3f37]">Diga o motivo da reserva ou do imposto.</span>}
+                        {faltaMotivo && (
+                          <span id="erro-motivo" className={cn("text-xs", vermelho)}>
+                            Diga o motivo da reserva ou do imposto.
+                          </span>
+                        )}
                       </label>
                     )}
                   </section>
@@ -246,7 +272,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                   <section className="space-y-2 rounded-xl border border-[#ece6db] bg-[#faf8f3] p-4 text-sm">
                     <p className="text-[#2c201b]">
                       Fechada em {formatDateOnlyPtBr(d.fechamento.fechadoEm)}. Liberado agora:{" "}
-                      <span className="font-mono font-semibold">{formatarReais(d.saldo.disponivelC)}</span>
+                      <span className={cn(numero, "font-semibold")}>{formatarReais(d.saldo.disponivelC)}</span>
                     </p>
                     {(d.fechamento.reservaC > 0 || d.fechamento.impostoC > 0) && (
                       <p className="text-[#6f6556]">
@@ -257,6 +283,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                     {reabrindo ? (
                       <div className="space-y-2 pt-2">
                         <Textarea
+                          aria-label="Motivo para reabrir"
                           value={motivoReabrir}
                           onChange={(e) => setMotivoReabrir(e.target.value)}
                           maxLength={500}
@@ -280,7 +307,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                     ) : (
                       <button
                         type="button"
-                        className="text-xs font-medium text-[#8f3f37] underline underline-offset-2"
+                        className={cn("text-xs font-medium underline underline-offset-2", vermelho)}
                         onClick={() => setReabrindo(true)}
                       >
                         Reabrir fechamento
@@ -291,11 +318,11 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
 
                 <DialogFooter className="gap-2">
                   <Button variant="outline" className={operationalListMutedButtonClass} onClick={onFechar} disabled={enviando}>
-                    {podeFechar ? "Cancelar" : "Fechar"}
+                    {podeFechar ? "Cancelar" : "Voltar"}
                   </Button>
                   {podeFechar && (
                     <Button
-                      className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg px-4")}
+                      className={cn(botaoPrimario, "h-10 rounded-lg px-4")}
                       onClick={fechar}
                       disabled={enviando || faltaMotivo}
                     >
@@ -312,30 +339,30 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
   )
 }
 
-function Numero({
+function Parcela({
   rotulo,
   valor,
-  forte,
-  rodape,
+  sinal,
+  total,
 }: {
   rotulo: string
-  valor: number | null
-  forte?: boolean
-  rodape?: React.ReactNode
+  valor: number
+  sinal?: "+" | "−"
+  total?: boolean
 }) {
+  const negativo = total && valor < 0
   return (
-    <div className="min-w-0">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7b705f]">{rotulo}</p>
-      <p
-        className={cn(
-          "mt-1 font-mono text-sm",
-          forte ? "text-base font-semibold" : "",
-          valor != null && valor < 0 ? "text-[#8f3f37]" : "text-[#2c201b]"
-        )}
-      >
-        {valor == null ? "—" : formatarReais(valor)}
-      </p>
-      {rodape && <p className="mt-1 text-[11px] text-[#6f6556]">{rodape}</p>}
+    <div
+      className={cn(
+        "flex items-baseline justify-between gap-3 py-1.5",
+        total && "border-t border-[#d9d1c2] font-semibold text-[#2c201b]"
+      )}
+    >
+      <dt className={total ? "" : "text-[#5b5347]"}>{rotulo}</dt>
+      <dd className={cn(numero, negativo ? vermelho : total ? "text-[#2c201b]" : "text-[#5b5347]")}>
+        {sinal ? `${sinal} ` : total ? "= " : ""}
+        {valor < 0 && total ? `−${formatarReais(-valor)}` : formatarReais(Math.abs(valor))}
+      </dd>
     </div>
   )
 }
@@ -365,10 +392,10 @@ function ListaContas({
               title={c.descricao}
             >
               <span className="truncate">{c.descricao}</span>
-              <ArrowUpRight className="size-3.5 shrink-0" />
+              <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
             </Link>
             <span className="shrink-0 text-right">
-              <span className="font-mono">{formatarReais(c.saldoC)}</span>
+              <span className={numero}>{formatarReais(c.saldoC)}</span>
               <span className="block text-[11px] text-[#6f6556]">vence {formatDateOnlyPtBr(c.vencimento)}</span>
             </span>
           </li>
