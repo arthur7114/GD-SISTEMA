@@ -200,9 +200,11 @@ async function main() {
     assert.equal(ok.length, 1)
     assert.equal((falhou[0].reason as { codigo?: string }).codigo, "LIBERADO_MUDOU")
     const primeira = (ok[0] as PromiseFulfilledResult<{ retiradaId: number; contaPagarId: number }>).value
+    // Qualquer uma das duas pode ganhar a corrida: repete com a chave da vencedora.
+    const chaveVencedora = corrida[0].status === "fulfilled" ? "k-corrida-1" : "k-corrida-2"
 
     // 6. Idempotência: mesma chave devolve a mesma retirada, em série e em paralelo.
-    const repetida = await as(() => ops.retirar(u, { ...base, idempotencyKey: "k-corrida-1", itens: [{ obraId: A, valor: 1500 }] }))
+    const repetida = await as(() => ops.retirar(u, { ...base, idempotencyKey: chaveVencedora, itens: [{ obraId: A, valor: 1500 }] }))
     assert.equal(repetida.retiradaId, primeira.retiradaId)
     const paralelas = await Promise.all([
       as(() => ops.retirar(u, { ...base, idempotencyKey: "k-paralela", itens: [{ obraId: B, valor: 100 }] })),
@@ -221,6 +223,7 @@ async function main() {
     assert.equal(nA.retiradoC, 150000)
     const caixa = await lerCaixaEContasDoMes()
     assert.equal(caixa.aPagarMesC, 160000)
+    assert.equal(caixa.retiradasAPagarMesC, 160000) // as duas retiradas (1.500 + 100) vencem no mês
 
     // 8. Teto: caixa curto pede confirmação.
     await as(() => prisma.contasBancaria.updateMany({ data: { saldo_atual: 1000 } }))

@@ -95,6 +95,8 @@ export default function RetiradasClient({ painel, historico }: Props) {
 
   const nadaFechado = liberadas.length === 0 && painel.semSaldo.length === 0
   const tudoRetirado = liberadas.length === 0 && painel.semSaldo.length > 0
+  const aguardandoReceber = painel.retiradoAcima.filter(cobreComAReceber).length
+  const aDescoberto = painel.retiradoAcima.length - aguardandoReceber
   const temAvisos = painel.recorrentesSemParcelaNoMes > 0 || painel.atencao.length > 0 || painel.retiradoAcima.length > 0
 
   return (
@@ -103,6 +105,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
         <Resumo
           teto={teto}
           fimDoMes={painel.fimDoMes}
+          retiradasAPagarC={painel.retiradasAPagarMesC}
           nLiberadas={liberadas.length}
           nSemFechamento={painel.semFechamento.length}
           onRetirar={() => abrirRetiradaPorValor(teto.podeRetirarC)}
@@ -227,10 +230,13 @@ export default function RetiradasClient({ painel, historico }: Props) {
                 >
                   <span className="text-sm font-semibold text-[#2c201b]">
                     Fechadas sem saldo ({painel.semSaldo.length})
-                    {painel.retiradoAcima.length > 0 && (
-                      <span className={cn("ml-2 text-xs font-medium", vermelho)}>
-                        {painel.retiradoAcima.length} com retirado a mais
+                    {aguardandoReceber > 0 && (
+                      <span className="ml-2 text-xs font-medium text-amber-800">
+                        {aguardandoReceber} aguardando receber
                       </span>
+                    )}
+                    {aDescoberto > 0 && (
+                      <span className={cn("ml-2 text-xs font-medium", vermelho)}>{aDescoberto} com retirado a mais</span>
                     )}
                   </span>
                   <ChevronDown className={cn("size-4 text-[#7b705f] transition-transform", mostrarSemSaldo && "rotate-180")} />
@@ -384,12 +390,14 @@ function frasePrincipal(teto: Teto, nLiberadas: number, nSemFechamento: number):
 function Resumo({
   teto,
   fimDoMes,
+  retiradasAPagarC,
   nLiberadas,
   nSemFechamento,
   onRetirar,
 }: {
   teto: Teto
   fimDoMes: string
+  retiradasAPagarC: number
   nLiberadas: number
   nSemFechamento: number
   onRetirar: () => void
@@ -430,13 +438,30 @@ function Resumo({
           </dd>
           <dd className="text-xs text-[#6f6556]">
             Caixa <span className={numero}>{formatarReais(teto.caixaC)}</span> − contas até {formatDateOnlyPtBr(fimDoMes)}{" "}
-            <span className={numero}>{formatarReais(teto.aPagarMesC)}</span>.{" "}
+            <span className={numero}>{formatarReais(teto.aPagarMesC - retiradasAPagarC)}</span>
+            {retiradasAPagarC > 0 && (
+              <>
+                {" "}
+                − suas retiradas ainda sem baixa <span className={numero}>{formatarReais(retiradasAPagarC)}</span>
+              </>
+            )}
+            .
+          </dd>
+          <dd className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
             <Link
               href="/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO"
-              className="font-medium text-[#393316] underline underline-offset-2"
+              className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
             >
               Ver contas do mês
             </Link>
+            {retiradasAPagarC > 0 && (
+              <Link
+                href={`/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO&search=${encodeURIComponent("Retirada de lucro")}`}
+                className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
+              >
+                Dar baixa nas retiradas
+              </Link>
+            )}
           </dd>
         </div>
       </dl>
@@ -461,10 +486,14 @@ function Aviso({ tom, children }: { tom: "perigo" | "atencao" | "info"; children
   )
 }
 
+/** Retirado a mais que o a receber cobre: é espera, não erro. */
+function cobreComAReceber(obra: ObraPainel) {
+  return obra.saldo.retiradoAcimaC > 0 && obra.saldo.travadoC >= obra.saldo.retiradoAcimaC
+}
+
 function AvisoRetiradoAMais({ obra, onVerContas }: { obra: ObraPainel; onVerContas: () => void }) {
   const s = obra.saldo
-  // Se o que falta receber cobre a diferença, é espera, não erro.
-  const cobre = s.travadoC >= s.retiradoAcimaC
+  const cobre = cobreComAReceber(obra)
   return (
     <Aviso tom={cobre ? "atencao" : "perigo"}>
       <Link href={`/obras/${obra.obraId}`} className="font-semibold underline underline-offset-2">
@@ -546,12 +575,16 @@ function NomeObra({ obra }: { obra: ObraPainel }) {
 const botaoValor =
   "rounded-sm text-right hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#393316] focus-visible:ring-offset-2"
 
-function Chip({ children, perigo }: { children: React.ReactNode; perigo?: boolean }) {
+function Chip({ children, tom = "neutro" }: { children: React.ReactNode; tom?: "neutro" | "perigo" | "espera" }) {
   return (
     <span
       className={cn(
         "ml-1.5 inline-block rounded-md border px-1.5 py-px align-middle text-[11px] font-medium",
-        perigo ? "border-red-200 bg-red-50 text-[#8f3f37]" : "border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]"
+        {
+          neutro: "border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]",
+          perigo: "border-red-200 bg-red-50 text-[#8f3f37]",
+          espera: "border-amber-200 bg-amber-50 text-amber-900",
+        }[tom]
       )}
     >
       {children}
@@ -612,7 +645,7 @@ function LinhaObra({
         >
           {formatarReais(s.lucroC)}
         </button>
-        {prejuizo && <Chip perigo>prejuízo</Chip>}
+        {prejuizo && <Chip tom="perigo">prejuízo</Chip>}
       </Valor>
       <Valor rotulo="Travado">
         {s.travadoC > 0 ? (
@@ -647,10 +680,17 @@ function LinhaObra({
       </Valor>
       <Valor rotulo="Liberado" forte>
         {s.retiradoAcimaC > 0 ? (
-          <>
-            <span className={vermelho}>−{formatarReais(s.retiradoAcimaC)}</span>
-            <Chip perigo>retirado a mais</Chip>
-          </>
+          cobreComAReceber(obra) ? (
+            <>
+              <span className="text-amber-800">−{formatarReais(s.retiradoAcimaC)}</span>
+              <Chip tom="espera">aguardando receber</Chip>
+            </>
+          ) : (
+            <>
+              <span className={vermelho}>−{formatarReais(s.retiradoAcimaC)}</span>
+              <Chip tom="perigo">retirado a mais</Chip>
+            </>
+          )
         ) : (
           formatarReais(s.disponivelC)
         )}

@@ -35,6 +35,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
   const [enviando, setEnviando] = useState(false)
   const [reabrindo, setReabrindo] = useState(false)
   const [motivoReabrir, setMotivoReabrir] = useState("")
+  const [confirmarVazia, setConfirmarVazia] = useState(false)
 
   useEffect(() => {
     let vivo = true
@@ -133,6 +134,11 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
             const ajustesC = d.fechada && d.fechamento ? d.fechamento.reservaC + d.fechamento.impostoC : reservaC + impostoC
             const previa = calcularSaldoObra({ ...d.numeros, ajustesC })
             const podeFechar = d.finalizada && !d.fechada
+            const n = d.numeros
+            // Obra sem nenhum lançamento: fechar assim costuma ser engano.
+            const semLancamentos = n.recebidoC === 0 && n.aReceberAbertoC === 0 && n.pagoC === 0 && n.aPagarAbertoC === 0
+            const lucroAntesDosAjustesC = previa.lucroC + ajustesC
+            const ajusteAcimaDoLucro = !d.fechada && ajustesC > 0 && ajustesC > Math.max(0, lucroAntesDosAjustesC)
             return (
               <>
                 <DialogHeader>
@@ -240,6 +246,13 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                         <MoneyInput value={imposto} onValueChange={setImposto} placeholder="R$ 0,00" className="h-10 bg-white" />
                       </label>
                     </div>
+                    {ajusteAcimaDoLucro && (
+                      <p className="flex items-start gap-2 text-sm text-amber-900" aria-live="polite">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        Reserva e imposto passam do lucro da obra ({formatarReais(lucroAntesDosAjustesC)}). A obra fecha com
+                        prejuízo e não libera nada.
+                      </p>
+                    )}
                     {temAjuste && (
                       <label className="block space-y-1 text-sm">
                         <span className="text-[#6f6556]">Motivo</span>
@@ -316,18 +329,37 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
                   </section>
                 )}
 
+                {podeFechar && semLancamentos && confirmarVazia && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+                    Fechar mesmo assim? A obra fecha com lucro {formatarReais(previa.lucroC)} e sai da lista. Se depois aparecer
+                    receita ou custo, reabra o fechamento.
+                  </p>
+                )}
+
                 <DialogFooter className="gap-2">
                   <Button variant="outline" className={operationalListMutedButtonClass} onClick={onFechar} disabled={enviando}>
                     {podeFechar ? "Cancelar" : "Voltar"}
                   </Button>
-                  {podeFechar && (
+                  {podeFechar && semLancamentos && !confirmarVazia && (
+                    <Button
+                      variant="outline"
+                      className={operationalListMutedButtonClass}
+                      onClick={() => setConfirmarVazia(true)}
+                      disabled={enviando}
+                    >
+                      Fechar mesmo sem lançamentos
+                    </Button>
+                  )}
+                  {podeFechar && (!semLancamentos || confirmarVazia) && (
                     <Button
                       className={cn(botaoPrimario, "h-10 rounded-lg px-4")}
                       onClick={fechar}
                       disabled={enviando || faltaMotivo}
                     >
                       {enviando && <Loader2 className="mr-2 size-4 animate-spin" />}
-                      Fechar financeiro — liberar {formatarReais(previa.disponivelC)}
+                      {semLancamentos
+                        ? "Sim, fechar sem lançamentos"
+                        : `Fechar financeiro — liberar ${formatarReais(previa.disponivelC)}`}
                     </Button>
                   )}
                 </DialogFooter>
