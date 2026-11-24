@@ -135,7 +135,10 @@ export type ObraPainel = {
   saldo: SaldoObra
   aPagarAbertoC: number
   aReceberAbertoC: number
-  contasAbertas: number
+  /** Contas a pagar da obra em aberto: já descontadas do lucro. */
+  contasPagarAbertas: number
+  /** Contas a receber da obra em aberto: são elas que travam lucro. */
+  contasReceberAbertas: number
 }
 
 export type PainelRetiradas = {
@@ -201,7 +204,8 @@ export async function lerPainel(): Promise<PainelRetiradas> {
       saldo,
       aPagarAbertoC: n.aPagarAbertoC,
       aReceberAbertoC: n.aReceberAbertoC,
-      contasAbertas: contas.get(o.id) ?? 0,
+      contasPagarAbertas: contas.get(o.id)?.pagar ?? 0,
+      contasReceberAbertas: contas.get(o.id)?.receber ?? 0,
     }
   })
 
@@ -234,23 +238,26 @@ export async function lerPainel(): Promise<PainelRetiradas> {
   }
 }
 
-async function contarContasAbertas(obraIds: number[]): Promise<Map<number, number>> {
-  const mapa = new Map<number, number>()
+async function contarContasAbertas(obraIds: number[]): Promise<Map<number, { pagar: number; receber: number }>> {
+  const mapa = new Map<number, { pagar: number; receber: number }>()
   if (obraIds.length === 0) return mapa
   const ids = Prisma.join(obraIds)
-  const linhas = await prisma.$queryRaw<{ obra_id: number; n: bigint }[]>(Prisma.sql`
-    SELECT obra_id, COUNT(*) AS n FROM (
-      SELECT COALESCE(cp.obra_id, cc.obra_id) AS obra_id
+  const linhas = await prisma.$queryRaw<{ obra_id: number; pagar: bigint; receber: bigint }[]>(Prisma.sql`
+    SELECT obra_id,
+           COUNT(*) FILTER (WHERE tipo = 'pagar') AS pagar,
+           COUNT(*) FILTER (WHERE tipo = 'receber') AS receber
+    FROM (
+      SELECT COALESCE(cp.obra_id, cc.obra_id) AS obra_id, 'pagar' AS tipo
       FROM contas_pagar cp LEFT JOIN centros_custo cc ON cc.id = cp.centro_custo_id
       WHERE COALESCE(cp.obra_id, cc.obra_id) IN (${ids}) AND cp.status IN ${ABERTOS}
         AND NOT EXISTS (SELECT 1 FROM retiradas r WHERE r.conta_pagar_id = cp.id)
       UNION ALL
-      SELECT COALESCE(cr.obra_id, cc.obra_id)
+      SELECT COALESCE(cr.obra_id, cc.obra_id), 'receber'
       FROM contas_receber cr LEFT JOIN centros_custo cc ON cc.id = cr.centro_custo_id
       WHERE COALESCE(cr.obra_id, cc.obra_id) IN (${ids}) AND cr.status IN ${ABERTOS}
     ) x GROUP BY obra_id
   `)
-  for (const l of linhas) mapa.set(Number(l.obra_id), Number(l.n))
+  for (const l of linhas) mapa.set(Number(l.obra_id), { pagar: Number(l.pagar), receber: Number(l.receber) })
   return mapa
 }
 
@@ -368,6 +375,18 @@ export async function lerDetalheFechamento(obraId: number) {
       tipo: "centro",
       texto: `${contasSemCentro} conta(s) a pagar da obra sem centro de custo. Quando forem pagas, não entram no custo da obra.`,
       href: `/contas-pagar?search=${encodeURIComponent(obra.titulo ?? "")}`,
+    })
+  }
+  if (n.recebidoC === 0 && n.aReceberAbertoC === 0) {
+    alertas.push({
+      tipo: "sem-receita",
+      texto: "Nenhuma receita lançada nesta obra. Confira se os recebimentos estão no centro de custo dela.",
+    })
+  }
+  if (n.pagoC === 0 && n.aPagarAbertoC === 0) {
+    alertas.push({
+      tipo: "sem-custo",
+      texto: "Nenhum custo lançado nesta obra. Confira se os pagamentos estão no centro de custo dela.",
     })
   }
   if (saldo.lucroC < 0) {

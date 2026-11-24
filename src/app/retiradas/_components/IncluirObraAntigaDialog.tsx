@@ -13,9 +13,9 @@ import { formatDateOnlyPtBr } from "@/lib/date-only"
 
 type Obra = { obraId: number; titulo: string; cliente: string; dataConclusao: string | null }
 
-type Props = { aberto: boolean; onFechar: () => void; onIncluida: () => void }
+type Props = { aberto: boolean; dataCorte: string; onFechar: () => void; onIncluida: () => void }
 
-export default function IncluirObraAntigaDialog({ aberto, onFechar, onIncluida }: Props) {
+export default function IncluirObraAntigaDialog({ aberto, dataCorte, onFechar, onIncluida }: Props) {
   const [termo, setTermo] = useState("")
   const [obras, setObras] = useState<Obra[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -59,15 +59,20 @@ export default function IncluirObraAntigaDialog({ aberto, onFechar, onIncluida }
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold tracking-tight text-[#393316]">Incluir obra antiga</DialogTitle>
+          <DialogTitle className="text-xl font-bold tracking-tight text-[#393316]">Incluir obra anterior</DialogTitle>
           <DialogDescription className="text-sm text-[#6f6556]">
-            Obras concluídas antes da data de corte ficam fora do painel. Traga uma só se o lucro dela ainda não foi retirado.
+            O painel mostra obras concluídas a partir de {formatDateOnlyPtBr(dataCorte)}. Traga uma anterior só se o lucro
+            dela ainda não foi retirado.
           </DialogDescription>
         </DialogHeader>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8a7d69]" />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8a7d69]"
+            aria-hidden="true"
+          />
           <Input
+            aria-label="Buscar obra anterior"
             autoFocus
             value={termo}
             onChange={(e) => setTermo(e.target.value)}
@@ -79,13 +84,19 @@ export default function IncluirObraAntigaDialog({ aberto, onFechar, onIncluida }
 
         <div className="max-h-80 overflow-y-auto rounded-xl border border-[#e8e1d6] bg-white">
           {erro ? (
-            <p className="px-3 py-6 text-center text-sm text-[#8f3f37]">{erro}</p>
+            <p className="px-3 py-6 text-center text-sm text-[#8f3f37]" role="alert">
+              {erro}
+            </p>
           ) : obras === null ? (
             <p className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-[#6f6556]">
               <Loader2 className="size-4 animate-spin" /> Buscando…
             </p>
           ) : obras.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-[#6f6556]">Nenhuma obra antiga finalizada com esse nome.</p>
+            <p className="px-3 py-6 text-center text-sm text-[#6f6556]">
+              {termo.trim()
+                ? "Nenhuma obra anterior finalizada com esse nome ou número."
+                : `Nenhuma obra finalizada antes de ${formatDateOnlyPtBr(dataCorte)} para incluir.`}
+            </p>
           ) : (
             <ul>
               {obras.map((o) => (

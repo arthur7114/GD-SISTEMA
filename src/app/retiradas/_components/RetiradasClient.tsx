@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
-import { AlertTriangle, ArrowUpRight, ChevronDown, Info, Plus } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, ChevronDown, Info, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -13,14 +13,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   operationalListGhostButtonClass,
   operationalListMutedButtonClass,
-  operationalListPrimaryButtonClass,
   operationalListShellClass,
 } from "@/components/ui/operational-list-styles"
 import { formatDateOnlyPtBr } from "@/lib/date-only"
-import { formatarReais, reaisParaCentavos } from "@/lib/retiradas/calculo"
+import { formatarReais, reaisParaCentavos, type Teto } from "@/lib/retiradas/calculo"
 import type { ObraPainel, PainelRetiradas, RetiradaHistorico } from "@/lib/retiradas/dados"
 import { cn } from "@/lib/utils"
 
+import { botaoPrimario, numero, vermelho } from "./estilos"
 import FecharFinanceiroDialog from "./FecharFinanceiroDialog"
 import IncluirObraAntigaDialog from "./IncluirObraAntigaDialog"
 import RetiradaDialog, { type ObraSelecionada } from "./RetiradaDialog"
@@ -28,9 +28,11 @@ import RetiradaDialog, { type ObraSelecionada } from "./RetiradaDialog"
 const PAGINA = 50
 
 type Props = { painel: PainelRetiradas; historico: RetiradaHistorico[] }
+type Aba = "retirar" | "feitas"
 
 export default function RetiradasClient({ painel, historico }: Props) {
   const router = useRouter()
+  const [aba, setAba] = useState<Aba>("retirar")
   const [selecionadas, setSelecionadas] = useState<Set<number>>(new Set())
   const [alvo, setAlvo] = useState<number | null>(null)
   const [retiradaAberta, setRetiradaAberta] = useState<null | { obras: ObraSelecionada[]; alvoC: number | null }>(null)
@@ -38,6 +40,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
   const [incluirAberto, setIncluirAberto] = useState(false)
   const [mostrarSemSaldo, setMostrarSemSaldo] = useState(false)
   const [limite, setLimite] = useState(PAGINA)
+  const [filtroObra, setFiltroObra] = useState<null | { obraId: number; titulo: string }>(null)
 
   const { teto } = painel
   const liberadas = painel.liberadas
@@ -46,6 +49,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
   // Seleção some sozinha se a obra deixou de estar liberada depois de um refresh.
   const selecaoValida = useMemo(() => [...selecionadas].filter((id) => porId.has(id)), [selecionadas, porId])
   const totalSelecionadoC = selecaoValida.reduce((s, id) => s + (porId.get(id)?.saldo.disponivelC ?? 0), 0)
+  const todasMarcadas = liberadas.length > 0 && selecaoValida.length === liberadas.length
   const alvoC = alvo != null ? reaisParaCentavos(alvo) : null
 
   const paraDialogo = (o: ObraPainel): ObraSelecionada => ({
@@ -60,9 +64,9 @@ export default function RetiradasClient({ painel, historico }: Props) {
     setRetiradaAberta({ obras: selecaoValida.map((id) => paraDialogo(porId.get(id)!)), alvoC: null })
   }
 
-  function abrirRetiradaPorValor() {
-    if (!alvoC) return
-    setRetiradaAberta({ obras: liberadas.map(paraDialogo), alvoC })
+  function abrirRetiradaPorValor(valorC: number | null) {
+    if (!valorC) return
+    setRetiradaAberta({ obras: liberadas.map(paraDialogo), alvoC: valorC })
   }
 
   function alternar(id: number, marcado: boolean) {
@@ -74,6 +78,15 @@ export default function RetiradasClient({ painel, historico }: Props) {
     })
   }
 
+  function marcarTodas() {
+    setSelecionadas(todasMarcadas ? new Set() : new Set(liberadas.map((o) => o.obraId)))
+  }
+
+  function verRetiradasDa(o: ObraPainel) {
+    setFiltroObra({ obraId: o.obraId, titulo: o.titulo })
+    setAba("feitas")
+  }
+
   function aposMudanca() {
     setSelecionadas(new Set())
     setAlvo(null)
@@ -82,100 +95,44 @@ export default function RetiradasClient({ painel, historico }: Props) {
 
   const nadaFechado = liberadas.length === 0 && painel.semSaldo.length === 0
   const tudoRetirado = liberadas.length === 0 && painel.semSaldo.length > 0
+  const temAvisos = painel.recorrentesSemParcelaNoMes > 0 || painel.atencao.length > 0 || painel.retiradoAcima.length > 0
 
   return (
     <PageLayout title="Retiradas" links={[{ label: "Home", href: "/" }]} pageBackground="bg-[#F7F4EE]">
-      <div className="space-y-4 pb-28">
-        <section className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-1">
-            <h1 className="text-xl font-bold tracking-tight text-[#393316] md:text-2xl">Retirada de lucro</h1>
-            <p className="text-sm text-[#6f6556]">
-              Quanto pode sair agora sem faltar dinheiro para as contas do mês. Obras concluídas desde{" "}
-              {formatDateOnlyPtBr(painel.dataCorte)}.
-            </p>
-          </div>
-          <Button variant="outline" className={operationalListMutedButtonClass} onClick={() => setIncluirAberto(true)}>
-            <Plus className="mr-1.5 size-4" />
-            Incluir obra antiga
-          </Button>
-        </section>
+      <div className="space-y-4 pb-36 md:pb-24">
+        <Resumo
+          teto={teto}
+          fimDoMes={painel.fimDoMes}
+          nLiberadas={liberadas.length}
+          nSemFechamento={painel.semFechamento.length}
+          onRetirar={() => abrirRetiradaPorValor(teto.podeRetirarC)}
+        />
 
-        {/* Três números */}
-        <section className="grid gap-3 md:grid-cols-3">
-          <div className={cn(operationalListShellClass, "p-5 md:col-span-1")}>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7b705f]">Pode retirar agora</p>
-            <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-[#2c201b]">
-              {formatarReais(teto.podeRetirarC)}
-            </p>
-            <p className="mt-2 text-xs text-[#6f6556]">
-              O menor entre o liberado nas obras e o que sobra no caixa depois das contas do mês.
-            </p>
+        {temAvisos && (
+          <div className="space-y-2">
+            {painel.recorrentesSemParcelaNoMes > 0 && (
+              <Aviso tom="info">
+                {painel.recorrentesSemParcelaNoMes} conta(s) recorrente(s) ainda não foram lançadas neste mês e não entram na
+                sobra do caixa.
+              </Aviso>
+            )}
+            {painel.atencao.map((o) => (
+              <Aviso key={`at-${o.obraId}`} tom="atencao">
+                <Link href={`/obras/${o.obraId}`} className="font-semibold underline underline-offset-2">
+                  {o.titulo}
+                </Link>{" "}
+                {o.reaberta && o.finalizada
+                  ? "teve o fechamento reaberto."
+                  : "saiu de Finalizado depois do fechamento. Ela não conta no liberado até voltar para Finalizado."}
+              </Aviso>
+            ))}
+            {painel.retiradoAcima.map((o) => (
+              <AvisoRetiradoAMais key={`ac-${o.obraId}`} obra={o} onVerContas={() => setFechandoObra(o.obraId)} />
+            ))}
           </div>
-          <div className={cn(operationalListShellClass, "p-5")}>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7b705f]">Liberado nas obras</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#2c201b]">{formatarReais(teto.disponivelObrasC)}</p>
-            <p className="mt-2 text-xs text-[#6f6556]">
-              {liberadas.length} obra{liberadas.length === 1 ? "" : "s"} fechada{liberadas.length === 1 ? "" : "s"} com saldo
-            </p>
-          </div>
-          <div className={cn(operationalListShellClass, "p-5")}>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7b705f]">Sobra no caixa</p>
-            <p
-              className={cn(
-                "mt-2 font-mono text-2xl font-semibold",
-                teto.tetoC < 0 ? "text-[#8f3f37]" : "text-[#2c201b]"
-              )}
-            >
-              {formatarReais(teto.tetoC)}
-            </p>
-            <p className="mt-2 text-xs text-[#6f6556]">
-              Caixa {formatarReais(teto.caixaC)} − contas até {formatDateOnlyPtBr(painel.fimDoMes)}{" "}
-              {formatarReais(teto.aPagarMesC)}.{" "}
-              <Link
-                href="/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO"
-                className="font-medium text-[#393316] underline underline-offset-2"
-              >
-                Ver contas do mês
-              </Link>
-            </p>
-          </div>
-        </section>
+        )}
 
-        {/* Avisos */}
-        <div className="space-y-2">
-          {teto.tetoC < 0 && (
-            <Aviso tom="perigo">
-              O caixa não cobre as contas do mês. Faltam {formatarReais(-teto.tetoC)}. Retirar agora tira dinheiro das contas.
-            </Aviso>
-          )}
-          {painel.recorrentesSemParcelaNoMes > 0 && (
-            <Aviso tom="info">
-              {painel.recorrentesSemParcelaNoMes} conta(s) recorrente(s) ainda não foram lançadas neste mês e não entram na
-              sobra do caixa.
-            </Aviso>
-          )}
-          {painel.atencao.map((o) => (
-            <Aviso key={`at-${o.obraId}`} tom="atencao">
-              <Link href={`/obras/${o.obraId}`} className="font-semibold underline underline-offset-2">
-                {o.titulo}
-              </Link>{" "}
-              {o.reaberta && o.finalizada
-                ? "teve o fechamento reaberto."
-                : "saiu de Finalizado depois do fechamento. Ela não conta no liberado até voltar para Finalizado."}
-            </Aviso>
-          ))}
-          {painel.retiradoAcima.map((o) => (
-            <Aviso key={`ac-${o.obraId}`} tom="perigo">
-              <Link href={`/obras/${o.obraId}`} className="font-semibold underline underline-offset-2">
-                {o.titulo}
-              </Link>{" "}
-              teve {formatarReais(o.saldo.retiradoAcimaC)} retirado a mais do que tem liberado hoje. Entrou custo depois
-              da retirada ou ainda falta receber.
-            </Aviso>
-          ))}
-        </div>
-
-        <Tabs defaultValue="retirar" className="space-y-3">
+        <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)} className="space-y-3">
           <TabsList>
             <TabsTrigger value="retirar">Para retirar</TabsTrigger>
             <TabsTrigger value="feitas">Retiradas feitas ({historico.length})</TabsTrigger>
@@ -184,7 +141,16 @@ export default function RetiradasClient({ painel, historico }: Props) {
           <TabsContent value="retirar" className="space-y-4">
             {/* Liberadas */}
             <section className={cn(operationalListShellClass, "overflow-hidden")}>
-              <CabecalhoGrupo titulo="Liberadas para retirada" />
+              <CabecalhoGrupo
+                titulo="Liberadas para retirada"
+                acao={
+                  liberadas.length > 1 ? (
+                    <Button variant="ghost" className={operationalListGhostButtonClass} onClick={marcarTodas}>
+                      {todasMarcadas ? "Desmarcar todas" : `Marcar todas (${liberadas.length})`}
+                    </Button>
+                  ) : null
+                }
+              />
               {liberadas.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-[#6f6556]">
                   {nadaFechado
@@ -204,6 +170,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
                         selecionada={selecionadas.has(o.obraId)}
                         onSelecionar={(m) => alternar(o.obraId, m)}
                         onFechamento={() => setFechandoObra(o.obraId)}
+                        onVerRetiradas={() => verRetiradasDa(o)}
                       />
                     ))}
                   </ul>
@@ -234,9 +201,12 @@ export default function RetiradasClient({ painel, historico }: Props) {
                       <NomeObra obra={o} />
                       <div className="flex items-center gap-3">
                         <span className="text-sm text-[#6f6556]">
-                          Lucro hoje <span className="font-mono text-[#2c201b]">{formatarReais(o.saldo.lucroC)}</span>
+                          Lucro hoje{" "}
+                          <span className={cn(numero, "font-medium", o.saldo.lucroC < 0 ? vermelho : "text-[#2c201b]")}>
+                            {formatarReais(o.saldo.lucroC)}
+                          </span>
                         </span>
-                        <Button className={cn(operationalListPrimaryButtonClass, "h-9 rounded-lg")} onClick={() => setFechandoObra(o.obraId)}>
+                        <Button className={cn(botaoPrimario, "h-9 rounded-lg")} onClick={() => setFechandoObra(o.obraId)}>
                           Fechar financeiro
                         </Button>
                       </div>
@@ -252,11 +222,16 @@ export default function RetiradasClient({ painel, historico }: Props) {
                 <button
                   type="button"
                   onClick={() => setMostrarSemSaldo((v) => !v)}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left"
+                  className="flex w-full items-center justify-between px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#393316]"
                   aria-expanded={mostrarSemSaldo}
                 >
                   <span className="text-sm font-semibold text-[#2c201b]">
                     Fechadas sem saldo ({painel.semSaldo.length})
+                    {painel.retiradoAcima.length > 0 && (
+                      <span className={cn("ml-2 text-xs font-medium", vermelho)}>
+                        {painel.retiradoAcima.length} com retirado a mais
+                      </span>
+                    )}
                   </span>
                   <ChevronDown className={cn("size-4 text-[#7b705f] transition-transform", mostrarSemSaldo && "rotate-180")} />
                 </button>
@@ -265,33 +240,49 @@ export default function RetiradasClient({ painel, historico }: Props) {
                     <LinhaTitulos />
                     <ul>
                       {painel.semSaldo.map((o) => (
-                        <LinhaObra key={o.obraId} obra={o} onFechamento={() => setFechandoObra(o.obraId)} />
+                        <LinhaObra
+                          key={o.obraId}
+                          obra={o}
+                          onFechamento={() => setFechandoObra(o.obraId)}
+                          onVerRetiradas={() => verRetiradasDa(o)}
+                        />
                       ))}
                     </ul>
                   </>
                 )}
               </section>
             )}
+
+            <p className="px-1 text-sm text-[#6f6556]">
+              O painel mostra obras concluídas a partir de {formatDateOnlyPtBr(painel.dataCorte)}.{" "}
+              <button
+                type="button"
+                onClick={() => setIncluirAberto(true)}
+                className="font-medium text-[#393316] underline underline-offset-2 hover:text-[#2c201b]"
+              >
+                Incluir obra anterior
+              </button>
+            </p>
           </TabsContent>
 
           <TabsContent value="feitas">
-            <Historico historico={historico} />
+            <Historico historico={historico} filtro={filtroObra} onLimparFiltro={() => setFiltroObra(null)} />
           </TabsContent>
         </Tabs>
       </div>
 
-      {/* Rodapé fixo da seleção */}
-      {liberadas.length > 0 && (
+      {/* Rodapé fixo da seleção: só na aba de retirar */}
+      {aba === "retirar" && liberadas.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#ddd6c9] bg-[#f7f4ed]/95 backdrop-blur md:left-[var(--sidebar-width)]">
           <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-3 text-sm text-[#2c201b]">
+            <div className="flex min-h-10 items-center gap-3 text-sm text-[#2c201b]">
               {selecaoValida.length > 0 ? (
                 <>
                   <span>
                     {selecaoValida.length} obra{selecaoValida.length === 1 ? "" : "s"} ·{" "}
-                    <span className="font-mono font-semibold">{formatarReais(totalSelecionadoC)}</span>
+                    <span className={cn(numero, "font-semibold")}>{formatarReais(totalSelecionadoC)}</span>
                   </span>
-                  <Button className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg px-4")} onClick={abrirRetiradaSelecionadas}>
+                  <Button className={cn(botaoPrimario, "h-10 rounded-lg px-4")} onClick={abrirRetiradaSelecionadas}>
                     Retirar {formatarReais(totalSelecionadoC)}
                   </Button>
                 </>
@@ -303,10 +294,13 @@ export default function RetiradasClient({ painel, historico }: Props) {
               className="flex w-full items-center gap-2 md:w-auto"
               onSubmit={(e) => {
                 e.preventDefault()
-                abrirRetiradaPorValor()
+                abrirRetiradaPorValor(alvoC)
               }}
             >
-              <label htmlFor="alvo-retirada" className="sr-only whitespace-nowrap text-sm text-[#6f6556] sm:not-sr-only">
+              <label
+                htmlFor="alvo-retirada"
+                className="sr-only text-sm text-[#6f6556] lg:not-sr-only lg:whitespace-nowrap"
+              >
                 Ou digite quanto quer retirar
               </label>
               <MoneyInput
@@ -316,8 +310,8 @@ export default function RetiradasClient({ painel, historico }: Props) {
                 onValueChange={setAlvo}
                 placeholder="Quanto quer retirar?"
               />
-              <Button type="submit" variant="outline" className={operationalListMutedButtonClass} disabled={!alvoC}>
-                Dividir
+              <Button type="submit" variant="outline" className={cn(operationalListMutedButtonClass, "h-10")} disabled={!alvoC}>
+                Montar retirada
               </Button>
             </form>
           </div>
@@ -344,10 +338,113 @@ export default function RetiradasClient({ painel, historico }: Props) {
         />
       )}
 
-      <IncluirObraAntigaDialog aberto={incluirAberto} onFechar={() => setIncluirAberto(false)} onIncluida={aposMudanca} />
+      <IncluirObraAntigaDialog
+        aberto={incluirAberto}
+        dataCorte={painel.dataCorte}
+        onFechar={() => setIncluirAberto(false)}
+        onIncluida={aposMudanca}
+      />
     </PageLayout>
   )
 }
+
+// ─── Resumo: a resposta para "quanto posso tirar?" ─────────────────────────
+
+function frasePrincipal(teto: Teto, nLiberadas: number, nSemFechamento: number): { texto: string; perigo: boolean } {
+  if (nLiberadas === 0) {
+    return {
+      texto:
+        nSemFechamento > 0
+          ? "Nenhum lucro liberado. Feche o financeiro das obras finalizadas abaixo para liberar."
+          : "Nenhum lucro liberado agora.",
+      perigo: false,
+    }
+  }
+  if (teto.tetoC < 0) {
+    return {
+      texto: `O caixa não cobre as contas do mês: faltam ${formatarReais(-teto.tetoC)}. Retirar agora tira dinheiro das contas.`,
+      perigo: true,
+    }
+  }
+  if (teto.tetoC === 0) {
+    return { texto: "O caixa fica zerado depois das contas do mês. Retirar agora tira dinheiro das contas.", perigo: true }
+  }
+  if (teto.disponivelObrasC <= teto.tetoC) {
+    return {
+      texto: `É todo o lucro liberado nas obras. Depois das contas do mês, o caixa ainda aguenta ${formatarReais(teto.tetoC)}.`,
+      perigo: false,
+    }
+  }
+  return {
+    texto: `O caixa limita: as obras têm ${formatarReais(teto.disponivelObrasC)} liberado, mas depois das contas do mês só sobram ${formatarReais(teto.tetoC)}.`,
+    perigo: false,
+  }
+}
+
+function Resumo({
+  teto,
+  fimDoMes,
+  nLiberadas,
+  nSemFechamento,
+  onRetirar,
+}: {
+  teto: Teto
+  fimDoMes: string
+  nLiberadas: number
+  nSemFechamento: number
+  onRetirar: () => void
+}) {
+  const frase = frasePrincipal(teto, nLiberadas, nSemFechamento)
+  return (
+    <section
+      aria-labelledby="pode-retirar"
+      className={cn(operationalListShellClass, "grid overflow-hidden lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}
+    >
+      <div className="space-y-3 p-5 md:p-6">
+        <h2 id="pode-retirar" className="text-sm font-medium text-[#6f6556]">
+          Pode retirar agora
+        </h2>
+        <p className={cn(numero, "text-4xl font-semibold tracking-tight text-[#2c201b] md:text-5xl")}>
+          {formatarReais(teto.podeRetirarC)}
+        </p>
+        <p className={cn("max-w-prose text-sm", frase.perigo ? vermelho : "text-[#5b5347]")}>{frase.texto}</p>
+        {teto.podeRetirarC > 0 && (
+          <Button className={cn(botaoPrimario, "h-11 rounded-lg px-5 text-base")} onClick={onRetirar}>
+            Retirar {formatarReais(teto.podeRetirarC)}
+          </Button>
+        )}
+      </div>
+
+      <dl className="divide-y divide-[#efe8dc] border-t border-[#efe8dc] bg-[#faf8f3] text-sm lg:border-l lg:border-t-0">
+        <div className="space-y-1 p-5">
+          <dt className="text-[#6f6556]">Liberado nas obras</dt>
+          <dd className={cn(numero, "text-xl font-semibold text-[#2c201b]")}>{formatarReais(teto.disponivelObrasC)}</dd>
+          <dd className="text-xs text-[#6f6556]">
+            {nLiberadas} obra{nLiberadas === 1 ? "" : "s"} fechada{nLiberadas === 1 ? "" : "s"} com saldo
+          </dd>
+        </div>
+        <div className="space-y-1 p-5">
+          <dt className="text-[#6f6556]">Sobra no caixa depois das contas do mês</dt>
+          <dd className={cn(numero, "text-xl font-semibold", teto.tetoC < 0 ? vermelho : "text-[#2c201b]")}>
+            {formatarReais(teto.tetoC)}
+          </dd>
+          <dd className="text-xs text-[#6f6556]">
+            Caixa <span className={numero}>{formatarReais(teto.caixaC)}</span> − contas até {formatDateOnlyPtBr(fimDoMes)}{" "}
+            <span className={numero}>{formatarReais(teto.aPagarMesC)}</span>.{" "}
+            <Link
+              href="/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO"
+              className="font-medium text-[#393316] underline underline-offset-2"
+            >
+              Ver contas do mês
+            </Link>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+// ─── Avisos ─────────────────────────────────────────────────────────────────
 
 function Aviso({ tom, children }: { tom: "perigo" | "atencao" | "info"; children: React.ReactNode }) {
   const estilo = {
@@ -357,23 +454,57 @@ function Aviso({ tom, children }: { tom: "perigo" | "atencao" | "info"; children
   }[tom]
   const Icone = tom === "info" ? Info : AlertTriangle
   return (
-    <div className={cn("flex items-start gap-2 rounded-xl border px-4 py-3 text-sm", estilo)} role={tom === "perigo" ? "alert" : undefined}>
-      <Icone className="mt-0.5 size-4 shrink-0" />
+    <div className={cn("flex items-start gap-2 rounded-xl border px-4 py-3 text-sm", estilo)}>
+      <Icone className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <p>{children}</p>
     </div>
   )
 }
 
-function CabecalhoGrupo({ titulo, descricao }: { titulo: string; descricao?: string }) {
+function AvisoRetiradoAMais({ obra, onVerContas }: { obra: ObraPainel; onVerContas: () => void }) {
+  const s = obra.saldo
+  // Se o que falta receber cobre a diferença, é espera, não erro.
+  const cobre = s.travadoC >= s.retiradoAcimaC
   return (
-    <div className="px-4 py-3">
-      <h2 className="text-sm font-semibold text-[#2c201b]">{titulo}</h2>
-      {descricao && <p className="text-xs text-[#6f6556]">{descricao}</p>}
+    <Aviso tom={cobre ? "atencao" : "perigo"}>
+      <Link href={`/obras/${obra.obraId}`} className="font-semibold underline underline-offset-2">
+        {obra.titulo}
+      </Link>{" "}
+      {cobre ? (
+        <>
+          teve {formatarReais(s.retiradoAcimaC)} retirado antes de receber. Volta ao normal quando entrar o que falta
+          receber ({formatarReais(obra.aReceberAbertoC)}).
+        </>
+      ) : (
+        <>
+          teve {formatarReais(s.retiradoAcimaC)} retirado a mais do que o lucro dela. Entrou custo depois da retirada.
+          {s.travadoC > 0 && ` Mesmo depois de receber o que falta, ficam ${formatarReais(s.retiradoAcimaC - s.travadoC)} a descoberto.`}
+        </>
+      )}{" "}
+      <button type="button" onClick={onVerContas} className="font-semibold underline underline-offset-2">
+        Ver contas da obra
+      </button>
+    </Aviso>
+  )
+}
+
+// ─── Lista de obras ─────────────────────────────────────────────────────────
+
+function CabecalhoGrupo({ titulo, descricao, acao }: { titulo: string; descricao?: string; acao?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div>
+        <h2 className="text-sm font-semibold text-[#2c201b]">{titulo}</h2>
+        {descricao && <p className="text-xs text-[#6f6556]">{descricao}</p>}
+      </div>
+      {acao}
     </div>
   )
 }
 
-const GRADE = "xl:grid xl:grid-cols-[1.5rem_minmax(0,1fr)_7.5rem_8rem_7rem_7.5rem] xl:items-center xl:gap-3"
+// No celular: caixa + nome na mesma linha e os valores embaixo do nome. No xl: tabela.
+const GRADE =
+  "grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 xl:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_8rem_7rem_8.5rem] xl:items-center xl:gap-y-0"
 
 function LinhaTitulos() {
   return (
@@ -412,50 +543,117 @@ function NomeObra({ obra }: { obra: ObraPainel }) {
   )
 }
 
+const botaoValor =
+  "rounded-sm text-right hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#393316] focus-visible:ring-offset-2"
+
+function Chip({ children, perigo }: { children: React.ReactNode; perigo?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "ml-1.5 inline-block rounded-md border px-1.5 py-px align-middle text-[11px] font-medium",
+        perigo ? "border-red-200 bg-red-50 text-[#8f3f37]" : "border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]"
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
 function LinhaObra({
   obra,
   selecionada,
   onSelecionar,
   onFechamento,
+  onVerRetiradas,
 }: {
   obra: ObraPainel
   selecionada?: boolean
   onSelecionar?: (marcado: boolean) => void
   onFechamento: () => void
+  onVerRetiradas: () => void
 }) {
   const s = obra.saldo
+  const prejuizo = s.lucroC < 0
   return (
-    <li className={cn(GRADE, "space-y-2 border-t border-[#efe8dc] px-4 py-3 xl:space-y-0", selecionada && "bg-[#f6f2e7]")}>
-      <div className="flex items-center">
+    <li
+      className={cn(
+        GRADE,
+        "border-t border-[#efe8dc] px-4 py-3",
+        onSelecionar && "cursor-pointer hover:bg-[#faf8f4]",
+        selecionada && "bg-[#f6f2e7] hover:bg-[#f3ecdc]"
+      )}
+      onClick={
+        onSelecionar
+          ? (e) => {
+              // Clique na linha marca a obra; links e botões dentro dela seguem o próprio caminho.
+              if ((e.target as HTMLElement).closest("a,button,input")) return
+              onSelecionar(!selecionada)
+            }
+          : undefined
+      }
+    >
+      <div className="pt-0.5 xl:pt-0">
         {onSelecionar ? (
           <Checkbox
             checked={selecionada}
             onCheckedChange={(v) => onSelecionar(v === true)}
             aria-label={`Selecionar ${obra.titulo}`}
+            className="size-5 rounded border-[#8f8473] bg-white focus-visible:ring-[#393316] data-[state=checked]:!border-[#2c201b] data-[state=checked]:!bg-[#2c201b] data-[state=checked]:text-white"
           />
         ) : null}
       </div>
       <NomeObra obra={obra} />
       <Valor rotulo="Lucro">
-        <Link href={`/obras/${obra.obraId}/orcado-vs-realizado`} className="hover:underline" title="Ver previsto × realizado">
+        <button
+          type="button"
+          onClick={onFechamento}
+          className={cn(botaoValor, prejuizo && vermelho)}
+          aria-label={`Ver como chegou no lucro de ${obra.titulo}: ${formatarReais(s.lucroC)}`}
+        >
           {formatarReais(s.lucroC)}
-        </Link>
+        </button>
+        {prejuizo && <Chip perigo>prejuízo</Chip>}
       </Valor>
       <Valor rotulo="Travado">
-        {s.travadoC > 0 || obra.contasAbertas > 0 ? (
-          <button type="button" onClick={onFechamento} className="text-right hover:underline" title="Ver contas em aberto">
+        {s.travadoC > 0 ? (
+          <button
+            type="button"
+            onClick={onFechamento}
+            className={botaoValor}
+            aria-label={`Ver contas a receber de ${obra.titulo}: ${formatarReais(s.travadoC)} travado`}
+          >
             {formatarReais(s.travadoC)}
             <span className="block text-[11px] text-[#6f6556]">
-              {obra.contasAbertas} conta{obra.contasAbertas === 1 ? "" : "s"} em aberto
+              {obra.contasReceberAbertas} a receber
             </span>
           </button>
         ) : (
-          <span className="text-[#9a8f7c]">—</span>
+          <span className="text-[#6f6556]" aria-label="Nada travado">—</span>
         )}
       </Valor>
-      <Valor rotulo="Retirado">{s.retiradoC > 0 ? formatarReais(s.retiradoC) : <span className="text-[#9a8f7c]">—</span>}</Valor>
+      <Valor rotulo="Retirado">
+        {s.retiradoC > 0 ? (
+          <button
+            type="button"
+            onClick={onVerRetiradas}
+            className={botaoValor}
+            aria-label={`Ver retiradas de ${obra.titulo}: ${formatarReais(s.retiradoC)}`}
+          >
+            {formatarReais(s.retiradoC)}
+          </button>
+        ) : (
+          <span className="text-[#6f6556]" aria-label="Nada retirado">—</span>
+        )}
+      </Valor>
       <Valor rotulo="Liberado" forte>
-        {formatarReais(s.disponivelC)}
+        {s.retiradoAcimaC > 0 ? (
+          <>
+            <span className={vermelho}>−{formatarReais(s.retiradoAcimaC)}</span>
+            <Chip perigo>retirado a mais</Chip>
+          </>
+        ) : (
+          formatarReais(s.disponivelC)
+        )}
       </Valor>
     </li>
   )
@@ -463,14 +661,41 @@ function LinhaObra({
 
 function Valor({ rotulo, forte, children }: { rotulo: string; forte?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 xl:block xl:text-right">
+    <div className="col-start-2 flex items-baseline justify-between gap-2 xl:col-start-auto xl:block xl:text-right">
       <span className="text-xs text-[#6f6556] xl:hidden">{rotulo}</span>
-      <span className={cn("font-mono text-sm", forte ? "font-semibold text-[#2c201b]" : "text-[#5b5347]")}>{children}</span>
+      <span className={cn(numero, "text-sm", forte ? "font-semibold text-[#2c201b]" : "text-[#5b5347]")}>{children}</span>
     </div>
   )
 }
 
-function Historico({ historico }: { historico: RetiradaHistorico[] }) {
+// ─── Histórico ──────────────────────────────────────────────────────────────
+
+function situacaoConta(status: string): { texto: string; classe: string } {
+  switch (status) {
+    case "PAGO":
+      return { texto: "paga", classe: "border-[#cfe3d6] bg-[#eef6f1] text-[#2f6b4a]" }
+    case "PARCIAL":
+      return { texto: "paga em parte", classe: "border-amber-200 bg-amber-50 text-amber-900" }
+    case "ATRASADO":
+      return { texto: "atrasada", classe: "border-red-200 bg-red-50 text-[#8f3f37]" }
+    case "CANCELADO":
+      return { texto: "cancelada", classe: "border-[#ddd7cc] bg-[#f6f4ef] text-[#5f584c]" }
+    default:
+      return { texto: "a pagar", classe: "border-[#ddd7cc] bg-white text-[#393316]" }
+  }
+}
+
+function Historico({
+  historico,
+  filtro,
+  onLimparFiltro,
+}: {
+  historico: RetiradaHistorico[]
+  filtro: null | { obraId: number; titulo: string }
+  onLimparFiltro: () => void
+}) {
+  const lista = filtro ? historico.filter((r) => r.obras.some((o) => o.obraId === filtro.obraId)) : historico
+
   if (historico.length === 0) {
     return (
       <div className={cn(operationalListShellClass, "px-4 py-10 text-center text-sm text-[#6f6556]")}>
@@ -479,44 +704,69 @@ function Historico({ historico }: { historico: RetiradaHistorico[] }) {
     )
   }
   return (
-    <div className={cn(operationalListShellClass, "overflow-hidden")}>
-      <ul>
-        {historico.map((r, i) => {
-          const cancelada = r.contaStatus === "CANCELADO"
-          return (
-            <li key={r.id} className={cn("px-4 py-3", i > 0 && "border-t border-[#efe8dc]", cancelada && "opacity-60")}>
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium text-[#2c201b]">
-                    Retirada #{r.id} · <span className="font-mono">{formatarReais(r.valorC)}</span>
-                    {cancelada && <span className="ml-2 text-xs font-normal text-[#8f3f37]">cancelada</span>}
-                  </p>
-                  <p className="text-xs text-[#6f6556]">
-                    Criada em {formatDateOnlyPtBr(r.criadoEm)} · vence {formatDateOnlyPtBr(r.contaVencimento)} ·{" "}
-                    {r.obras.length} obra{r.obras.length === 1 ? "" : "s"}
-                  </p>
-                </div>
-                <Link
-                  href={`/contas-pagar?highlight=${r.contaPagarId}`}
-                  className="inline-flex items-center gap-1 text-sm font-medium text-[#393316] hover:underline"
-                >
-                  Ver conta a pagar <ArrowUpRight className="size-3.5" />
-                </Link>
-              </div>
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5b5347]">
-                {r.obras.map((o) => (
-                  <li key={o.obraId}>
-                    <Link href={`/obras/${o.obraId}`} className="hover:underline">
-                      {o.titulo}
-                    </Link>{" "}
-                    <span className="font-mono">{formatarReais(o.valorC)}</span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          )
-        })}
-      </ul>
+    <div className="space-y-2">
+      {filtro && (
+        <div className="flex items-center gap-2 text-sm text-[#5b5347]">
+          <span>
+            Retiradas de <span className="font-medium text-[#2c201b]">{filtro.titulo}</span>
+          </span>
+          <Button variant="ghost" className={cn(operationalListGhostButtonClass, "h-8 px-2")} onClick={onLimparFiltro}>
+            <X className="mr-1 size-3.5" aria-hidden="true" />
+            Ver todas
+          </Button>
+        </div>
+      )}
+      <div className={cn(operationalListShellClass, "overflow-hidden")}>
+        {lista.length === 0 ? (
+          <p className="px-4 py-10 text-center text-sm text-[#6f6556]">Nenhuma retirada desta obra nas últimas 50.</p>
+        ) : (
+          <ul>
+            {lista.map((r, i) => {
+              const cancelada = r.contaStatus === "CANCELADO"
+              const situacao = situacaoConta(r.contaStatus)
+              return (
+                <li key={r.id} className={cn("px-4 py-3", i > 0 && "border-t border-[#efe8dc]")}>
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[#2c201b]">
+                        <span>
+                          Retirada <span className="font-mono">#{r.id}</span> ·{" "}
+                          <span className={cn(numero, cancelada && "text-[#6f6556] line-through")}>
+                            {formatarReais(r.valorC)}
+                          </span>
+                        </span>
+                        <span className={cn("rounded-md border px-1.5 py-px text-[11px] font-medium", situacao.classe)}>
+                          {situacao.texto}
+                        </span>
+                      </p>
+                      <p className="text-xs text-[#6f6556]">
+                        Criada em {formatDateOnlyPtBr(r.criadoEm)} · vence {formatDateOnlyPtBr(r.contaVencimento)} ·{" "}
+                        {r.obras.length} obra{r.obras.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/contas-pagar?highlight=${r.contaPagarId}`}
+                      className="inline-flex items-center gap-1 text-sm font-medium text-[#393316] hover:underline"
+                    >
+                      Ver conta a pagar <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5b5347]">
+                    {r.obras.map((o) => (
+                      <li key={o.obraId}>
+                        <Link href={`/obras/${o.obraId}`} className="hover:underline">
+                          {o.titulo}
+                        </Link>{" "}
+                        <span className={numero}>{formatarReais(o.valorC)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }

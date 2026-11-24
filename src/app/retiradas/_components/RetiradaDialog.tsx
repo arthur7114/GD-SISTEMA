@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
-import { operationalListMutedButtonClass, operationalListPrimaryButtonClass } from "@/components/ui/operational-list-styles"
+import { operationalListMutedButtonClass } from "@/components/ui/operational-list-styles"
 import { criarRetirada } from "@/actions/retiradas/retiradas"
 import { formatDateOnlyPtBr } from "@/lib/date-only"
 import { centavosParaReais, dividirAutomatico, formatarReais, reaisParaCentavos } from "@/lib/retiradas/calculo"
 import { cn } from "@/lib/utils"
+
+import { botaoPrimario, numero, vermelho } from "./estilos"
 
 export type ObraSelecionada = {
   obraId: number
@@ -51,7 +53,7 @@ function linhasIniciais(obras: ObraSelecionada[], alvoC: number | null): { linha
   return {
     linhas: divisao.itens.map((i) => ({ ...porId.get(i.obraId)!, valor: centavosParaReais(i.valorC) })),
     avisoAjuste: divisao.ajustado
-      ? `Só ${formatarReais(divisao.totalC)} está liberado. Ajustei para ${formatarReais(divisao.totalC)}.`
+      ? `Ajustei para ${formatarReais(divisao.totalC)}, o máximo liberado nas obras.`
       : null,
   }
 }
@@ -78,6 +80,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
   const totalC = itens.reduce((s, i) => s + Math.max(0, i.valorC), 0)
   const temProblema = itens.some((i) => i.problema) || itens.length === 0
   const acimaDoTeto = totalC > tetoC
+  const sobraDepoisC = tetoC - totalC
   const vencimentoInvalido = !vencimento || vencimento < hoje
 
   function mudarValor(obraId: number, valor: number | null) {
@@ -130,7 +133,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
         {criada ? (
           <div className="space-y-4 py-2">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-5 text-[#2f7a52]" />
+              <CheckCircle2 className="size-5 text-[#2f6b4a]" aria-hidden="true" />
               <DialogTitle className="text-lg font-semibold text-[#2c201b]">
                 Retirada de {formatarReais(criada.totalC)} criada
               </DialogTitle>
@@ -143,7 +146,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
               <Button variant="outline" className={operationalListMutedButtonClass} onClick={onFechar}>
                 Voltar para retiradas
               </Button>
-              <Button asChild className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg px-4")}>
+              <Button asChild className={cn(botaoPrimario, "h-10 rounded-lg px-4")}>
                 <Link href={`/contas-pagar?highlight=${criada.contaPagarId}`}>Ver conta a pagar</Link>
               </Button>
             </DialogFooter>
@@ -153,7 +156,8 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
             <DialogHeader>
               <DialogTitle className="text-xl font-bold tracking-tight text-[#393316]">Retirar lucro</DialogTitle>
               <DialogDescription className="text-sm text-[#6f6556]">
-                Confira quanto sai de cada obra. Mais antigas primeiro; dá para mudar o valor ou tirar uma obra.
+                Vira uma conta a pagar para você. O dinheiro só sai do caixa quando você der baixa nela. Mais antigas
+                primeiro; dá para mudar o valor ou tirar uma obra.
               </DialogDescription>
             </DialogHeader>
 
@@ -175,7 +179,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                       )}
                     </p>
                     <p className="text-xs text-[#6f6556]">
-                      Liberado {formatarReais(i.disponivelC)}
+                      Liberado <span className={numero}>{formatarReais(i.disponivelC)}</span>
                       {i.dataConclusao ? ` · concluída em ${formatDateOnlyPtBr(i.dataConclusao)}` : ""}
                     </p>
                   </div>
@@ -184,11 +188,16 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                       <MoneyInput
                         value={i.valor}
                         onValueChange={(v) => mudarValor(i.obraId, v)}
-                        className={cn("h-10 w-36 bg-white text-right", i.problema && "border-[#8f3f37]")}
+                        className={cn("h-10 w-36 bg-white text-right tabular-nums", i.problema && "border-[#8f3f37]")}
                         aria-label={`Valor a retirar de ${i.titulo}`}
                         aria-invalid={Boolean(i.problema)}
+                        aria-describedby={i.problema ? `erro-obra-${i.obraId}` : undefined}
                       />
-                      {i.problema && <p className="mt-1 text-xs text-[#8f3f37]">{i.problema}</p>}
+                      {i.problema && (
+                        <p id={`erro-obra-${i.obraId}`} className={cn("mt-1 text-xs", vermelho)}>
+                          {i.problema}
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="ghost"
@@ -206,12 +215,20 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-[#ece6db] bg-[#faf8f3] p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7b705f]">Total</p>
-                <p className="mt-1 font-mono text-xl font-semibold text-[#2c201b]">{formatarReais(totalC)}</p>
-                <p className="text-xs text-[#6f6556]">Sobra no caixa depois das contas do mês: {formatarReais(tetoC)}</p>
+                <p className="text-sm text-[#6f6556]">Total</p>
+                <p className={cn(numero, "mt-0.5 text-2xl font-semibold text-[#2c201b]")}>{formatarReais(totalC)}</p>
+                <p
+                  className={cn("mt-1 flex items-start gap-1.5 text-sm", acimaDoTeto ? vermelho : "text-[#2f6b4a]")}
+                  aria-live="polite"
+                >
+                  {acimaDoTeto && <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+                  {acimaDoTeto
+                    ? `Faltam ${formatarReais(-sobraDepoisC)} no caixa para as contas do mês depois desta retirada.`
+                    : `Depois desta retirada sobram ${formatarReais(sobraDepoisC)} no caixa para as contas do mês.`}
+                </p>
               </div>
               <label className="space-y-1 text-sm">
-                <span className="text-[#6f6556]">Vencimento da conta a pagar</span>
+                <span className="text-[#6f6556]">Quando quer receber (vencimento da conta)</span>
                 <Input
                   type="date"
                   value={vencimento}
@@ -219,17 +236,15 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                   onChange={(e) => setVencimento(e.target.value)}
                   className="h-10 bg-white"
                   aria-invalid={vencimentoInvalido}
+                  aria-describedby={vencimentoInvalido ? "erro-vencimento" : undefined}
                 />
-                {vencimentoInvalido && <span className="text-xs text-[#8f3f37]">Escolha hoje ou uma data futura.</span>}
+                {vencimentoInvalido && (
+                  <span id="erro-vencimento" className={cn("text-xs", vermelho)}>
+                    Escolha hoje ou uma data futura.
+                  </span>
+                )}
               </label>
             </div>
-
-            {acimaDoTeto && !pedirConfirmacaoTeto && (
-              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                Faltam {formatarReais(totalC - Math.max(0, tetoC))} no caixa para pagar as contas do mês depois desta retirada.
-              </p>
-            )}
 
             {pedirConfirmacaoTeto && (
               <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-900" role="alert">
@@ -263,7 +278,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                   Cancelar
                 </Button>
                 <Button
-                  className={cn(operationalListPrimaryButtonClass, "h-10 rounded-lg px-4")}
+                  className={cn(botaoPrimario, "h-10 rounded-lg px-4")}
                   onClick={() => confirmar(false)}
                   disabled={enviando || temProblema || vencimentoInvalido}
                 >
