@@ -94,7 +94,7 @@ export default function FecharFinanceiroDialog({ obraId, onFechar, onConcluido }
 
   return (
     <Dialog open onOpenChange={(v) => !v && !enviando && onFechar()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         {estado.fase === "carregando" && (
           <div className="flex items-center gap-2 py-10 text-sm text-[#6f6556]">
             <Loader2 className="size-4 animate-spin" /> Carregando números da obra…

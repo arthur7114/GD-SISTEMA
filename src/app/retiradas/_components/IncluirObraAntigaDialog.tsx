@@ -57,7 +57,7 @@ export default function IncluirObraAntigaDialog({ aberto, dataCorte, onFechar, o
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold tracking-tight text-[#393316]">Incluir obra anterior</DialogTitle>
           <DialogDescription className="text-sm text-[#6f6556]">

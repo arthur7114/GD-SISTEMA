@@ -129,7 +129,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && !enviando && onFechar()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         {criada ? (
           <div className="space-y-4 py-2">
             <div className="flex items-center gap-2">
@@ -170,10 +170,12 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
               {itens.map((i) => (
                 <li key={i.obraId} className="flex flex-col gap-2 border-t border-[#efe8dc] px-3 py-3 first:border-t-0 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-[#2c201b]" title={i.titulo}>
-                      {i.titulo}
+                    <p className="flex min-w-0 items-center gap-2 font-medium text-[#2c201b]">
+                      <span className="truncate" title={i.titulo}>
+                        {i.titulo}
+                      </span>
                       {i.parcial && (
-                        <span className="ml-2 rounded-md border border-[#ddd7cc] bg-[#f6f4ef] px-1.5 py-0.5 text-[11px] font-medium text-[#5f584c]">
+                        <span className="shrink-0 rounded-md border border-[#ddd7cc] bg-[#f6f4ef] px-1.5 py-0.5 text-[11px] font-medium text-[#5f584c]">
                           parcial
                         </span>
                       )}
