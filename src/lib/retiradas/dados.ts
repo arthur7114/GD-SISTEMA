@@ -153,6 +153,8 @@ export type PainelRetiradas = {
   atencao: ObraPainel[]
   /** Fechadas com retirada acima do lucro. */
   retiradoAcima: ObraPainel[]
+  /** Parte das contas do mês que são retiradas do próprio dono ainda sem baixa. */
+  retiradasAPagarMesC: number
   recorrentesSemParcelaNoMes: number
 }
 
@@ -221,7 +223,7 @@ export async function lerPainel(): Promise<PainelRetiradas> {
   const retiradoAcima = ordenar(linhas.filter((l) => l.saldo.retiradoAcimaC > 0))
 
   const disponivelObrasC = liberadas.reduce((s, l) => s + l.saldo.disponivelC, 0)
-  const { caixaC, aPagarMesC, hoje, fim } = await lerCaixaEContasDoMes()
+  const { caixaC, aPagarMesC, retiradasAPagarMesC, hoje, fim } = await lerCaixaEContasDoMes()
   const teto = calcularTeto(caixaC, aPagarMesC, disponivelObrasC)
 
   return {
@@ -234,6 +236,7 @@ export async function lerPainel(): Promise<PainelRetiradas> {
     semSaldo,
     atencao,
     retiradoAcima,
+    retiradasAPagarMesC,
     recorrentesSemParcelaNoMes: await contarRecorrentesSemParcelaNoMes(hoje, fim),
   }
 }
@@ -266,12 +269,22 @@ export async function lerCaixaEContasDoMes(db: Db = prisma) {
   const fim = fimDoMes(hoje)
   const caixa = await db.contasBancaria.aggregate({ _sum: { saldo_atual: true }, where: { ativo: true } })
   // Vencidas entram: continuam sendo dinheiro que precisa sair.
-  const [linha] = await db.$queryRaw<{ total: Prisma.Decimal | null }[]>(Prisma.sql`
-    SELECT SUM(valor_total - valor_pago) AS total
-    FROM contas_pagar
-    WHERE status IN ${ABERTOS} AND data_vencimento <= ${fim}::date
+  const [linha] = await db.$queryRaw<{ total: Prisma.Decimal | null; retiradas: Prisma.Decimal | null }[]>(Prisma.sql`
+    SELECT SUM(cp.valor_total - cp.valor_pago) AS total,
+           SUM(cp.valor_total - cp.valor_pago)
+             FILTER (WHERE EXISTS (SELECT 1 FROM retiradas r WHERE r.conta_pagar_id = cp.id)) AS retiradas
+    FROM contas_pagar cp
+    WHERE cp.status IN ${ABERTOS} AND cp.data_vencimento <= ${fim}::date
   `)
-  return { caixaC: cents(caixa._sum.saldo_atual), aPagarMesC: cents(linha?.total), hoje, fim }
+  return {
+    caixaC: cents(caixa._sum.saldo_atual),
+    /** Todas as contas abertas até o fim do mês, retiradas incluídas: é o que sai do caixa. */
+    aPagarMesC: cents(linha?.total),
+    /** Só as retiradas do dono ainda sem baixa, para mostrar à parte. */
+    retiradasAPagarMesC: cents(linha?.retiradas),
+    hoje,
+    fim,
+  }
 }
 
 /** Contas recorrentes que ainda não têm a parcela deste mês lançada. */

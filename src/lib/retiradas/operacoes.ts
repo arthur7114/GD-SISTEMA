@@ -159,6 +159,12 @@ export async function retirar(userId: number, input: z.input<typeof retiradaSche
       `
       const fechadas = new Set(travados.map((t) => Number(t.obra_id)))
 
+      // Mesma chave em paralelo: quem esperou a trava vê a retirada da outra já gravada.
+      const jaFeita = await tx.retirada.findUnique({ where: { idempotency_key: dados.idempotencyKey } })
+      if (jaFeita) {
+        return { retiradaId: jaFeita.id, contaPagarId: jaFeita.conta_pagar_id, totalC: cents(jaFeita.valor_total) }
+      }
+
       const obras = await tx.obras.findMany({
         where: { id: { in: obraIds } },
         select: {
