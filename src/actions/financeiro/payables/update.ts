@@ -75,6 +75,8 @@ export async function updatePayable(
             valor_total: true,
             data_emissao: true,
             data_vencimento: true,
+            categoria_id: true,
+            retirada: { select: { id: true } },
             lancamentos: {
                 where: { valor: { gt: 0 } },
                 orderBy: { data_lancamento: "desc" },
@@ -85,6 +87,14 @@ export async function updatePayable(
     })
 
     if (!payable) throw new Error("Conta a pagar nao encontrada")
+    // Conta de retirada de lucro: o valor é a soma do que saiu de cada obra.
+    // Mudar aqui desalinharia o saldo das obras; o caminho é cancelar e refazer.
+    if (
+        payable.retirada &&
+        (!isSameMoneyAmount(input.valor, Number(payable.valor_total)) || input.categoria_id !== payable.categoria_id)
+    ) {
+        throw new Error("Conta de retirada de lucro: valor e categoria não mudam. Cancele a conta e faça a retirada de novo.")
+    }
     const isLocked = payable.status === StatusFinanceiro.PAGO || payable.status === StatusFinanceiro.CANCELADO
     const isSafeLockedEdit = isLocked && !options?.allowLocked
     if (isSafeLockedEdit) {
