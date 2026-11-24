@@ -1,5 +1,5 @@
 
-import { prisma } from "../src/lib/prisma"
+import { prisma } from "../../src/lib/prisma"
 
 // Pure Prisma verification to avoid Next.js Request Context issues in CLI
 async function main() {

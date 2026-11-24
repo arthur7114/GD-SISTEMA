@@ -8,6 +8,7 @@
 
 import { normalizarProjeto } from "@/lib/estudio/motor"
 import { prisma } from "@/lib/prisma"
+import { ligarOrcamentoAoLead, semDerrubar } from "@/services/leads/lead-eventos-repo"
 /** ================================================================
  * AppError (códigos e contexto)
  * - Não altera funcionalidade nem contratos; só enriquece erros.
@@ -335,7 +336,7 @@ export async function salvarOrcamentoDB(params: SalvarOrcamentoParams): Promise<
   const nomeCidade = cleanText(params.cliente.cidade ?? "")
   const observacoesNorm = cleanTextOrNull(params.observacoes)
 
-  return await prisma.$transaction(
+  const salvoId = await prisma.$transaction(
     async (tx) => {
       // 1) Título único
       try {
@@ -566,6 +567,10 @@ export async function salvarOrcamentoDB(params: SalvarOrcamentoParams): Promise<
       maxWait: 20_000,
     }
   )
+
+  // Fora da transação: ligar ao lead nunca impede o orçamento de ser salvo.
+  await semDerrubar(`orçamento ${salvoId}`, () => ligarOrcamentoAoLead(salvoId))
+  return salvoId
 }
 
 /**
@@ -576,7 +581,7 @@ export async function salvarRascunhoOrcamentoDB(params: SalvarRascunhoParams): P
   const nomeCidade = cleanText(params.cliente.cidade ?? "")
   const observacoesNorm = cleanTextOrNull(params.observacoes)
 
-  return await prisma.$transaction(
+  const salvoId = await prisma.$transaction(
     async (tx) => {
       // 1) Cliente (obrigatório)
       const clienteIdPayload = Number((params as any).clienteId)
@@ -780,4 +785,8 @@ export async function salvarRascunhoOrcamentoDB(params: SalvarRascunhoParams): P
       maxWait: 20_000,
     }
   )
+
+  // Fora da transação: ligar ao lead nunca impede o orçamento de ser salvo.
+  await semDerrubar(`orçamento ${salvoId}`, () => ligarOrcamentoAoLead(salvoId))
+  return salvoId
 }

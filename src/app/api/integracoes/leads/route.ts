@@ -144,11 +144,15 @@ export async function POST(req: Request) {
       return { lead_id: daEvolution.id, criado: false }
     }
 
+    const jaTeveObra = anuncio
+      ? false
+      : (await tx.obras.count({ where: { cliente: { telefone_e164: { in: telefones } } } })) > 0
+
     const lead = await tx.lead.create({
       data: {
         telefone,
         nome: nomeUtil(input.nome),
-        origem: origemInicial({ temAnuncio: Boolean(anuncio), jaECliente: Boolean(cliente) }),
+        origem: origemInicial({ temAnuncio: Boolean(anuncio), jaTeveObra }),
         chatwoot_conversation_id: input.conversation_id,
         chatwoot_contact_id: input.contact_id ?? null,
         cliente_id: cliente?.id ?? null,

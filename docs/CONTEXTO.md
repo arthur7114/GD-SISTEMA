@@ -1,0 +1,181 @@
+# Contexto do sistema GD
+
+Leia antes de mexer em lead, campanha, IA, follow-up ou fluxo do n8n. Estado de 24/11/2026.
+Desenho e decisões em [arquitetura/README.md](arquitetura/README.md); ids de todos os fluxos em [arquitetura/fluxos-n8n.md](arquitetura/fluxos-n8n.md).
+Mapa visual e interativo: [arquitetura/mapa-do-sistema.html](arquitetura/mapa-do-sistema.html) (abrir no navegador).
+
+## Em uma tela
+
+```
+CAMPANHAS            MOTOR DE ATENDIMENTO          FOLLOW-UPS E AVISOS             SISTEMA GD
+Meta Ads ─▶ WhatsApp ─▶ Evolution ─▶ Chatwoot ─▶ IA Edson (n8n)
+   │                     │                         │ conversa, dados, pausa
+   │                     └─▶ registro de anúncio ──┼──────────────────────────▶ lead + lead_evento
+   │                                               │                                   │
+   │                                               ├─▶ follow-up das medidas ◀─ Redis  │
+   │                                               │                                   ├─▶ orçamento
+   │            aviso de orçamento atrasado ◀──────┼────────── fila: /orcamentos-atrasados
+   │            follow-ups fechamento e equipe ◀───┼────────── fila: /followups        ├─▶ obra
+   │            macro "proposta" ─▶ pós-orçamento ─┘                                   │
+   └──────────── gasto do Meta (manual, no relatório) ◀─────────── leads, orçamentos, obras
+```
+
+Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD guarda.
+
+## As quatro frentes
+
+### 1. Campanhas
+
+| Peça | Onde | Observação |
+|---|---|---|
+| Conta do Meta Ads | `439936412696278` | gasto se lê no nível da conta |
+| Métrica que vale | conversas iniciadas (`messaging_conversation_started_7d`) | "Meta leads" não serve: mistura formulário, Messenger e chat |
+| Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
+| Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
+| Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
+| Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` (desligada em 16/11/2026) e disparo `Kpw0d5XWrh8eDZsx` (desligado em 16/11/2026, a pedido) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
+
+### 2. Motor de atendimento
+
+| Peça | Onde | Observação |
+|---|---|---|
+| IA Edson | n8n `OecPlRL3BqSG604K`; prompt no nó "Pré-vendedor GD" | atende a caixa 11; coleta nome, bairro, medidas e foto |
+| Harness de teste do prompt | n8n `BDezsssSO9vlSD69` | testar mudança de prompt antes de publicar |
+| Estado da conversa | Redis `gd_lead_*`, memória em `n8n_chat_histories` | só estado curto; o fato de negócio vai para o GD |
+| Lead | `POST` e `PATCH /api/integracoes/leads` | um lead por telefone, venha da IA ou da Evolution |
+| Passagem para a equipe | etiqueta `ia_offline` pausa o Edson; nota interna com o resumo | rede de segurança: se a IA falha, a conversa vai para a equipe |
+| Quando a IA fica calada | cliente só confirma ("ok", 👍) sem responder pergunta: a IA devolve `[SEM_RESPOSTA]` e o nó Code não envia nada; "te mando depois" ganha um único "fico no aguardo" | quem cobra depois é o follow-up das medidas, não a IA (16/11/2026) |
+| Eventos que a IA grava | `CONVERSA_ABERTA`, `CLIENTE_RESPONDEU`, `DADOS_COLETADOS`, `IA_PAUSADA` | |
+
+### 3. Follow-ups e avisos
+
+| Fluxo | Id | Quando | Para quem | Fila vem de | Grava |
+|---|---|---|---|---|---|
+| Follow-up das medidas | `ytJLKEhIvprbHTj5` | 3, 18 e 72 h de silêncio, antes dos dados | cliente | Redis `gd_lead_*` | `LEMBRETE_ENVIADO` motivo `medidas` |
+| Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente; quando a IA diz `ESPERAR`, o Arthur, pelo 5576 | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
+| Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
+| Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | desligado em 16/11/2026: virou o 1º bloco do resumo do dia | | `GET /api/integracoes/leads/orcamentos-atrasados` | |
+| Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
+| Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
+| Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
+| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 1,00 ou menos (era 0,50 até 16/11/2026), repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
+
+Regras comuns aos follow-ups ao cliente:
+
+- Só de segunda a sexta, das 8h às 19h, e no sábado, das 8h às 12h (Fortaleza); domingo não sai nada. Nunca em hora cheia: os fluxos rodam 5 vezes por hora em minutos quebrados, mandam poucos por rodada e esperam de 30 s a 5 min antes de cada envio. Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
+- A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo), `ESPERAR` (cliente avisou que responde depois; segura 48 h) ou `GD_DEVE` (a próxima ação é da GD; segura 48 h e entra na lista `gd_deve_resposta`). Nota interna no Chatwoot não serve: ninguém lê.
+- **Resumo do dia** (desde 16/11/2026, no mesmo fluxo `K878l6lnEK2T1CQv`): o único aviso de clientes, pro Arthur e (desde 16/11/2026) também pro 3078, onde a equipe vê na caixa 11; às 11h52 e 17h52 seg-sex e 11h52 no sábado, pelo 5576. Três blocos, com nome e telefone e sem link: aguardando orçamento (rota de atrasados, desde 1 h), com proposta e a GD deve resposta (`GD_DEVE` de fechamento) e dúvida antes da medida (`GD_DEVE` de equipe). Grava `AVISO_EQUIPE` dos atrasados. Execução manual = ensaio e não vai pro 3078. O 5576 está na blocklist do Edson (Redis `gd_block_+558594115576` e `gd_block_+5585994115576`), então a IA não responde o resumo nem cria lead.
+- **Fechamento sem pressão de preço** (desde 17/11/2026, versão `3868091e…`, volta para `cfcdfabf…`): elogio à proposta ("está legal", "gostei") vira `GD_DEVE: aprovou a proposta` e cai no resumo, porque lead quente fica com o vendedor. A etapa 1 não pergunta de novo o que o cliente achou se ele já disse. A IA não oferece mudar preço nem pagamento e não promete ação da equipe (ligar, visitar, retornar); nesses casos responde `GD_DEVE`. Origem: conversa 1051, que recebeu "o que achou?" depois de o cliente dizer que estava legal e, 3 dias depois, oferta de ajustar o pagamento e ligar.
+- Texto que não termina em pontuação é tratado como cortado e não sai.
+- Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
+
+### 4. Sistema GD
+
+| Módulo | O que guarda | Liga com |
+|---|---|---|
+| Leads | `lead` (status `NOVO`, `EM_ATENDIMENTO`, `ORCAMENTO`, `GANHO`, `PERDIDO`) e `lead_evento` | Chatwoot pelo `chatwoot_conversation_id`; cliente pelo telefone |
+| Orçamentos | `orcamento` com `lead_id` (desde 13/11; os anteriores a 29/10 não têm lead) | proposta pelo fluxo `kfu9NF0Ginghy4v1` → Apps Script |
+| Obras | obra, contrato, OS, financeiro | contrato pelo Apps Script; OS é PDF do próprio sistema |
+| Retiradas | `obra_fechamento`, `retirada`, `retirada_item`; tela `/retiradas`, só Admin | cada retirada vira uma conta a pagar (categoria Retirada de Lucro, `RET-<id>`); spec em `docs/SPEC-retirada-de-lucro.md` |
+| Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN` |
+
+Código da retirada de lucro: cálculo em `src/lib/retiradas/calculo.ts`, leitura em `dados.ts`, escrita em `operacoes.ts`, ações em `src/actions/retiradas/`.
+
+Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gravação em `lead-eventos-repo.ts`, regra dos follow-ups em `followups.ts`, fila do aviso em `orcamentos-atrasados.ts`, etapa do funil em `funil.ts`.
+
+## Linha do tempo do lead
+
+| Evento | Quem grava | Efeito |
+|---|---|---|
+| `ANUNCIO_CLICADO` | GD, na rota de anúncio | atribuição da campanha |
+| `CONVERSA_ABERTA` | IA | início do funil |
+| `CLIENTE_RESPONDEU` | IA | mede efeito dos lembretes |
+| `DADOS_COLETADOS` | IA | lead pronto para orçar; começa o relógio de 12 h |
+| `IA_PAUSADA` | IA | equipe assumiu; começa o follow-up da equipe |
+| `AVISO_EQUIPE` | resumo do dia (bloco aguardando orçamento) | marca que o Arthur foi avisado |
+| `ORCAMENTO_CRIADO` | GD, ao salvar orçamento | para o relógio de 12 h; status vira `ORCAMENTO` |
+| `PROPOSTA_ENVIADA` | pós-orçamento | começa o follow-up de fechamento |
+| `LEMBRETE_ENVIADO` | follow-ups | `dados.motivo`: `medidas`, `fechamento` ou `equipe` |
+| `FOLLOWUP_PULADO` | follow-ups | `dados.decisao`: `pular` ou `esperar` |
+| `OBRA_FECHADA` | GD, ao lançar obra | status vira `GANHO` |
+| `PERDIDO` | quem marcar a perda (API de eventos) | status vira `PERDIDO`; `dados.motivo` = nome do motivo, `dados.detalhe` = texto livre |
+| `AVALIACAO_IA` | ainda sem emissor | previsto no desenho |
+
+`chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO` e `OBRA_FECHADA` só o GD grava.
+
+## Funil padrão
+
+A etapa sai da linha do tempo; o kanban do Chatwoot só espelha. Regra em `src/services/leads/funil.ts`.
+
+| Etapa (coluna) | Quando o lead está nela |
+|---|---|
+| Lead / medidas | nada abaixo aconteceu |
+| Aguardando orçamento | `DADOS_COLETADOS` ou `IA_PAUSADA` |
+| Proposta recebida | `ORCAMENTO_CRIADO` ou `PROPOSTA_ENVIADA` |
+| Negociação | `CLIENTE_RESPONDEU` depois da primeira proposta |
+| Fechado | `OBRA_FECHADA` ou status `GANHO` |
+| Perdido | status `PERDIDO` |
+
+O fluxo do n8n só avança o card. Visita técnica e Visita Edson são colunas manuais entre Negociação e Fechado: a automação não tira o card de lá. Card em Perdido volta quando chega orçamento novo ou obra.
+
+## Motivos de perda
+
+Todo lead perdido leva um motivo da tabela `motivo_perda`. O motivo pertence a um grupo: o BANT, gravado em português (`PRECO`, `AUTORIDADE`, `NECESSIDADE`, `MOMENTO`), mais `CONTATO`, `FORA_DO_PERFIL`, `PRODUTO`, `CONCORRENCIA` e `OUTRO`. Vale o primeiro motivo que o cliente der.
+
+| Grupo | Motivos |
+|---|---|
+| Preço (Budget) | Acima do que esperava · Sem dinheiro agora |
+| Autoridade (Authority) | Quem decide não aprovou |
+| Necessidade (Need) | Era só orçamento · Desistiu da obra |
+| Momento (Timing) | Adiou / sem previsão |
+| Contato | Sumiu / sem resposta |
+| Fora do perfil | Fora da área de atendimento · Não era cliente (curioso ou spam) |
+| Produto | Serviço que a GD não faz |
+| Concorrência | Fechou com concorrente |
+| Outro | Outro |
+
+"Acima do que esperava" é falta de valor percebido (cabe outra opção ou mostrar o valor); "Sem dinheiro agora" é falta de caixa (cabe parcelar ou voltar depois). Motivo novo entra na tabela, sem migração; grupo novo pede migração.
+
+## Onde cada coisa mora
+
+| Preciso de | Está em |
+|---|---|
+| Fato de negócio (lead, orçamento, obra, evento) | Postgres do GD, banco `gdprod_clone` |
+| Conversa e etiquetas | Chatwoot (`zap.grandesignce.com.br`) |
+| Conexão do WhatsApp | Evolution (`wapi.grandesignce.com.br`), instâncias `gd-zapwoot` (3078) e `gdcomercial` (5576) |
+| Fluxos | n8n (`n8n.grandesignce.com.br`) |
+| Gasto de anúncio | Meta Ads, conta acima |
+| Contrato e proposta | Apps Script e Drive da GD |
+| Relatórios e dado de cliente | `_privado/`, fora do git |
+| Homologação | `dev.grandesignce.com.br`, branch `hml`, banco `gd` |
+
+## Credenciais do n8n
+
+Use sempre a credencial; nunca escreva chave dentro de um nó.
+
+| Credencial | Serve para |
+|---|---|
+| Header Auth account 2 | rotas de integração do GD |
+| ChatWoot account | API do Chatwoot (ler conversa, mandar mensagem) |
+| Evolution account | API da Evolution (status, envio) |
+| Resend API | e-mail de alerta |
+| OpenRouter account | modelos da IA e dos follow-ups |
+| Redis account 2, n8n_postgress | estado da IA e do follow-up das medidas |
+
+Fluxos antigos ainda têm chave escrita em nós HTTP (IA, pós-orçamento, gerar proposta): é dívida conhecida, não modelo a copiar.
+
+## Operação
+
+- **Deploy:** merge na `main` dispara o Easypanel; o build leva de 8 a 10 min. Um merge por vez: deploy novo durante um build derruba os dois.
+- **Migração:** o deploy não migra. Rodar `prisma migrate deploy` pelo túnel (`docs/operacao/acesso-banco-gd-via-ssh.md`), com backup antes.
+- **n8n:** `update_workflow` salva rascunho; só `publish` põe no ar. Publicar pede ok do Arthur. Antes de publicar, conferir que o rascunho não tem edição de outra pessoa. Fluxo novo vai para a subpasta da sua frente em Grand Design, com nome `[GD] …`, descrição e alerta de erro ligado ([pastas](arquitetura/fluxos-n8n.md#pastas)).
+- **Testes do GD:** `npm test`; integração em banco temporário criado no servidor e apagado no fim.
+
+## Regras
+
+1. Todo fato de negócio vira evento no GD, gravado por quem fez a coisa, na hora.
+2. O n8n não guarda estado de negócio; fila sai de consulta ao GD.
+3. Mensagem ao cliente nunca sai sem a IA ou a pessoa ter lido a conversa.
+4. Segredo só em credencial. Nada de senha, token ou endereço de gatilho em arquivo versionado.
+5. Mudança em produção (migração, publicar fluxo, escrita no banco) pede ok explícito.
+6. Mudou número, IA, fluxo do n8n, rota, tabela, evento ou quem usa o quê: atualize este arquivo e o [mapa do sistema](arquitetura/mapa-do-sistema.html) na mesma entrega.

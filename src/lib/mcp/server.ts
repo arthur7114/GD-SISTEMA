@@ -12,7 +12,7 @@ import { registerPedidos } from "@/lib/mcp/tools/pedidos"
 const INSTRUCOES = `Sistema de gestão da Grand Design (obras de telhado/estrutura de madeira).
 Antes de conciliar extrato, dar baixa, lançar contas, mexer em pedido ou montar relatório, chame a ferramenta guia com o assunto da tarefa e siga o método dela. Uma vez por conversa basta.
 Valores em reais; datas em AAAA-MM-DD. Pedidos de compra aparecem na tela como PC-0359: use só o número (359).
-Antes de lançar ou filtrar, use buscar_cadastro para achar ids de fornecedor, cliente, categoria, centro de custo, conta bancária ou obra; não invente ids.
+Antes de lançar ou filtrar, use buscar_cadastro para achar ids de fornecedor, cliente, categoria, centro de custo, conta bancária ou obra; não invente ids. Fornecedor que não existe: cadastrar_fornecedor.
 Toda gravação tem duas etapas: a primeira chamada devolve uma prévia e um código; mostre a prévia ao usuário em linguagem simples, peça o ok e só então chame de novo com o código em confirmacao.
 Para conferir extrato: conciliar_extrato (não grava) e depois, se o usuário quiser, marcar_conferidos.
 Para dar baixa com comprovante: baixar_conta com o campo comprovante. Para só anexar: anexar_arquivo.

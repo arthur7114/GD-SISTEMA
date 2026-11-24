@@ -7,6 +7,7 @@ import {
   tokenValido,
   variantesTelefone,
 } from "@/services/leads/leads-captura"
+import { gravarEvento } from "@/services/leads/lead-eventos-repo"
 import { comTravaDoTelefone, janelaDoContato } from "@/services/leads/leads-repo"
 
 // Anúncio de clique para WhatsApp que a Evolution entrega (id do anúncio e
@@ -62,6 +63,17 @@ export async function POST(req: Request) {
     post_url: input.post_url,
   }
 
+  // Clique no anúncio na linha do tempo do lead. A mesma mensagem reenviada
+  // pela Evolution grava uma vez só.
+  const eventoDoClique = (lead_id: number) => ({
+    lead_id,
+    tipo: "ANUNCIO_CLICADO" as const,
+    origem: "evolution" as const,
+    ocorrido_em: recebido,
+    chave_externa: `evolution:anuncio:${input.ctwa_clid ?? `${telefone}:${recebido.getTime()}`}`.slice(0, 120),
+    dados: { meta_ad_id: input.meta_ad_id, titulo: input.titulo ?? null },
+  })
+
   const resultado = await comTravaDoTelefone(telefone, async (tx) => {
     const lead = await tx.lead.findFirst({
       // Pela data do 1º contato ou pela de criação: o lead de um contato que
@@ -77,6 +89,7 @@ export async function POST(req: Request) {
     if (lead) {
       const data = dadosDoAnuncioParaLead(lead, anuncio)
       if (data) await tx.lead.update({ where: { id: lead.id }, data })
+      await gravarEvento(tx, eventoDoClique(lead.id))
       return { lead_id: lead.id, criado: false, atualizado: data ? Object.keys(data) : [] }
     }
 
@@ -98,6 +111,7 @@ export async function POST(req: Request) {
       },
       select: { id: true },
     })
+    await gravarEvento(tx, eventoDoClique(novo.id))
     return { lead_id: novo.id, criado: true, atualizado: [] as string[] }
   })
 

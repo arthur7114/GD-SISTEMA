@@ -91,6 +91,10 @@ export default function PayableEditorDialog({
     const isPaidSafeEdit = Boolean(item) && item!.status === "PAGO" && !isEditable
     const safeEditable = isEditable || isPaidSafeEdit
     const [descricao, setDescricao] = useState("")
+    const retiradaId = (() => {
+        const m = item?.descricao?.match(/^Retirada de lucro #(\d+)/)
+        return m ? Number(m[1]) : null
+    })()
     const [valor, setValor] = useState<number | null>(null)
     const [dataEmissao, setDataEmissao] = useState("")
     const [dataVencimento, setDataVencimento] = useState("")
@@ -321,6 +325,15 @@ export default function PayableEditorDialog({
                     </div>
 
                     <div className="space-y-4 overflow-y-auto px-5 py-4">
+                        {retiradaId != null && (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                                Conta da <strong>retirada de lucro #{retiradaId}</strong>. O valor é a soma do que saiu de cada obra
+                                (lista nas observações) e não muda aqui: para mudar, cancele a conta e faça a retirada de novo.{" "}
+                                <Link href="/retiradas" className="font-semibold underline underline-offset-2">
+                                    Ver retiradas
+                                </Link>
+                            </div>
+                        )}
                         <div className={cn(panelClassName, "px-4 py-3")}>
                             <div className="grid gap-3 md:grid-cols-4">
                                 <SummaryStat

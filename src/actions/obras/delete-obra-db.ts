@@ -73,6 +73,17 @@ export async function deleteObraDB(id: number) {
                 )
             }
 
+            const retiradas = await tx.retirada_item.count({
+                where: { obra_id: id, retirada: { conta_pagar: { status: { not: "CANCELADO" } } } },
+            })
+            if (retiradas > 0) {
+                throw new Error(
+                    `Esta obra tem ${retiradas} retirada(s) de lucro. Cancele a conta a pagar da retirada antes de excluir a obra.`
+                )
+            }
+            // Retiradas canceladas não valem mais nada: saem junto com a obra.
+            await tx.retirada_item.deleteMany({ where: { obra_id: id } })
+
             if (pagarIds.length) await tx.contaPagar.deleteMany({ where: { id: { in: pagarIds } } })
             if (receberIds.length) await tx.contaReceber.deleteMany({ where: { id: { in: receberIds } } })
             if (centroIds.length) await tx.centroCusto.deleteMany({ where: { id: { in: centroIds } } })
