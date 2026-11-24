@@ -1,6 +1,6 @@
 # SPEC — Fechamento financeiro da obra e retirada de lucro
 
-Status: rascunho para validação com a GD · 24/11/2026
+Status: implementado em 24/11/2026 (branch `feat/retirada-de-lucro`, homologação)
 
 ## Objetivo
 
@@ -76,12 +76,12 @@ Não conta o que vai entrar. É conservador de propósito.
 
 ### R4. Retirada
 
-- Beneficiário: o dono, único. Sem campo na tela. Cadastrado uma vez como fornecedor "Retirada — <dono>" e configurado em Parametrizações.
-- Uma retirada gera **uma** `ContaPagar` para o dono, com o total, no fornecedor configurado.
+- Beneficiário: o dono, único. Sem campo na tela e sem fornecedor na conta.
+- Uma retirada gera **uma** `ContaPagar` para o dono, com o total.
   - Categoria "Retirada de Lucro" (já existe, fora da DRE e do custo da obra).
   - `obra_id` e `centro_custo_id` vazios. A divisão por obra fica em `retirada_item`.
   - Vencimento: data escolhida na tela, padrão hoje.
-  - Descrição: "Retirada de lucro — <n> obras".
+  - Descrição: "Retirada de lucro #<id> — <n> obras"; número do documento `RET-<id>`; observações com o valor de cada obra.
 - A retirada conta no saldo da obra a partir da criação da conta, não do pagamento.
 - Por obra: valor ≤ liberado. Bloqueia acima.
 - Total acima do teto seguro: permite, com aviso explícito e confirmação ("Faltam R$ X no caixa para as contas do mês").
@@ -99,7 +99,7 @@ Usuário pode marcar e desmarcar obras e editar valor por obra depois da sugest�
 
 ### R6. Cancelamento
 
-- Cancelar a conta a pagar da retirada cancela a retirada. O saldo volta para as obras.
+- Cancelar a conta a pagar da retirada cancela a retirada. O saldo volta para as obras. Não há campo de cancelamento na retirada: ela vale enquanto a conta não está cancelada. Excluir a conta apaga a retirada junto.
 - Conta de retirada com pagamento (total ou parcial) não pode ser cancelada pela retirada. Precisa estornar o pagamento antes, no fluxo de contas a pagar.
 - Valor da conta de retirada não é editável. Para mudar: cancela e refaz.
 
@@ -107,12 +107,12 @@ Usuário pode marcar e desmarcar obras e editar valor por obra depois da sugest�
 
 - A GD não controlava retiradas antes. Não dá para saber o que já saiu das obras antigas.
 - Só entram no painel obras com `data_conclusao` ≥ data de corte.
-- Data de corte = dia em que o painel entra no ar. Gravada em `FluxoCaixaParametro` (campo novo `retirada_data_corte`), editável só pelo Admin.
+- Data de corte = dia em que a migração roda no banco. Gravada em `FluxoCaixaParametro.retirada_data_corte`. Ainda sem tela para mudar: muda-se pelo banco.
 - Exceção: o Admin pode incluir uma obra antiga pelo botão "Incluir obra antiga" (busca por nome). Ela entra no grupo "Finalizadas sem fechamento" e segue o fluxo normal. Guardado em campo novo `obras.retirada_incluida_em` (data + quem incluiu, via auditoria).
 
 ## Telas
 
-### Painel de retiradas (`/financeiro/retiradas`)
+### Painel de retiradas (`/retiradas`)
 
 Topo, três números:
 - **Pode retirar agora** (grande), com a explicação curta: "liberado nas obras R$ X · teto do caixa R$ Y".
@@ -204,7 +204,7 @@ Histórico de fechar e reabrir: tabela de eventos ou a auditoria existente (`wit
 
 A `ContaPagar` da retirada não usa `obra_id` nem `origem_obra_tipo`, então não esbarra no unique `ux_contas_pagar_obra_origem_parcela`.
 
-Acesso: só Admin. Módulo novo `retiradas` no `MODULE_CATALOG` (`src/lib/access/modules.ts`), concedido ao papel Admin. Sem o módulo, nem o painel nem o botão de fechar aparecem.
+Acesso: só Admin/Dev. A rota `/retiradas` checa o papel na página e em cada ação; o item do menu só aparece para Admin/Dev. Ela não entra no catálogo de módulos de propósito: papel sem configuração herdaria acesso.
 
 ## Harden
 
@@ -262,7 +262,7 @@ Antes de fechar, a tela alerta (não bloqueia) com link para resolver:
 
 - Toda action com schema zod. Servidor ignora valor calculado vindo do cliente; recalcula tudo.
 - Toda escrita via `withAuditUser`.
-- Checagem do módulo `retiradas` na action, não só na tela.
+- Checagem de Admin/Dev na action, não só na tela.
 - `obra_id` validado contra o banco (existe, ativo, obra fechada).
 
 ### H8. Testes mínimos
@@ -284,3 +284,17 @@ Antes de fechar, a tela alerta (não bloqueia) com link para resolver:
 ## Em aberto
 
 - Nenhum ponto em aberto.
+
+## Implementação
+
+| Peça | Arquivo |
+|---|---|
+| Regras puras (centavos, divisão, teto) | `src/lib/retiradas/calculo.ts` |
+| Leitura do banco (saldos, painel, fechamento) | `src/lib/retiradas/dados.ts` |
+| Escritas com trava e idempotência | `src/lib/retiradas/operacoes.ts` |
+| Server actions (checam Admin) | `src/actions/retiradas/retiradas.ts` |
+| Telas | `src/app/retiradas/` |
+| Migração | `prisma/migrations/20261124182317_retirada_de_lucro` |
+| Testes | `scripts/test-retirada-calculo.ts` (no `npm test`) e `scripts/test-retirada-integracao.ts` (só no banco de teste local) |
+
+Também mudou: a edição de conta a pagar recusa mudar valor ou categoria de conta de retirada; excluir obra com retirada ativa é bloqueado; o editor da conta mostra a origem com link para `/retiradas`.

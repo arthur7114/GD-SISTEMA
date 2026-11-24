@@ -1,6 +1,6 @@
 # Contexto do sistema GD
 
-Leia antes de mexer em lead, campanha, IA, follow-up ou fluxo do n8n. Estado de 13/11/2026.
+Leia antes de mexer em lead, campanha, IA, follow-up ou fluxo do n8n. Estado de 24/11/2026.
 Desenho e decisões em [arquitetura/README.md](arquitetura/README.md); ids de todos os fluxos em [arquitetura/fluxos-n8n.md](arquitetura/fluxos-n8n.md).
 Mapa visual e interativo: [arquitetura/mapa-do-sistema.html](arquitetura/mapa-do-sistema.html) (abrir no navegador).
 
@@ -76,7 +76,10 @@ Regras comuns aos follow-ups ao cliente:
 | Leads | `lead` (status `NOVO`, `EM_ATENDIMENTO`, `ORCAMENTO`, `GANHO`, `PERDIDO`) e `lead_evento` | Chatwoot pelo `chatwoot_conversation_id`; cliente pelo telefone |
 | Orçamentos | `orcamento` com `lead_id` (desde 13/11; os anteriores a 29/10 não têm lead) | proposta pelo fluxo `kfu9NF0Ginghy4v1` → Apps Script |
 | Obras | obra, contrato, OS, financeiro | contrato pelo Apps Script; OS é PDF do próprio sistema |
+| Retiradas | `obra_fechamento`, `retirada`, `retirada_item`; tela `/retiradas`, só Admin | cada retirada vira uma conta a pagar (categoria Retirada de Lucro, `RET-<id>`); spec em `docs/SPEC-retirada-de-lucro.md` |
 | Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN` |
+
+Código da retirada de lucro: cálculo em `src/lib/retiradas/calculo.ts`, leitura em `dados.ts`, escrita em `operacoes.ts`, ações em `src/actions/retiradas/`.
 
 Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gravação em `lead-eventos-repo.ts`, regra dos follow-ups em `followups.ts`, fila do aviso em `orcamentos-atrasados.ts`, etapa do funil em `funil.ts`.
 
