@@ -808,6 +808,13 @@ model obras {
   // Snapshot Orçamento
   budget_snapshot obra_budget_snapshot?
 
+  // Retirada de lucro (docs/SPEC-retirada-de-lucro.md)
+  // Obra finalizada antes da data de corte que o Admin trouxe para o painel.
+  retirada_incluida_em  DateTime?        @db.Timestamp(6)
+  retirada_incluida_por Int?
+  fechamento            obra_fechamento?
+  retirada_itens        retirada_item[]
+
   @@index([cliente_id])
   @@index([equipe_id])
   @@index([created_by])
@@ -1082,6 +1089,7 @@ model ContaPagar {
 
   // Relations
   lancamentos Lancamento[]
+  retirada    retirada?
 
   @@unique([obra_id, origem_obra_tipo, parcela_atual, total_parcelas], map: "ux_contas_pagar_obra_origem_parcela")
   @@index([status])
@@ -1277,6 +1285,8 @@ model FluxoCaixaParametro {
   limite_alerta       Decimal   @default(10000.00) @db.Decimal(15, 2)
   data_fechamento     DateTime? @db.Date
   margem_padrao_obras Decimal   @default(15.00) @db.Decimal(5, 2) // Representa a margem padrão %
+  // Só obras concluídas a partir desta data entram no painel de retiradas.
+  retirada_data_corte DateTime? @db.Date
   created_at          DateTime  @default(now())
   updated_at          DateTime  @updatedAt
 
@@ -1293,4 +1303,55 @@ model NotificacaoEmailConfig {
   updated_at              DateTime @updatedAt
 
   @@map("notificacao_email_config")
+}
+
+// ─── Retirada de lucro (docs/SPEC-retirada-de-lucro.md) ─────────────────────
+
+// Fechamento financeiro da obra. Congela só os ajustes; receita, custo e
+// travado são recalculados a cada leitura.
+model obra_fechamento {
+  id              Int       @id @default(autoincrement())
+  obra_id         Int       @unique
+  obra            obras     @relation(fields: [obra_id], references: [id], onDelete: Cascade)
+  ajuste_reserva  Decimal   @default(0) @db.Decimal(15, 2)
+  ajuste_imposto  Decimal   @default(0) @db.Decimal(15, 2)
+  ajuste_motivo   String?   @db.Text
+  // Foto dos números no momento do fechamento, só para histórico.
+  snapshot        Json
+  fechado_por     Int
+  fechado_em      DateTime  @default(now())
+  // Reaberto: obra sai do liberado até ser fechada de novo.
+  reaberto_em     DateTime?
+  reaberto_por    Int?
+  reaberto_motivo String?   @db.Text
+
+  @@map("obra_fechamentos")
+}
+
+// Uma retirada = uma conta a pagar para o dono. A divisão por obra fica nos itens.
+// Cancelada quando a conta a pagar é cancelada (derivado, sem campo próprio).
+model retirada {
+  id              Int             @id @default(autoincrement())
+  valor_total     Decimal         @db.Decimal(15, 2)
+  conta_pagar_id  Int             @unique
+  conta_pagar     ContaPagar      @relation(fields: [conta_pagar_id], references: [id], onDelete: Cascade)
+  idempotency_key String          @unique @db.VarChar(64)
+  criado_por      Int
+  criado_em       DateTime        @default(now())
+  itens           retirada_item[]
+
+  @@map("retiradas")
+}
+
+model retirada_item {
+  id          Int      @id @default(autoincrement())
+  retirada_id Int
+  retirada    retirada @relation(fields: [retirada_id], references: [id], onDelete: Cascade)
+  obra_id     Int
+  obra        obras    @relation(fields: [obra_id], references: [id], onDelete: Restrict)
+  valor       Decimal  @db.Decimal(15, 2)
+
+  @@unique([retirada_id, obra_id])
+  @@index([obra_id])
+  @@map("retirada_itens")
 }
