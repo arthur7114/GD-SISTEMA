@@ -35,11 +35,19 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
 | Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligados em 16/11/2026 a pedido do Edson; seguem parados, confirmado em 03/12/2026) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 
+### iGreen — captação pelo site
+
+Em produção desde 05/12/2026. A LP em `igreen.edsongirao.com.br` envia o formulário ao n8n pelo webhook `igreen-lp-lead`. O fluxo `s9mczMhPBJmjC50X` autentica a requisição, grava em `igreen_leads_lp` e envia a primeira mensagem pelo 5576. O bot da caixa 12 envia os eventos assinados à rota `/api/chatwoot` da LP. A rota valida a assinatura do Chatwoot e encaminha para a IA `CbiMBRawe8Imw3LS` com autenticação por cabeçalho. O atendimento consulta a tabela de leads da LP. As ferramentas de atribuição e encerramento também exigem autenticação. A abertura e as respostas do 5576 usam a primeira pessoa, na voz do Edson. Se alguém perguntar, o atendimento informa que é automatizado e pode chamar o Edson para assumir. A IA usa uma base de consulta da Conexão Green para orientar o cadastro e a assinatura uma etapa por vez. Faturas cuja elegibilidade não foi confirmada e pedidos de link seguem para o Edson.
+
+**Pausada em 07/12/2026** (Arthur): a IA `CbiMBRawe8Imw3LS` foi despublicada no n8n. O fluxo da LP `s9mczMhPBJmjC50X` segue ligado e manda a 1ª mensagem, mas ninguém responde automaticamente até religar. A versão nova, que também atende quem chega direto de anúncio de clique para WhatsApp, fica no repo `Outros/lp-igreen-wt-atendimento` e ainda não foi importada.
+
+Criativos: `_privado/criativos/2026-12/energia/`, separados em `whatsapp/` (CTA de conversa) e `lp/` (CTA de simular no site); destino, público e mensagem pronta de cada um no `LEIA-ME.md` de lá. Nos anúncios, sempre "até 20%" e sem R$ 50 no Pix.
+
 ### 2. Motor de atendimento
 
 | Peça | Onde | Observação |
 |---|---|---|
-| IA Edson | n8n `OecPlRL3BqSG604K`; prompt no nó "Pré-vendedor GD" | atende a caixa 11; coleta nome, bairro, medidas e foto |
+| IA Edson | n8n `OecPlRL3BqSG604K`; prompt no nó "Pré-vendedor GD" | atende a caixa 11; coleta nome, bairro, medidas e foto. Desde 30/11/2026 (versão `ced86f8b…`, volta para `d4c74f58…`) o campo `fotoUrl` das ferramentas de finalizar traz "foto: descrição" ou "vídeo: descrição" (a IA nunca recebe a URL da imagem, só a descrição); é ele que alimenta `DADOS_COLETADOS.tem_foto` e a linha Foto da nota da equipe. Antes disso `tem_foto` saía sempre falso |
 | Harness de teste do prompt | n8n `BDezsssSO9vlSD69` | testar mudança de prompt antes de publicar |
 | Estado da conversa | Redis `gd_lead_*`, memória em `n8n_chat_histories` | só estado curto; o fato de negócio vai para o GD |
 | Lead | `POST` e `PATCH /api/integracoes/leads` | um lead por telefone, venha da IA ou da Evolution |
@@ -65,6 +73,7 @@ Regras comuns aos follow-ups ao cliente:
 - Só de segunda a sexta, das 8h às 19h, e no sábado, das 8h às 12h (Fortaleza); domingo não sai nada. Nunca em hora cheia: os fluxos rodam 5 vezes por hora em minutos quebrados, mandam poucos por rodada e esperam de 30 s a 5 min antes de cada envio. Execução manual no n8n é ensaio: escreve o texto, não manda nem grava.
 - A IA lê a conversa antes de mandar e pode responder `PULAR` (encerra o motivo), `ESPERAR` (cliente avisou que responde depois; segura 48 h) ou `GD_DEVE` (a próxima ação é da GD; segura 48 h e entra na lista `gd_deve_resposta`). Nota interna no Chatwoot não serve: ninguém lê.
 - **Resumo do dia** (desde 16/11/2026, no mesmo fluxo `K878l6lnEK2T1CQv`): o único aviso de clientes, pro Arthur e (desde 16/11/2026) também pro 3078, onde a equipe vê na caixa 11; às 11h52 e 17h52 seg-sex e 11h52 no sábado, pelo 5576. Três blocos, com nome e telefone e sem link: aguardando orçamento (rota de atrasados, desde 1 h), com proposta e a GD deve resposta (`GD_DEVE` de fechamento) e dúvida antes da medida (`GD_DEVE` de equipe). Grava `AVISO_EQUIPE` dos atrasados. Execução manual = ensaio e não vai pro 3078. O 5576 está na blocklist do Edson (Redis `gd_block_+558594115576` e `gd_block_+5585994115576`), então a IA não responde o resumo nem cria lead.
+- **Áudio do cliente transcrito no follow-up** (desde 30/11/2026, versão `8d6cbdc5…`, volta para `3868091e…`): antes de montar o histórico, o fluxo baixa e transcreve (OpenAI, mesma credencial do Edson) até 3 áudios do cliente por conversa entre as últimas 20 mensagens; no histórico vira `[áudio: "…"]`. Falha de download ou transcrição volta a ser `[áudio]`. Motivo: na quinzena 16–29/11, 22 clientes caíram em `GD_DEVE` por "áudio sem resposta" sem a IA saber o que o áudio dizia.
 - **Fechamento sem pressão de preço** (desde 17/11/2026, versão `3868091e…`, volta para `cfcdfabf…`): elogio à proposta ("está legal", "gostei") vira `GD_DEVE: aprovou a proposta` e cai no resumo, porque lead quente fica com o vendedor. A etapa 1 não pergunta de novo o que o cliente achou se ele já disse. A IA não oferece mudar preço nem pagamento e não promete ação da equipe (ligar, visitar, retornar); nesses casos responde `GD_DEVE`. Origem: conversa 1051, que recebeu "o que achou?" depois de o cliente dizer que estava legal e, 3 dias depois, oferta de ajustar o pagamento e ligar.
 - Texto que não termina em pontuação é tratado como cortado e não sai.
 - Conversa resolvida, adiada ou com etiqueta `sem_interesse` ou `nao_contatar` não recebe follow-up.
