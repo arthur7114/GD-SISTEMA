@@ -66,7 +66,7 @@ Criativos: `_privado/criativos/2026-12/energia/`, separados em `whatsapp/` (CTA 
 | Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
-| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 1,00 ou menos (era 0,50 até 16/11/2026), repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
+| Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; saldo em US$ 2,00 ou menos (era 1,00 até 10/12/2026 e 0,50 até 16/11/2026), repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
 
 Regras comuns aos follow-ups ao cliente:
 
