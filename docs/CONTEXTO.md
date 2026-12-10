@@ -173,6 +173,20 @@ Use sempre a credencial; nunca escreva chave dentro de um nó.
 
 Fluxos antigos ainda têm chave escrita em nós HTTP (IA, pós-orçamento, gerar proposta): é dívida conhecida, não modelo a copiar.
 
+## Modelos de IA
+
+Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhidos num teste com 9 conversas e 8 imagens (Arthur).
+
+| Uso | Modelo | Fluxos |
+|---|---|---|
+| Conversa e texto | `anthropic/claude-haiku-5.5`, limite 4.096 tokens | IA Edson: pré-atendimento, IA da LP iGreen, follow-ups de fechamento, follow-up das medidas, gerar contrato, formulário de nova obra |
+| Leitura de imagem | `openai/gpt-5.6-luna`, limite 2.000 tokens, num Basic LLM Chain com a imagem binária | IA Edson: pré-atendimento, IA da LP iGreen |
+| Transcrição de áudio | Whisper da OpenAI (credencial OpenAI) | os que recebem áudio |
+
+- O Haiku raciocina antes de responder e esse raciocínio conta no limite. Com 1.024 tokens a resposta saiu vazia e o agente falhou: não baixe o limite.
+- O nó "Analyze image" da OpenAI no n8n só aceita GPT-4o; a família GPT-5 dá "Bad request". Por isso a leitura de imagem vai por OpenRouter.
+- O GPT-4o, usado antes na leitura, inventou unidade, consumo e valor numa conta fotografada de longe.
+
 ## Operação
 
 - **Deploy:** merge na `main` dispara o Easypanel; o build leva de 8 a 10 min. Um merge por vez: deploy novo durante um build derruba os dois.

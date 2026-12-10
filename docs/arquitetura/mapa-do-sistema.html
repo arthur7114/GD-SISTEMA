@@ -103,7 +103,7 @@ const N=[
 ['gd',186,84,262,250,'gd'],
 ['db',186,354,262,130,'db'],
 ['cw',186,504,262,64,'c','ti-messages','Chatwoot','caixas 11 e 12 · onde a equipe atende','zap.grandesignce.com.br. Caixa 11: funil com a IA Edson. Caixa 12: prospecção. Etiquetas que mudam o fluxo: ia_offline, sem_interesse, nao_contatar. A macro "proposta" dispara o pós-orçamento.'],
-['ia',480,116,184,52,'ia','ti-robot','IA Edson','atende a caixa 11','Fluxo OecPlRL3BqSG604K. Ignora os números da blocklist no Redis (gd_block_*), entre eles o 5576, que manda o resumo do dia ao 3078. Coleta nome, bairro, medidas e foto (desde 30/11/2026 a foto vai descrita em fotoUrl e marca tem_foto), cria o lead e grava CONVERSA_ABERTA, CLIENTE_RESPONDEU, DADOS_COLETADOS e IA_PAUSADA. Pausa e deixa nota com resumo quando a equipe precisa entrar.'],
+['ia',480,116,184,52,'ia','ti-robot','IA Edson','atende a caixa 11','Fluxo OecPlRL3BqSG604K. Ignora os números da blocklist no Redis (gd_block_*), entre eles o 5576, que manda o resumo do dia ao 3078. Coleta nome, bairro, medidas e foto (desde 30/11/2026 a foto vai descrita em fotoUrl e marca tem_foto), cria o lead e grava CONVERSA_ABERTA, CLIENTE_RESPONDEU, DADOS_COLETADOS e IA_PAUSADA. Pausa e deixa nota com resumo quando a equipe precisa entrar. Conversa no Claude Haiku 5.5 e leitura de foto no GPT-5.6 Luna, os dois pelo OpenRouter (10/12/2026).'],
 ['iaf',480,174,184,52,'ia','ti-sparkles','IA dos follow-ups','manda, pula ou espera','Dentro dos fluxos de follow-up. Lê o fim da conversa e escreve um texto só para aquele cliente, ou responde PULAR (encerra) ou ESPERAR (a próxima ação é da GD, e o Arthur recebe o aviso no WhatsApp). Texto cortado não sai.'],
 ['iap',480,232,184,52,'ia','ti-robot','IA da prospecção','caixa 12','Fluxo riQhk18pIAxO4tDv. Conversa com condomínios abordados pelo disparo Kpw0d5XWrh8eDZsx.'],
 ['f-anuncio',480,308,184,24,'f','ti-target','Registro de anúncio','4Cuk6qdJ8a4Au5IJ. Recebe cada mensagem do ···3078 e grava o anúncio de origem no lead (ANUNCIO_CLICADO).'],
@@ -156,7 +156,7 @@ N.forEach(n=>{const[id,x,y,w,h,k]=n;let d,t,txt;
  else if(k==='f'){d=add(`<i class="ti ${n[6]}"></i>${n[7]}`,P(x,y,w,h),'n fw');t=n[7];txt=n[8]}
  else{d=add(`<div class="t"><i class="ti ${n[6]}"></i>${n[7]}</div><div>${n[8]}</div>`,P(x,y,w,h),'n'+(k==='ia'?' ia':''));t=n[7];txt=n[9]}
  d.onclick=e=>{e.stopPropagation();pick(id,t,txt)};el[id]=d});
-const note=add('modelos das IAs: OpenRouter',P(480,550,184,16),'');note.style.cssText+=';position:absolute;z-index:3;font-size:12px;color:var(--muted);padding-left:4px';
+const note=add('modelos das IAs: OpenRouter (Haiku 5.5; imagem: GPT-5.6 Luna)',P(480,550,184,16),'');note.style.cssText+=';position:absolute;z-index:3;font-size:12px;color:var(--muted);padding-left:4px';
 const NM={};G.forEach(g=>NM[g[0]]=g[6]);N.forEach(n=>NM[n[0]]=n[0]==='gd'?'Sistema GD':n[0]==='db'?'Banco do GD':n[5]==='wa'?'WhatsApp '+n[6]:n[7]);
 const ns='http://www.w3.org/2000/svg',es=document.getElementById('es'),ls=document.getElementById('ls');
 const mk=(t,a,p)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
