@@ -45,6 +45,8 @@ Em produção desde 05/12/2026. A LP em `igreen.edsongirao.com.br` envia o formu
 
 **Sem "assinatura" (11/12/2026, Edson):** criativo e anúncio falam "energia compartilhada" ou "geração distribuída", nunca "assinatura" (passa ideia de fidelidade). O motion antigo dizia "energia solar por assinatura" e está pausado (`120255377401570528`); a versão nova (`lp/video/motion-conta-lp-v2.mp4`, tela "ENERGIA SOLAR COMPARTILHADA", frase muda na locução) subiu em 11/12 como anúncio `120255390661640528` ("LP · motion conta v2 (compartilhada)"), mesmo conjunto e mesma copy, ligado em 11/12 com OK do Arthur.
 
+**PDF com senha e titular (11/12/2026):** a conta da Enel em PDF costuma vir com senha (os 5 primeiros dígitos do CPF do titular). A IA da LP reconhece o PDF protegido, pede a senha e abre com a ferramenta `abrirPdfComSenha` (webhook `tool-igreen-pdf-senha`, no mesmo fluxo). Conta no nome de outra pessoa (cônjuge, pai, mãe) não trava mais: quem conversa pode mandar os dados do titular, e só a assinatura final é dele.
+
 **IA para quando o Edson responde pelo celular (11/12/2026):** no fluxo `CbiMBRawe8Imw3LS`, mensagem enviada pelo número 5576 fora do Chatwoot (chega como saída com `source_id` WAID) põe `ia_offline` na conversa, mas só se o contato está na tabela de leads da LP. A 1ª mensagem automática da LP ("Recebi seu pedido de simulação") não conta. Resposta pelo Chatwoot (Edson ou Josué) já pausava antes.
 
 Criativos: `_privado/criativos/2026-12/energia/`, separados em `whatsapp/` (CTA de conversa) e `lp/` (CTA de simular no site); destino, público e mensagem pronta de cada um no `LEIA-ME.md` de lá. Nos anúncios, sempre "até 20%" e sem R$ 50 no Pix.
