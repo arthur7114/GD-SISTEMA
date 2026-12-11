@@ -43,6 +43,10 @@ Em produção desde 05/12/2026. A LP em `igreen.edsongirao.com.br` envia o formu
 
 **Campanha no ar desde 10/12/2026** (Arthur): conta Meta Igreen `775852207244899`, campanha `120255377270050528` ([LP] Conta de energia – iGreen – dez/26), R$ 50/dia, conjunto Fortaleza +40 km, 25+, otimizando Lead no pixel `40921141440834987`. São 4 anúncios para a LP: 3 estáticos (conta, vinte, lei) e 1 motion (conta).
 
+**Sem "assinatura" (11/12/2026, Edson):** criativo e anúncio falam "energia compartilhada" ou "geração distribuída", nunca "assinatura" (passa ideia de fidelidade). O motion antigo dizia "energia solar por assinatura" e está pausado (`120255377401570528`); a versão nova (`lp/video/motion-conta-lp-v2.mp4`, tela "ENERGIA SOLAR COMPARTILHADA", frase muda na locução) ainda não subiu para a Meta.
+
+**IA para quando o Edson responde pelo celular (11/12/2026):** no fluxo `CbiMBRawe8Imw3LS`, mensagem enviada pelo número 5576 fora do Chatwoot (chega como saída com `source_id` WAID) põe `ia_offline` na conversa, mas só se o contato está na tabela de leads da LP. A 1ª mensagem automática da LP ("Recebi seu pedido de simulação") não conta. Resposta pelo Chatwoot (Edson ou Josué) já pausava antes.
+
 Criativos: `_privado/criativos/2026-12/energia/`, separados em `whatsapp/` (CTA de conversa) e `lp/` (CTA de simular no site); destino, público e mensagem pronta de cada um no `LEIA-ME.md` de lá. Nos anúncios, sempre "até 20%" e sem R$ 50 no Pix.
 
 ### 2. Motor de atendimento
