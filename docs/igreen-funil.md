@@ -44,13 +44,15 @@ O topo é barato; o vazamento está do meio para baixo.
 | 1 | `passarParaEdson` sem campos obrigatórios além de motivo e resumo | 6 | Arthur | **no ar desde 15/12** |
 | 1 | Aviso no WhatsApp do Arthur quando o lead vira `com_edson`, repetido em 30 min sem resposta | 6 | Arthur | **no ar desde 15/12** |
 | 1 | Etiquetas de fundo de funil no Chatwoot | 7 | Edson | a fazer |
-| 2 | Prompt: não pedir a conta duas vezes; foto antes da senha; PDF sem texto vai para a visão | 5 | Arthur | **no ar desde 15/12** |
+| 2 | Prompt: não pedir a conta duas vezes; foto antes da senha; PDF sem texto vai para a visão | 5 | Arthur | no ar em 15/12; substituído no mesmo dia por "mandou a conta, entra humano" |
+| 2 | Mandou a conta (qualquer foto ou PDF), a IA passa ao Edson na hora | 5–6 | Edson | **no ar desde 15/12** (IA `720c0f6f…`) |
 | 2 | Credencial de usuário do Chatwoot nos nós que leem mensagens (follow-up, PDF com senha, 2º aviso) | 4–6 | Arthur | **no ar desde 15/12** |
 | 2 | Só PDF ou foto nítida da conta: tela de obrigado da LP e IA recusam print | 5 | Arthur | **no ar desde 15/12** (LP commit `5fc9e40`) |
-| 2 | Triagem objetiva (Enel CE, residencial, sem tarifa social, consumo mínimo) e link do licenciado na IA | 6 | Edson | precisa do critério e do link |
+| 2 | Triagem objetiva (Enel CE, residencial, sem tarifa social, consumo mínimo) e link do licenciado na IA | 6 | Edson | precisa do critério; link do Edson: `?id=29851` |
 | 2 | 1ª mensagem com pergunta de um toque ("tá com a conta aí agora ou te lembro mais tarde?"), comparada semana contra semana | 4 | Arthur | **no ar desde 15/12**; comparar com 08–14/12 |
-| 3 | Robô de cadastro (branch `energia/followup` do repo da LP) | 7 | Arthur e Edson | seletores a confirmar; conferir termos da iGreen |
-| 3 | Evento "cadastrado" para o Meta otimizar | 1–2 | Arthur | **no ar desde 15/12** (fluxo `wsigFEBu4q97yKdh`); conversa 1754 marcada; daqui em diante o Edson marca `cadastrado` no Chatwoot |
+| 3 | Robô de cadastro (branch `energia/followup` do repo da LP) | 7 | Arthur e Edson | standby desde 15/12: robô no Easypanel (`ambient1/robo-cadastro`), fora da IA; o Edson quer humano assim que a conta chega |
+| 3 | Evento "cadastrado" para o Meta medir (otimizar só com volume) | 1–2 | Arthur | **no ar desde 15/12** (fluxo `wsigFEBu4q97yKdh`); conversa 1754 marcada; daqui em diante o Edson marca `cadastrado` no Chatwoot |
+| 3 | Evento "conta enviada" (`SubmitApplication`) para o Meta medir | 5 | Arthur | **no ar desde 15/12** (fluxo `os89B3oEAaLQ0jED`); etiqueta `conta_enviada` no Chatwoot |
 
 ## Como medir
 
@@ -62,3 +64,7 @@ O topo é barato; o vazamento está do meio para baixo.
 - O 5576 usa Evolution (não oficial) e também atende os condomínios: lembrete demais pode bloquear o número.
 - LGPD: fatura traz CPF e endereço. O aceite da LP não cobre cadastro feito por terceiro em nome do titular.
 - "Até 20%" incide sobre o consumo elegível, não sobre o total da conta. Dizer isso antes da assinatura evita cancelamento.
+
+## Quando otimizar a campanha por um evento do fundo
+
+Decisão do Arthur (15/12/2026): a campanha segue otimizando por Lead. Os eventos `SubmitApplication` (conta enviada) e `CompleteRegistration` (cadastro) só medem por enquanto. Trocar a otimização para um deles só quando a média passar de 5 por dia (cerca de 35 por semana). Em 15/12 eram 13 contas em 6 dias (cerca de 2 por dia) e 1 cadastro.
