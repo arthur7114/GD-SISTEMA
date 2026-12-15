@@ -25,9 +25,9 @@ O topo é barato; o vazamento está do meio para baixo.
 | 4 | 17 leads nunca responderam e não receberam lembrete | filtro do follow-up `novo` → `mensagem_enviada` (rascunho pronto, falta o OK) |
 | 4 | "Depois eu mando, não estou em casa" ficou sem lembrete | mesmo follow-up |
 | 5 | Áudio de 2 s virou "Thanks for watching!" no Whisper; a IA pediu para escrever | idioma `pt` na transcrição e descarte de transcrição em inglês ou curta |
-| 5 | Foto com kWh ilegível → pediu outra → PDF com senha → pediu senha → sumiu | conta com distribuidora, titular e UC legíveis segue para o Edson; não pedir a conta duas vezes |
+| 5 | Foto com kWh ilegível → pediu outra → PDF com senha → pediu senha → sumiu | conta com distribuidora e titular legíveis segue para o Edson; não pedir a conta duas vezes |
 | 5 | PDF que era foto do iPhone (sem texto) virou "[arquivo que não é PDF legível]" | mandar PDF sem texto para o modelo de visão |
-| 5 | Senha do PDF pedida como "5 primeiros dígitos do CPF" | oferecer antes "ou manda um print da conta" |
+| 5 | Senha do PDF pedida como "5 primeiros dígitos do CPF" | oferecer antes uma foto nítida da conta (print não serve) |
 | 6 | As 2 contas paradas desde 12/12 coincidem com os 3 erros da IA naquele dia (ferramenta de PDF com senha sem autorização no Chatwoot; `passarParaEdson` sem campos obrigatórios). Nenhum erro depois de 12/12 13h06 | conferir que o Edson recebeu a passagem dessas duas |
 | 6 | Toda conta legível vai para o Edson; 2 contas (uma acima de R$ 600) esperam desde 12/12 | aviso ao Edson na passagem, repetido em 30 min; combinar prazo de resposta |
 | 6 | "Vou conferir e te retorno" seguido de 25 h de silêncio | mesmo aviso; a IA não promete retorno que não controla |
@@ -44,9 +44,11 @@ O topo é barato; o vazamento está do meio para baixo.
 | 1 | `passarParaEdson` sem campos obrigatórios além de motivo e resumo | 6 | Arthur | **no ar desde 15/12** |
 | 1 | Aviso no WhatsApp do Arthur quando o lead vira `com_edson`, repetido em 30 min sem resposta | 6 | Arthur | **no ar desde 15/12** |
 | 1 | Etiquetas de fundo de funil no Chatwoot | 7 | Edson | a fazer |
-| 2 | Prompt: não pedir a conta duas vezes; print antes da senha; PDF sem texto vai para a visão | 5 | Arthur | a fazer |
+| 2 | Prompt: não pedir a conta duas vezes; foto antes da senha; PDF sem texto vai para a visão | 5 | Arthur | **no ar desde 15/12** |
+| 2 | Credencial de usuário do Chatwoot nos nós que leem mensagens (follow-up, PDF com senha, 2º aviso) | 4–6 | Arthur | **no ar desde 15/12** |
+| 2 | Só PDF ou foto nítida da conta: tela de obrigado da LP e IA recusam print | 5 | Arthur | **no ar desde 15/12** (LP commit `5fc9e40`) |
 | 2 | Triagem objetiva (Enel CE, residencial, sem tarifa social, consumo mínimo) e link do licenciado na IA | 6 | Edson | precisa do critério e do link |
-| 2 | 1ª mensagem com pergunta de um toque ("tá com a conta aí agora ou te lembro mais tarde?"), comparada semana contra semana | 4 | Arthur | a decidir |
+| 2 | 1ª mensagem com pergunta de um toque ("tá com a conta aí agora ou te lembro mais tarde?"), comparada semana contra semana | 4 | Arthur | **no ar desde 15/12**; comparar com 08–14/12 |
 | 3 | Robô de cadastro (branch `energia/followup` do repo da LP) | 7 | Arthur e Edson | seletores a confirmar; conferir termos da iGreen |
 | 3 | Evento "cadastrado" para o Meta otimizar | 1–2 | Arthur | depende das etiquetas |
 
