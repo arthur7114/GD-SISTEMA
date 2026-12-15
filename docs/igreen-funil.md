@@ -50,7 +50,7 @@ O topo é barato; o vazamento está do meio para baixo.
 | 2 | Triagem objetiva (Enel CE, residencial, sem tarifa social, consumo mínimo) e link do licenciado na IA | 6 | Edson | precisa do critério e do link |
 | 2 | 1ª mensagem com pergunta de um toque ("tá com a conta aí agora ou te lembro mais tarde?"), comparada semana contra semana | 4 | Arthur | **no ar desde 15/12**; comparar com 08–14/12 |
 | 3 | Robô de cadastro (branch `energia/followup` do repo da LP) | 7 | Arthur e Edson | seletores a confirmar; conferir termos da iGreen |
-| 3 | Evento "cadastrado" para o Meta otimizar | 1–2 | Arthur | **no ar desde 15/12** (fluxo `wsigFEBu4q97yKdh`); o Edson marca `cadastrado` no Chatwoot |
+| 3 | Evento "cadastrado" para o Meta otimizar | 1–2 | Arthur | **no ar desde 15/12** (fluxo `wsigFEBu4q97yKdh`); conversa 1754 marcada; daqui em diante o Edson marca `cadastrado` no Chatwoot |
 
 ## Como medir
 
