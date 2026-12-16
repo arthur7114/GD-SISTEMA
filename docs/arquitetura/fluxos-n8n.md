@@ -3,6 +3,8 @@
 Inventário de 13/11/2026. Coluna "Alvo" diz o que muda no desenho de [README.md](README.md).
 Visão de conjunto em [../CONTEXTO.md](../CONTEXTO.md).
 
+Fluxos `[Igreen]`: detalhe e regras no repo [arthur7114/igreen](https://github.com/arthur7114/igreen), em `docs/CONTEXTO.md`.
+
 Fluxos marcados com ⚠ avisam erro pelo `[GD] Alerta de fluxo com erro` (`m8GjtrbICTfYWfLv`). Todos os fluxos ativos têm, menos os da pasta Legado e os dois ainda fora do padrão (Gerar OS e Reinicia instâncias). Fluxo novo: ligar em Configurações → Fluxo de erro.
 
 ## Pastas
