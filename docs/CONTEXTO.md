@@ -48,6 +48,7 @@ Em produção desde 05/12/2026: LP em `igreen.edsongirao.com.br`, WhatsApp 5576 
 | Estado da conversa | Redis `gd_lead_*`, memória em `n8n_chat_histories` | só estado curto; o fato de negócio vai para o GD |
 | Lead | `POST` e `PATCH /api/integracoes/leads` | um lead por telefone, venha da IA ou da Evolution |
 | Passagem para a equipe | etiqueta `ia_offline` pausa o Edson; nota interna com o resumo | rede de segurança: se a IA falha, a conversa vai para a equipe |
+| Horário da IA | das 18h às 8h de segunda a sexta e o fim de semana inteiro (Fortaleza); de 8h às 18h nos dias úteis a conversa abre para a equipe e a IA fica calada, salvo se ela respondeu nessa conversa há menos de 2 h (termina o que começou) ou se é o número de teste | nó "IA no horário?", desde 17/12/2026 a pedido do Edson (versão `ad71490d…`, volta para `8119da46…`); feriado conta como dia útil |
 | Quando a IA fica calada | cliente só confirma ("ok", 👍) sem responder pergunta: a IA devolve `[SEM_RESPOSTA]` e o nó Code não envia nada; "te mando depois" ganha um único "fico no aguardo" | quem cobra depois é o follow-up das medidas, não a IA (16/11/2026) |
 | Eventos que a IA grava | `CONVERSA_ABERTA`, `CLIENTE_RESPONDEU`, `DADOS_COLETADOS`, `IA_PAUSADA` | |
 
