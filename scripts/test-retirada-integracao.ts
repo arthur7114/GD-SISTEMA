@@ -13,7 +13,7 @@ process.env.RESEND_API_KEY = ""
 async function main() {
   const { prisma, withAuditUser } = await import("../src/lib/prisma")
   const { getTodayDateOnly, shiftDateOnly } = await import("../src/lib/date-only")
-  const { lerPainel, lerNumerosObras, lerCaixaEContasDoMes, lerResumoMes, lerHistorico } = await import("../src/lib/retiradas/dados")
+  const { lerPainel, lerNumerosObras, lerDinheiroDaGd, lerResumoMes, lerHistorico } = await import("../src/lib/retiradas/dados")
   const { calcularSaldoObra } = await import("../src/lib/retiradas/calculo")
   const ops = await import("../src/lib/retiradas/operacoes")
   const { updatePayable } = await import("../src/actions/financeiro/payables/update")
@@ -174,8 +174,8 @@ async function main() {
     assert.deepEqual(painel.liberadas.map((o) => o.titulo), ["Obra B", "Obra A", "Obra C"])
     assert.equal(painel.semSaldo.map((o) => o.titulo).join(), "Obra D")
     assert.equal(painel.teto.disponivelObrasC, 550000)
-    // Caixa 30.000 − contas do mês (a de A vence em 60 dias: fora) = 30.000.
-    assert.equal(painel.teto.tetoC, 3000000)
+    // Caixa 30.000 − conta aberta de A (vence em 60 dias, mas já lançada) = 29.000.
+    assert.equal(painel.teto.tetoC, 2900000)
     assert.equal(painel.teto.podeRetirarC, 550000)
 
     // 4. Acima do liberado.
@@ -216,7 +216,7 @@ async function main() {
     assert.equal(paralelas[0].retiradaId, paralelas[1].retiradaId)
     assert.equal(await prisma.retirada.count(), 2)
 
-    // 7. A conta da retirada não entra no "a pagar" da obra, mas entra nas contas do mês.
+    // 7. A conta da retirada não entra no "a pagar" da obra, mas sai do dinheiro da GD.
     const conta = await prisma.contaPagar.findUniqueOrThrow({ where: { id: primeira.contaPagarId } })
     assert.equal(Number(conta.valor_total), 1500)
     assert.equal(conta.obra_id, null)
@@ -224,9 +224,9 @@ async function main() {
     const nA = (await lerNumerosObras([A])).get(A)!
     assert.equal(nA.aPagarAbertoC, 100000)
     assert.equal(nA.retiradoC, 150000)
-    const caixa = await lerCaixaEContasDoMes()
-    assert.equal(caixa.aPagarMesC, 160000)
-    assert.equal(caixa.retiradasAPagarMesC, 160000) // as duas retiradas (1.500 + 100) vencem no mês
+    const caixa = await lerDinheiroDaGd()
+    assert.equal(caixa.outrasContasC, 260000) // mão de obra de A (1.000) + as duas retiradas
+    assert.equal(caixa.retiradasAPagarC, 160000) // 1.500 + 100
 
     // 8. Teto: caixa curto pede confirmação.
     await as(() => prisma.contasBancaria.updateMany({ data: { saldo_atual: 1000 } }))
@@ -298,6 +298,90 @@ async function main() {
     painel = await lerPainel()
     assert.ok(painel.atencao.some((o) => o.obraId === B))
     assert.ok(!painel.liberadas.some((o) => o.obraId === B))
+
+    // 13b. Dinheiro da GD: obra em andamento reserva o que recebeu, e pagar conta lançada não muda o teto.
+    await as(() => prisma.obras.update({ where: { id: B }, data: { status: "FINALIZADO" } }))
+    await as(() => prisma.contasBancaria.updateMany({ data: { saldo_atual: 50000 } }))
+    const tetoAgora = async () => (await lerPainel()).teto.tetoC
+    const tetoSemObra = await tetoAgora()
+    const andamento = await prisma.obras.findFirstOrThrow({ where: { titulo: "Obra E" } })
+    const ccE = (await prisma.centroCusto.findFirstOrThrow({ where: { obra_id: andamento.id } })).id
+    const catReceita = await prisma.categoria.findFirstOrThrow({ where: { nome: "Receita de obra" } })
+    const banco1 = await prisma.contasBancaria.findFirstOrThrow()
+    const movimentar = (tipo: "RECEITA" | "DESPESA", valor: number, contaPagarId?: number) =>
+      as(async () => {
+        await prisma.lancamento.create({
+          data: {
+            tipo,
+            descricao: `${tipo} E`,
+            valor,
+            data_lancamento: dia(hoje),
+            data_competencia: dia(hoje),
+            categoria_id: tipo === "RECEITA" ? catReceita.id : ids.custoId,
+            centro_custo_id: ccE,
+            conta_bancaria_id: banco1.id,
+            conta_pagar_id: contaPagarId,
+          },
+        })
+        await prisma.contasBancaria.update({
+          where: { id: banco1.id },
+          data: { saldo_atual: { increment: tipo === "RECEITA" ? valor : -valor } },
+        })
+      })
+    const contaE = (descricao: string, valor: number, vencimento: string) =>
+      as(() =>
+        prisma.contaPagar.create({
+          data: {
+            descricao,
+            valor_total: valor,
+            data_emissao: dia(hoje),
+            data_vencimento: dia(vencimento),
+            categoria_id: ids.custoId,
+            obra_id: andamento.id,
+            centro_custo_id: ccE,
+          },
+        })
+      )
+    // Entrada do cliente: o caixa sobe e o dinheiro da GD não.
+    await as(() =>
+      prisma.contaReceber.create({
+        data: {
+          descricao: "Quitação E",
+          valor_total: 4000,
+          data_emissao: dia(hoje),
+          data_vencimento: dia(hoje),
+          categoria_id: catReceita.id,
+          obra_id: andamento.id,
+          centro_custo_id: ccE,
+        } as never,
+      })
+    )
+    await movimentar("RECEITA", 6000)
+    assert.equal(await tetoAgora(), tetoSemObra)
+    painel = await lerPainel()
+    assert.deepEqual(painel.emAndamento.map((o) => [o.titulo, o.reservaC]), [["Obra E", 600000]])
+    // Conta de outro mês: lançar não muda, pagar não muda.
+    const madeira = await contaE("Madeira E", 2000, shiftDateOnly(hoje, 45))
+    assert.equal(await tetoAgora(), tetoSemObra)
+    await movimentar("DESPESA", 2000, madeira.id)
+    await as(() => prisma.contaPagar.update({ where: { id: madeira.id }, data: { valor_pago: 2000, status: "PAGO" } }))
+    assert.equal(await tetoAgora(), tetoSemObra)
+    // Custo lançado acima do que a obra vai render: o prejuízo sai do dinheiro da GD.
+    const cara = await contaE("Custo alto E", 8500, shiftDateOnly(hoje, 45))
+    assert.equal(await tetoAgora(), tetoSemObra - 50000)
+    await as(() => prisma.contaPagar.delete({ where: { id: cara.id } }))
+    // Retirada com vencimento em outro mês também desconta na hora.
+    const longe = await as(() =>
+      ops.retirar(u, {
+        idempotencyKey: "k-outro-mes",
+        vencimento: shiftDateOnly(hoje, 45),
+        confirmarAcimaDoTeto: true,
+        itens: [{ obraId: A, valor: 200 }],
+      })
+    )
+    assert.equal(await tetoAgora(), tetoSemObra - 20000)
+    await as(() => prisma.contaPagar.update({ where: { id: longe.contaPagarId }, data: { status: "CANCELADO" } }))
+    await as(() => prisma.obras.update({ where: { id: B }, data: { status: "PENDENCIA" } }))
 
     // ── Retirada já paga, lançada direto em contas a pagar ──────────────────
     const catRetirada = await prisma.categoria.findFirstOrThrow({ where: { nome: "Retirada de Lucro" } })
@@ -372,7 +456,7 @@ async function main() {
         contas: await prisma.contaPagar.findMany({ orderBy: { id: "asc" } }),
         lancamentos: await prisma.lancamento.findMany({ orderBy: { id: "asc" } }),
         bancos: await prisma.contasBancaria.findMany({ orderBy: { id: "asc" } }),
-        caixa: await lerCaixaEContasDoMes(),
+        caixa: await lerDinheiroDaGd(),
       })
     const ligar = (contaPagarId: number, chave: string, itens: { obraId: number; valor: number }[]) =>
       as(() => ops.vincularRetiradaPaga(u, { contaPagarId, idempotencyKey: chave, itens }))

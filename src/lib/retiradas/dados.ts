@@ -7,6 +7,7 @@ import { fromDateOnlyDb, getTodayDateOnly, toDateOnlyValue } from "@/lib/date-on
 import { EXCLUDED_FINANCIAL_GROUP_NAMES } from "@/lib/financial/fixed-category-taxonomy"
 import { prisma } from "@/lib/prisma"
 import {
+  calcularReservaObra,
   calcularSaldoObra,
   calcularTeto,
   calcularTotaisMes,
@@ -157,7 +158,10 @@ export type PainelRetiradas = {
   dataCorte: string
   teto: Teto
   hoje: string
-  fimDoMes: string
+  /** Obras ainda não finalizadas com dinheiro movimentado: explicam a reserva do teto. */
+  emAndamento: ObraEmAndamento[]
+  /** Média das despesas fora de obra nos últimos 3 meses fechados. Só aviso: não entra no teto. */
+  despesaFixaMediaC: number
   liberadas: ObraPainel[]
   semFechamento: ObraPainel[]
   semSaldo: ObraPainel[]
@@ -165,8 +169,8 @@ export type PainelRetiradas = {
   atencao: ObraPainel[]
   /** Fechadas com retirada acima do lucro. */
   retiradoAcima: ObraPainel[]
-  /** Parte das contas do mês que são retiradas do próprio dono ainda sem baixa. */
-  retiradasAPagarMesC: number
+  /** Retiradas do próprio dono ainda sem baixa, de qualquer vencimento. */
+  retiradasAPagarC: number
   recorrentesSemParcelaNoMes: number
   /** Retiradas já pagas, desde a data de corte, que ainda não foram ligadas a obra nenhuma. */
   pagasSemObra: RetiradaSemObra[]
@@ -257,21 +261,23 @@ export async function lerPainel(): Promise<PainelRetiradas> {
   const retiradoAcima = ordenar(linhas.filter((l) => l.saldo.retiradoAcimaC > 0))
 
   const disponivelObrasC = liberadas.reduce((s, l) => s + l.saldo.disponivelC, 0)
-  const { caixaC, aPagarMesC, retiradasAPagarMesC, hoje, fim } = await lerCaixaEContasDoMes()
-  const teto = calcularTeto(caixaC, aPagarMesC, disponivelObrasC)
+  const hoje = getTodayDateOnly()
+  const dinheiro = await lerDinheiroDaGd()
+  const teto = calcularTeto({ ...dinheiro, disponivelObrasC })
 
   return {
     dataCorte,
     teto,
     hoje,
-    fimDoMes: fim,
+    emAndamento: dinheiro.obras,
+    despesaFixaMediaC: await lerDespesaFixaMedia(hoje),
     liberadas,
     semFechamento,
     semSaldo,
     atencao,
     retiradoAcima,
-    retiradasAPagarMesC,
-    recorrentesSemParcelaNoMes: await contarRecorrentesSemParcelaNoMes(hoje, fim),
+    retiradasAPagarC: dinheiro.retiradasAPagarC,
+    recorrentesSemParcelaNoMes: await contarRecorrentesSemParcelaNoMes(hoje, fimDoMes(hoje)),
     pagasSemObra: await lerPagasSemObra(corte),
   }
 }
@@ -299,27 +305,69 @@ async function contarContasAbertas(obraIds: number[]): Promise<Map<number, { pag
   return mapa
 }
 
-export async function lerCaixaEContasDoMes(db: Db = prisma) {
-  const hoje = getTodayDateOnly()
-  const fim = fimDoMes(hoje)
+export type ObraEmAndamento = { obraId: number; titulo: string; recebidoC: number; pagoC: number; reservaC: number }
+
+/**
+ * Separa o dinheiro da GD do dinheiro das obras em andamento (R3 da spec).
+ * As contas dessas obras não são descontadas à parte: saem da reserva ou da quitação do cliente.
+ */
+export async function lerDinheiroDaGd(db: Db = prisma) {
   const caixa = await db.contasBancaria.aggregate({ _sum: { saldo_atual: true }, where: { ativo: true } })
-  // Vencidas entram: continuam sendo dinheiro que precisa sair.
+  const andamento = await db.obras.findMany({
+    where: { status: { not: "FINALIZADO" } },
+    select: { id: true, titulo: true },
+    orderBy: { id: "asc" },
+  })
+  const numeros = await lerNumerosObras(andamento.map((o) => o.id), db)
+  const obras: ObraEmAndamento[] = andamento
+    .map((o) => {
+      const n = numeros.get(o.id)!
+      return {
+        obraId: o.id,
+        titulo: o.titulo || `Obra #${o.id}`,
+        recebidoC: n.recebidoC,
+        pagoC: n.pagoC,
+        reservaC: calcularReservaObra(n),
+      }
+    })
+    .filter((o) => o.recebidoC !== 0 || o.pagoC !== 0 || o.reservaC !== 0)
+
+  // Sem filtro de vencimento de propósito: conta que ficasse de fora derrubaria o teto ao ser paga.
   const [linha] = await db.$queryRaw<{ total: Prisma.Decimal | null; retiradas: Prisma.Decimal | null }[]>(Prisma.sql`
     SELECT SUM(cp.valor_total - cp.valor_pago) AS total,
            SUM(cp.valor_total - cp.valor_pago)
              FILTER (WHERE EXISTS (SELECT 1 FROM retiradas r WHERE r.conta_pagar_id = cp.id)) AS retiradas
     FROM contas_pagar cp
-    WHERE cp.status IN ${ABERTOS} AND cp.data_vencimento <= ${fim}::date
+    LEFT JOIN centros_custo cc ON cc.id = cp.centro_custo_id
+    LEFT JOIN obras o ON o.id = COALESCE(cp.obra_id, cc.obra_id)
+    WHERE cp.status IN ${ABERTOS} AND (o.id IS NULL OR o.status = 'Finalizado')
   `)
   return {
     caixaC: cents(caixa._sum.saldo_atual),
-    /** Todas as contas abertas até o fim do mês, retiradas incluídas: é o que sai do caixa. */
-    aPagarMesC: cents(linha?.total),
-    /** Só as retiradas do dono ainda sem baixa, para mostrar à parte. */
-    retiradasAPagarMesC: cents(linha?.retiradas),
-    hoje,
-    fim,
+    obras,
+    /** Com sinal: quem adiantou compensa quem tem sobra. */
+    reservaObrasC: obras.reduce((s, o) => s + o.reservaC, 0),
+    /** Contas abertas fora das obras em andamento, retiradas incluídas. */
+    outrasContasC: cents(linha?.total),
+    retiradasAPagarC: cents(linha?.retiradas),
   }
+}
+
+/** Média mensal do que sai fora de obra (marketing, contador, imposto), sem retiradas e transferências. */
+async function lerDespesaFixaMedia(hoje: string): Promise<number> {
+  const fim = `${hoje.slice(0, 7)}-01`
+  const inicio = `${somarMeses(hoje.slice(0, 7), -3)}-01`
+  const [linha] = await prisma.$queryRaw<{ media: Prisma.Decimal | null }[]>(Prisma.sql`
+    SELECT SUM(l.valor) / 3 AS media
+    FROM lancamentos l
+    JOIN categorias cat ON cat.id = l.categoria_id
+    LEFT JOIN categorias pai ON pai.id = cat.categoria_pai_id
+    LEFT JOIN centros_custo cc ON cc.id = l.centro_custo_id
+    WHERE l.tipo = 'Despesa' AND cc.obra_id IS NULL AND l.transferencia_id IS NULL
+      AND COALESCE(pai.nome, cat.nome) NOT IN (${Prisma.join(EXCLUDED_FINANCIAL_GROUP_NAMES)})
+      AND l.data_lancamento >= ${inicio}::date AND l.data_lancamento < ${fim}::date
+  `)
+  return cents(linha?.media)
 }
 
 /** Contas recorrentes que ainda não têm a parcela deste mês lançada. */

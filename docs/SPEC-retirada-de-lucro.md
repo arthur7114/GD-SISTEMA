@@ -63,16 +63,26 @@ Quando uma conta é baixada, o travado se resolve sozinho. Não precisa reabrir.
 
 Base do cálculo: a mesma `LancamentoStrategy` do previsto × realizado (`src/services/financial/realized-strategy.ts`). Um número só no sistema inteiro.
 
-### R3. Teto seguro (capital de giro)
+### R3. Dinheiro da GD (capital de giro)
+
+Regra trocada em 22/12/2026. O dinheiro que o cliente adiantou para uma obra ainda não é da GD.
 
 | Número | Conta |
 |---|---|
 | Caixa | saldo atual das contas bancárias ativas |
-| A pagar até o fim do mês | `ContaPagar` com saldo e vencimento ≤ último dia do mês, **incluindo as vencidas** e as de retirada pendentes |
-| **Teto seguro** | caixa − a pagar até o fim do mês |
-| **Pode retirar agora** | menor entre a soma do liberado e o teto seguro, nunca abaixo de zero |
+| Reserva de cada obra em andamento | recebido − pago − já retirado; se a obra caminha para prejuízo, mais o prejuízo previsto |
+| Obras em andamento | soma das reservas de toda obra com status diferente de `FINALIZADO`, com sinal (negativa = a GD adiantou), nunca abaixo de zero no total |
+| Outras contas | `ContaPagar` com saldo que não é de obra em andamento, **de qualquer vencimento**, retiradas pendentes incluídas |
+| **Dinheiro da GD** | caixa − obras em andamento − outras contas |
+| **Pode retirar agora** | menor entre a soma do liberado e o dinheiro da GD, nunca abaixo de zero |
 
-Não conta o que vai entrar. É conservador de propósito.
+- Pagar uma conta já lançada não muda o número: caixa e reserva (ou caixa e contas) baixam juntos.
+- Entrada e quitação de cliente também não mudam. O lucro entra quando a obra vira `FINALIZADO`.
+- As contas da obra em andamento não são descontadas à parte: saem da reserva dela ou da quitação. Por isso o número depende de o cliente quitar.
+- Prejuízo previsto = a pagar em aberto + pago − recebido − a receber em aberto, quando positivo.
+- Despesa fixa futura (marketing, contador, imposto) não é descontada. A tela mostra a média dos 3 últimos meses fechados ao lado do número.
+
+A regra anterior era caixa − contas com vencimento até o fim do mês. Conta do mês seguinte ficava de fora: ao ser paga antes, derrubava o número, e na virada do mês todas entravam de uma vez. Descontar todas as contas também não serve: sem contar a quitação, o resultado fica sempre negativo.
 
 ### R4. Retirada
 
@@ -84,7 +94,7 @@ Não conta o que vai entrar. É conservador de propósito.
   - Descrição: "Retirada de lucro #<id> — <n> obras"; número do documento `RET-<id>`; observações com o valor de cada obra.
 - A retirada conta no saldo da obra a partir da criação da conta, não do pagamento.
 - Por obra: valor ≤ liberado. Bloqueia acima.
-- Total acima do teto seguro: permite, com aviso explícito e confirmação ("Faltam R$ X no caixa para as contas do mês").
+- Total acima do dinheiro da GD: permite, com aviso explícito e confirmação ("Esta retirada passa R$ X do dinheiro da GD").
 
 ### R5. Divisão automática
 
@@ -135,9 +145,9 @@ A retirada conta pela data da baixa, mesmo quando a obra é de outro mês. Retir
 ### Painel de retiradas (`/retiradas`)
 
 Topo, três números:
-- **Pode retirar agora** (grande), com a explicação curta: "liberado nas obras R$ X · teto do caixa R$ Y".
+- **Pode retirar agora** (grande), com a explicação curta: "as obras têm R$ X liberado, mas só R$ Y do caixa é da GD".
 - Liberado nas obras.
-- Teto seguro, com link "Ver contas do mês".
+- Dinheiro da GD no caixa, com a conta, a média da despesa fixa e a lista "Ver obras em andamento".
 
 Lista de obras:
 
@@ -177,7 +187,7 @@ Depois de fechar: "Obra fechada. R$ X liberado para retirada." + link "Ir para r
 
 - Data de vencimento da conta a pagar, hoje ou futura. O dia em que o dinheiro saiu vai na baixa, que aceita data passada.
 - Linhas por obra: liberado, valor a retirar (editável), "parcial" quando for o caso.
-- Total, teto seguro, aviso se passar do teto.
+- Total, dinheiro da GD, aviso se passar dele.
 - Botão "Retirar R$ X".
 - Sucesso: "Retirada de R$ X criada" + "Ver conta a pagar" (link direto) + "Voltar para retiradas".
 
@@ -264,11 +274,11 @@ Antes de fechar, a tela alerta (não bloqueia) com link para resolver:
 - Conta a receber cancelada: o travado some e o lucro cai junto. Sem ação.
 - Lançamento excluído ou estornado no centro de custo: recalcula na próxima leitura, sem cache.
 
-### H5. Teto seguro
+### H5. Dinheiro da GD
 
-- Teto negativo: "O caixa não cobre as contas do mês. Faltam R$ X." Pode retirar agora = R$ 0. Retirar continua possível com confirmação dupla.
-- Contas recorrentes do mês ainda não geradas não entram no teto. Mostrar a nota "Contas recorrentes ainda não lançadas não entram aqui" se existir recorrência sem a parcela do mês.
-- Fim do mês calculado em data local (America/Fortaleza) com os helpers de `date-only.ts`. Nada de `new Date()` cru em comparação de vencimento.
+- Zero ou negativo: "O dinheiro do caixa já tem dono." Pode retirar agora = R$ 0. Retirar continua possível com confirmação dupla.
+- Contas recorrentes do mês ainda não geradas não entram na conta. Mostrar a nota "Contas recorrentes ainda não lançadas não entram aqui" se existir recorrência sem a parcela do mês.
+- Obra que volta de `FINALIZADO` passa a ser reservada, sem contar de novo o que já foi retirado dela.
 - Conta bancária inativa não entra no caixa.
 
 ### H6. Estados de tela
@@ -296,7 +306,7 @@ Antes de fechar, a tela alerta (não bloqueia) com link para resolver:
 - Duas retiradas concorrentes na mesma obra.
 - Cancelar retirada pela conta a pagar; tentar cancelar com pagamento parcial.
 - Reabrir fechamento com retirada existente.
-- Teto seguro com conta vencida e com teto negativo.
+- Dinheiro da GD: pagar conta de outro mês não muda, obra a caminho do prejuízo, GD adiantando, retirada com vencimento em outro mês e resultado negativo.
 
 ## Fora do escopo agora
 

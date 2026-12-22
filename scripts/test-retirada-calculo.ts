@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 
 import {
+  calcularReservaObra,
   calcularSaldoObra,
   calcularTeto,
   calcularTotaisMes,
@@ -80,14 +81,47 @@ const base = { recebidoC: 0, pagoC: 0, aPagarAbertoC: 0, aReceberAbertoC: 0, aju
   assert.equal(s.retiradoAcimaC, 50000)
 }
 
-// Teto: menor entre obras e caixa; nunca negativo.
-assert.equal(calcularTeto(5000000, 3000000, 4000000).podeRetirarC, 2000000)
-assert.equal(calcularTeto(5000000, 1000000, 1500000).podeRetirarC, 1500000)
+// Teto: menor entre obras e dinheiro da GD; nunca negativo.
+const teto = (caixaC: number, reservaObrasC: number, outrasContasC: number, disponivelObrasC: number) =>
+  calcularTeto({ caixaC, reservaObrasC, outrasContasC, disponivelObrasC })
+assert.equal(teto(5000000, 2000000, 1000000, 4000000).podeRetirarC, 2000000)
+assert.equal(teto(5000000, 1000000, 0, 1500000).podeRetirarC, 1500000)
 {
-  const t = calcularTeto(1000000, 1500000, 800000)
+  const t = teto(1000000, 1200000, 300000, 800000)
   assert.equal(t.tetoC, -500000)
   assert.equal(t.podeRetirarC, 0)
 }
+// Adiantamento da GD em obra não vira dinheiro a mais no caixa.
+assert.equal(teto(1000000, -400000, 0, 9000000).podeRetirarC, 1000000)
+
+// Reserva da obra em andamento: o que entrou e ainda não foi gasto.
+{
+  const obra = { recebidoC: 480000, pagoC: 40000, aReceberAbertoC: 320000, aPagarAbertoC: 507516, retiradoC: 0 }
+  assert.equal(calcularReservaObra(obra), 440000)
+  // Pagar conta já lançada baixa caixa e reserva no mesmo valor, inclusive quando a GD passa a adiantar.
+  for (const pagamentoC of [1, 327516, 507516]) {
+    const depois = { ...obra, pagoC: obra.pagoC + pagamentoC, aPagarAbertoC: obra.aPagarAbertoC - pagamentoC }
+    assert.equal(calcularReservaObra(obra) - calcularReservaObra(depois), pagamentoC)
+    const outra = 1000000
+    assert.equal(
+      teto(2000000, outra + calcularReservaObra(obra), 0, 0).tetoC,
+      teto(2000000 - pagamentoC, outra + calcularReservaObra(depois), 0, 0).tetoC
+    )
+  }
+  // Cliente pagar também não muda: só a obra pronta vira lucro.
+  const quitada = { ...obra, recebidoC: 800000, aReceberAbertoC: 0 }
+  assert.equal(calcularReservaObra(quitada) - calcularReservaObra(obra), 320000)
+}
+// Obra a caminho do prejuízo guarda também o prejuízo.
+assert.equal(
+  calcularReservaObra({ recebidoC: 500000, pagoC: 100000, aReceberAbertoC: 0, aPagarAbertoC: 450000, retiradoC: 0 }),
+  450000
+)
+// Obra que voltou de Finalizado: o que já foi retirado não é reservado de novo.
+assert.equal(
+  calcularReservaObra({ recebidoC: 500000, pagoC: 300000, aReceberAbertoC: 0, aPagarAbertoC: 0, retiradoC: 150000 }),
+  50000
+)
 
 // Divisão automática: mais antigas inteiras, última parcial.
 const obras = [

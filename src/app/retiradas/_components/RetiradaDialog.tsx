@@ -220,8 +220,8 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                 >
                   {acimaDoTeto && <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
                   {acimaDoTeto
-                    ? `Faltam ${formatarReais(-sobraDepoisC)} no caixa para as contas do mês depois desta retirada.`
-                    : `Depois desta retirada sobram ${formatarReais(sobraDepoisC)} no caixa para as contas do mês.`}
+                    ? `Passa ${formatarReais(totalC - Math.max(0, tetoC))} do dinheiro da GD no caixa.`
+                    : `Depois desta retirada sobram ${formatarReais(sobraDepoisC)} de dinheiro da GD no caixa.`}
                 </p>
               </div>
               <label className="space-y-1 text-sm">
@@ -249,8 +249,8 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
             {pedirConfirmacaoTeto && (
               <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-900" role="alert">
                 <p className="font-semibold">{pedirConfirmacaoTeto}</p>
-                <p>Retirar mesmo assim? As contas do mês vão precisar de outro dinheiro.</p>
-                <div className="flex gap-2">
+                <p>Retirar mesmo assim? Vai faltar dinheiro para essas obras ou contas até entrar um novo pagamento.</p>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     className="h-9 rounded-lg bg-[#8f3f37] text-white hover:bg-[#7a352e]"
                     onClick={() => confirmar(true)}
