@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
-import { AlertTriangle, ArrowUpRight, ChevronDown, Info, X } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, ChevronDown, Info, Loader2, X } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,29 +16,33 @@ import {
   operationalListMutedButtonClass,
   operationalListShellClass,
 } from "@/components/ui/operational-list-styles"
+import { desligarRetiradaPaga } from "@/actions/retiradas/retiradas"
 import { formatDateOnlyPtBr } from "@/lib/date-only"
 import { formatarReais, reaisParaCentavos, type Teto } from "@/lib/retiradas/calculo"
-import type { ObraPainel, PainelRetiradas, RetiradaHistorico } from "@/lib/retiradas/dados"
+import type { ObraPainel, PainelRetiradas, ResumoMes, RetiradaHistorico, RetiradaSemObra } from "@/lib/retiradas/dados"
 import { cn } from "@/lib/utils"
 
 import { botaoPrimario, numero, vermelho } from "./estilos"
 import FecharFinanceiroDialog from "./FecharFinanceiroDialog"
 import IncluirObraAntigaDialog from "./IncluirObraAntigaDialog"
+import ResumoDoMes from "./ResumoDoMes"
 import RetiradaDialog, { type ObraSelecionada } from "./RetiradaDialog"
+import VincularRetiradaDialog from "./VincularRetiradaDialog"
 
 const PAGINA = 50
 
-type Props = { painel: PainelRetiradas; historico: RetiradaHistorico[] }
-type Aba = "retirar" | "feitas"
+type Aba = "retirar" | "feitas" | "mes"
+type Props = { painel: PainelRetiradas; historico: RetiradaHistorico[]; resumo: ResumoMes; abaInicial: Aba }
 
-export default function RetiradasClient({ painel, historico }: Props) {
+export default function RetiradasClient({ painel, historico, resumo, abaInicial }: Props) {
   const router = useRouter()
-  const [aba, setAba] = useState<Aba>("retirar")
+  const [aba, setAba] = useState<Aba>(abaInicial)
   const [selecionadas, setSelecionadas] = useState<Set<number>>(new Set())
   const [alvo, setAlvo] = useState<number | null>(null)
   const [retiradaAberta, setRetiradaAberta] = useState<null | { obras: ObraSelecionada[]; alvoC: number | null }>(null)
   const [fechandoObra, setFechandoObra] = useState<number | null>(null)
   const [incluirAberto, setIncluirAberto] = useState(false)
+  const [ligando, setLigando] = useState<RetiradaSemObra | null>(null)
   const [mostrarSemSaldo, setMostrarSemSaldo] = useState(false)
   const [limite, setLimite] = useState(PAGINA)
   const [filtroObra, setFiltroObra] = useState<null | { obraId: number; titulo: string }>(null)
@@ -97,7 +102,9 @@ export default function RetiradasClient({ painel, historico }: Props) {
   const tudoRetirado = liberadas.length === 0 && painel.semSaldo.length > 0
   const aguardandoReceber = painel.retiradoAcima.filter(cobreComAReceber).length
   const aDescoberto = painel.retiradoAcima.length - aguardandoReceber
-  const temAvisos = painel.recorrentesSemParcelaNoMes > 0 || painel.atencao.length > 0 || painel.retiradoAcima.length > 0
+  const temAvisos =
+    painel.pagasSemObra.length > 0 ||
+    painel.recorrentesSemParcelaNoMes > 0 || painel.atencao.length > 0 || painel.retiradoAcima.length > 0
 
   return (
     <PageLayout title="Retiradas" links={[{ label: "Home", href: "/" }]} pageBackground="bg-[#F7F4EE]">
@@ -113,6 +120,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
 
         {temAvisos && (
           <div className="space-y-2">
+            {painel.pagasSemObra.length > 0 && <AvisoPagasSemObra contas={painel.pagasSemObra} onLigar={setLigando} />}
             {painel.recorrentesSemParcelaNoMes > 0 && (
               <Aviso tom="info">
                 {painel.recorrentesSemParcelaNoMes} conta(s) recorrente(s) ainda não foram lançadas neste mês e não entram na
@@ -139,6 +147,7 @@ export default function RetiradasClient({ painel, historico }: Props) {
           <TabsList>
             <TabsTrigger value="retirar">Para retirar</TabsTrigger>
             <TabsTrigger value="feitas">Retiradas feitas ({historico.length})</TabsTrigger>
+            <TabsTrigger value="mes">Por mês</TabsTrigger>
           </TabsList>
 
           <TabsContent value="retirar" className="space-y-4">
@@ -272,7 +281,16 @@ export default function RetiradasClient({ painel, historico }: Props) {
           </TabsContent>
 
           <TabsContent value="feitas">
-            <Historico historico={historico} filtro={filtroObra} onLimparFiltro={() => setFiltroObra(null)} />
+            <Historico
+              historico={historico}
+              filtro={filtroObra}
+              onLimparFiltro={() => setFiltroObra(null)}
+              onMudou={aposMudanca}
+            />
+          </TabsContent>
+
+          <TabsContent value="mes">
+            <ResumoDoMes resumo={resumo} hoje={painel.hoje} onLigar={setLigando} />
           </TabsContent>
         </Tabs>
       </div>
@@ -341,6 +359,16 @@ export default function RetiradasClient({ painel, historico }: Props) {
           obraId={fechandoObra}
           onFechar={() => setFechandoObra(null)}
           onConcluido={aposMudanca}
+        />
+      )}
+
+      {ligando && (
+        <VincularRetiradaDialog
+          key={ligando.contaPagarId}
+          conta={ligando}
+          obras={liberadas.map(paraDialogo)}
+          onFechar={() => setLigando(null)}
+          onMudou={aposMudanca}
         />
       )}
 
@@ -483,6 +511,48 @@ function Aviso({ tom, children }: { tom: "perigo" | "atencao" | "info"; children
       <Icone className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <p>{children}</p>
     </div>
+  )
+}
+
+/** Dinheiro que já saiu e o painel não descontou de obra nenhuma: o liberado está maior do que devia. */
+function AvisoPagasSemObra({ contas, onLigar }: { contas: RetiradaSemObra[]; onLigar: (c: RetiradaSemObra) => void }) {
+  const totalC = contas.reduce((s, c) => s + c.valorC, 0)
+  return (
+    <section
+      aria-labelledby="pagas-sem-obra"
+      className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+    >
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div>
+          <h2 id="pagas-sem-obra" className="font-semibold">
+            {contas.length === 1 ? "1 retirada já paga" : `${contas.length} retiradas já pagas`} sem obra:{" "}
+            <span className={numero}>{formatarReais(totalC)}</span>
+          </h2>
+          <p>O painel ainda não descontou esse valor do liberado. Ligue às obras antes de fazer outra retirada.</p>
+        </div>
+      </div>
+      <ul className="mt-2 max-h-64 overflow-y-auto sm:pl-6">
+        {contas.map((c) => (
+          <li key={c.contaPagarId} className="flex items-center justify-between gap-3 border-t border-amber-200 py-2">
+            <div className="min-w-0">
+              <p className={cn(numero, "font-medium")}>{formatarReais(c.valorC)}</p>
+              <p className="truncate text-xs" title={c.descricao}>
+                Paga em {formatDateOnlyPtBr(c.pagaEm)} · {c.descricao}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className={cn(operationalListMutedButtonClass, "h-10 shrink-0")}
+              onClick={() => onLigar(c)}
+              aria-label={`Ligar às obras a retirada de ${formatarReais(c.valorC)} paga em ${formatDateOnlyPtBr(c.pagaEm)}`}
+            >
+              Ligar às obras
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -729,10 +799,12 @@ function Historico({
   historico,
   filtro,
   onLimparFiltro,
+  onMudou,
 }: {
   historico: RetiradaHistorico[]
   filtro: null | { obraId: number; titulo: string }
   onLimparFiltro: () => void
+  onMudou: () => void
 }) {
   const lista = filtro ? historico.filter((r) => r.obras.some((o) => o.obraId === filtro.obraId)) : historico
 
@@ -780,8 +852,10 @@ function Historico({
                         </span>
                       </p>
                       <p className="text-xs text-[#6f6556]">
-                        Criada em {formatDateOnlyPtBr(r.criadoEm)} · vence {formatDateOnlyPtBr(r.contaVencimento)} ·{" "}
-                        {r.obras.length} obra{r.obras.length === 1 ? "" : "s"}
+                        {r.vinculada
+                          ? `Paga em ${formatDateOnlyPtBr(r.pagaEm)} · ligada às obras em ${formatDateOnlyPtBr(r.criadoEm)}`
+                          : `Criada em ${formatDateOnlyPtBr(r.criadoEm)} · vence ${formatDateOnlyPtBr(r.contaVencimento)}`}{" "}
+                        · {r.obras.length} obra{r.obras.length === 1 ? "" : "s"}
                       </p>
                     </div>
                     <Link
@@ -801,12 +875,60 @@ function Historico({
                       </li>
                     ))}
                   </ul>
+                  {r.vinculada && <DesfazerLigacao retiradaId={r.id} onDesfeita={onMudou} />}
                 </li>
               )
             })}
           </ul>
         )}
       </div>
+    </div>
+  )
+}
+
+function DesfazerLigacao({ retiradaId, onDesfeita }: { retiradaId: number; onDesfeita: () => void }) {
+  const [confirmando, setConfirmando] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+
+  async function desfazer() {
+    if (enviando) return
+    setEnviando(true)
+    try {
+      const r = await desligarRetiradaPaga(retiradaId)
+      if (!r.ok) {
+        toast.error(r.erro)
+        return
+      }
+      toast.success("Ligação desfeita. O valor voltou para o liberado das obras.")
+      onDesfeita()
+    } catch {
+      toast.error("Não deu para desfazer. Confira a conexão e tente de novo.")
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  if (!confirmando) {
+    return (
+      <Button
+        variant="ghost"
+        className={cn(operationalListGhostButtonClass, "-ml-2 mt-1 px-2")}
+        onClick={() => setConfirmando(true)}
+      >
+        Desfazer ligação
+      </Button>
+    )
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#2c201b]">
+      <span>Desfazer? A conta continua paga e o valor volta para o liberado das obras.</span>
+      <Button variant="outline" className={operationalListMutedButtonClass} onClick={desfazer} disabled={enviando}>
+        {enviando && <Loader2 className="mr-2 size-4 animate-spin" />}
+        Sim, desfazer
+      </Button>
+      <Button variant="ghost" className={operationalListGhostButtonClass} onClick={() => setConfirmando(false)} disabled={enviando}>
+        Não
+      </Button>
     </div>
   )
 }

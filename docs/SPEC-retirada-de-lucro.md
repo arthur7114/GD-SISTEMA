@@ -110,6 +110,26 @@ Usuário pode marcar e desmarcar obras e editar valor por obra depois da sugest�
 - Data de corte = dia em que a migração roda no banco. Gravada em `FluxoCaixaParametro.retirada_data_corte`. Ainda sem tela para mudar: muda-se pelo banco.
 - Exceção: o Admin pode incluir uma obra antiga pelo botão "Incluir obra antiga" (busca por nome). Ela entra no grupo "Finalizadas sem fechamento" e segue o fluxo normal. Guardado em campo novo `obras.retirada_incluida_em` (data + quem incluiu, via auditoria).
 
+### R8. Retirada já paga, lançada fora do painel
+
+Retirada lançada direto em contas a pagar não desconta o saldo de obra nenhuma: o painel mostra liberado a mais.
+
+- O painel avisa quando há conta paga da categoria "Retirada de Lucro", com baixa a partir da data de corte, sem retirada vinculada. As anteriores não geram aviso, mas dá para ligar pela aba "Por mês".
+- "Ligar às obras" divide o valor da conta entre obras fechadas com liberado e cria `retirada` + `retirada_item` apontando para a conta que já existe. Não cria conta nem lançamento, não altera a conta e não mexe no caixa.
+- Recusa: conta sem baixa total, de outra categoria ou já ligada; soma das obras diferente do valor da conta, em centavos; valor por obra acima do liberado; obra não fechada.
+- Trava os fechamentos (por id) e depois a conta, na mesma transação. A chave de idempotência cobre clique duplo.
+- "Desfazer ligação", em "Retiradas feitas", apaga só o vínculo. Retirada criada no painel não tem essa opção: cancela-se a conta (R6). A diferença é `contas_pagar.auto_gerado`, verdadeiro só nas criadas pelo painel.
+
+### R9. Resumo por mês
+
+| Número | Conta |
+|---|---|
+| Lucro das obras concluídas | soma do lucro (R2, com ajustes) das obras `FINALIZADO` com `data_conclusao` no mês; prejuízo desconta |
+| Retirado | soma dos lançamentos de despesa da categoria "Retirada de Lucro" com data no mês, ligados a obra ou não |
+| Diferença | lucro − retirado |
+
+A retirada conta pela data da baixa, mesmo quando a obra é de outro mês. Retirada a pagar não entra. O mês vai na URL (`/retiradas?mes=AAAA-MM`); valor inválido ou futuro vira o mês atual.
+
 ## Telas
 
 ### Painel de retiradas (`/retiradas`)
@@ -139,6 +159,10 @@ Rodapé fixo com a seleção: "3 obras · R$ 12.400,00 · Retirar". Campo altern
 
 Histórico: aba "Retiradas feitas", com data, valor, obras e link para a conta a pagar.
 
+Resumo: aba "Por mês", com os três números da R9, a lista de obras concluídas e a de retiradas pagas.
+
+Aviso amarelo abaixo do topo com as retiradas já pagas sem obra (R8), uma por linha, com "Ligar às obras".
+
 ### Fechar financeiro (modal ou página da obra)
 
 1. Resumo: recebido, pago, lucro da obra, previsto do orçamento ao lado.
@@ -151,7 +175,7 @@ Depois de fechar: "Obra fechada. R$ X liberado para retirada." + link "Ir para r
 
 ### Tela de retirada
 
-- Data de vencimento.
+- Data de vencimento da conta a pagar, hoje ou futura. O dia em que o dinheiro saiu vai na baixa, que aceita data passada.
 - Linhas por obra: liberado, valor a retirar (editável), "parcial" quando for o caso.
 - Total, teto seguro, aviso se passar do teto.
 - Botão "Retirar R$ X".

@@ -85,7 +85,7 @@ Regras comuns aos follow-ups ao cliente:
 | Leads | `lead` (status `NOVO`, `EM_ATENDIMENTO`, `ORCAMENTO`, `GANHO`, `PERDIDO`) e `lead_evento` | Chatwoot pelo `chatwoot_conversation_id`; cliente pelo telefone |
 | Orçamentos | `orcamento` com `lead_id` (desde 13/11; os anteriores a 29/10 não têm lead) | proposta pelo fluxo `kfu9NF0Ginghy4v1` → Apps Script |
 | Obras | obra, contrato, OS, financeiro | contrato pelo Apps Script; OS é PDF do próprio sistema |
-| Retiradas | `obra_fechamento`, `retirada`, `retirada_item`; tela `/retiradas`, só Admin | cada retirada vira uma conta a pagar (categoria Retirada de Lucro, `RET-<id>`); spec em `docs/SPEC-retirada-de-lucro.md` |
+| Retiradas | `obra_fechamento`, `retirada`, `retirada_item`; tela `/retiradas`, só Admin | cada retirada vira uma conta a pagar (categoria Retirada de Lucro, `RET-<id>`). Retirada paga lançada direto em contas a pagar gera aviso e pode ser ligada às obras, sem mexer na conta nem no caixa. A aba "Por mês" compara o lucro das obras concluídas com o que foi retirado; spec em `docs/SPEC-retirada-de-lucro.md` |
 | Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN` |
 
 Código da retirada de lucro: cálculo em `src/lib/retiradas/calculo.ts`, leitura em `dados.ts`, escrita em `operacoes.ts`, ações em `src/actions/retiradas/`.

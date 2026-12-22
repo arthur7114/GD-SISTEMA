@@ -129,3 +129,45 @@ export function fimDoMes(ymd: string): string {
   const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate()
   return `${y}-${String(m).padStart(2, "0")}-${String(ultimo).padStart(2, "0")}`
 }
+
+// ─── Retirada já paga: ligar às obras ───────────────────────────────────────
+
+/** Quanto falta (positivo) ou passou (negativo) para os itens fecharem o valor já pago. */
+export function faltaDistribuir(valorPagoC: number, valoresC: number[]): number {
+  return valorPagoC - valoresC.reduce((s, v) => s + v, 0)
+}
+
+// ─── Resumo do mês ──────────────────────────────────────────────────────────
+
+/** Aceita só "YYYY-MM" até o mês atual; qualquer outra coisa vira o mês atual. */
+export function normalizarMes(valor: unknown, hoje: string): string {
+  const atual = hoje.slice(0, 7)
+  if (typeof valor !== "string" || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(valor)) return atual
+  return valor > atual ? atual : valor
+}
+
+export function somarMeses(mes: string, n: number): string {
+  const [y, m] = mes.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)
+}
+
+/** "dezembro de 2026" */
+export function nomeDoMes(mes: string): string {
+  const [y, m] = mes.split("-").map(Number)
+  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y, m - 1, 1))
+  )
+}
+
+export type TotaisMes = {
+  lucroC: number
+  retiradoC: number
+  /** Lucro − retirado. Negativo: saiu mais do que as obras do mês deram. */
+  diferencaC: number
+}
+
+export function calcularTotaisMes(lucrosC: number[], retiradasC: number[]): TotaisMes {
+  const lucroC = lucrosC.reduce((s, v) => s + v, 0)
+  const retiradoC = retiradasC.reduce((s, v) => s + v, 0)
+  return { lucroC, retiradoC, diferencaC: lucroC - retiradoC }
+}

@@ -15,6 +15,7 @@ import { formatDateOnlyPtBr } from "@/lib/date-only"
 import { centavosParaReais, dividirAutomatico, formatarReais, reaisParaCentavos } from "@/lib/retiradas/calculo"
 import { cn } from "@/lib/utils"
 
+import { novaChave } from "./chave"
 import { botaoPrimario, numero, vermelho } from "./estilos"
 
 export type ObraSelecionada = {
@@ -36,12 +37,6 @@ type Props = {
   hoje: string
   onFechar: () => void
   onConcluida: () => void
-}
-
-function novaChave() {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
 function linhasIniciais(obras: ObraSelecionada[], alvoC: number | null): { linhas: Linha[]; avisoAjuste: string | null } {
@@ -230,7 +225,7 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                 </p>
               </div>
               <label className="space-y-1 text-sm">
-                <span className="text-[#6f6556]">Quando quer receber (vencimento da conta)</span>
+                <span className="text-[#6f6556]">Vencimento da conta a pagar</span>
                 <Input
                   type="date"
                   value={vencimento}
@@ -238,13 +233,16 @@ export default function RetiradaDialog({ aberto, obras, alvoC, tetoC, hoje, onFe
                   onChange={(e) => setVencimento(e.target.value)}
                   className="h-10 bg-white"
                   aria-invalid={vencimentoInvalido}
-                  aria-describedby={vencimentoInvalido ? "erro-vencimento" : undefined}
+                  aria-describedby={vencimentoInvalido ? "erro-vencimento ajuda-vencimento" : "ajuda-vencimento"}
                 />
                 {vencimentoInvalido && (
                   <span id="erro-vencimento" className={cn("text-xs", vermelho)}>
                     Escolha hoje ou uma data futura.
                   </span>
                 )}
+                <span id="ajuda-vencimento" className="block text-xs text-[#6f6556]">
+                  O dia em que o dinheiro saiu de verdade você informa na baixa da conta, e pode ser uma data passada.
+                </span>
               </label>
             </div>
 
