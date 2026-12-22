@@ -61,8 +61,8 @@ export default function IncluirObraAntigaDialog({ aberto, dataCorte, onFechar, o
         <DialogHeader>
           <DialogTitle className="text-xl font-bold tracking-tight text-[#393316]">Incluir obra anterior</DialogTitle>
           <DialogDescription className="text-sm text-[#6f6556]">
-            O painel mostra obras concluídas a partir de {formatDateOnlyPtBr(dataCorte)}. Traga uma anterior só se o lucro
-            dela ainda não foi retirado.
+            Obra concluída a partir de {formatDateOnlyPtBr(dataCorte)} já está no painel: feche o financeiro dela em
+            “Finalizadas sem fechamento”. Aqui aparecem só as anteriores. Inclua se o lucro ainda não foi retirado.
           </DialogDescription>
         </DialogHeader>
 
@@ -94,7 +94,7 @@ export default function IncluirObraAntigaDialog({ aberto, dataCorte, onFechar, o
           ) : obras.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-[#6f6556]">
               {termo.trim()
-                ? "Nenhuma obra anterior finalizada com esse nome ou número."
+                ? `Nenhuma obra finalizada antes de ${formatDateOnlyPtBr(dataCorte)} com esse nome ou número. Se ela foi concluída depois, já está no painel.`
                 : `Nenhuma obra finalizada antes de ${formatDateOnlyPtBr(dataCorte)} para incluir.`}
             </p>
           ) : (

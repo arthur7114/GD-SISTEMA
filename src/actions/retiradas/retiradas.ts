@@ -12,14 +12,17 @@ import { requireAdminOrDev } from "@/lib/rbac"
 import { getDataCorte, inicioDoDia, lerDetalheFechamento, lerHistorico, lerPainel } from "@/lib/retiradas/dados"
 import {
   ErroDeNegocio,
+  desvincularRetirada,
   fecharObra,
   incluirObra,
   reabrirObra,
   retirar,
+  vincularRetiradaPaga,
   type RetiradaCriada,
   type fecharSchema,
   type reabrirSchema,
   type retiradaSchema,
+  type vincularSchema,
 } from "@/lib/retiradas/operacoes"
 
 type Falha = { ok: false; erro: string; codigo?: string }
@@ -103,6 +106,31 @@ export async function criarRetirada(
     const dados = await retirar(userId, input)
     revalidar()
     return { ok: true, dados }
+  } catch (error) {
+    return falha(error)
+  }
+}
+
+/** Retirada que já foi paga em contas a pagar: só registra de quais obras ela saiu. */
+export async function ligarRetiradaPaga(
+  input: z.input<typeof vincularSchema>
+): Promise<{ ok: true; dados: RetiradaCriada } | Falha> {
+  try {
+    const userId = await exigirAdmin()
+    const dados = await vincularRetiradaPaga(userId, input)
+    revalidar()
+    return { ok: true, dados }
+  } catch (error) {
+    return falha(error)
+  }
+}
+
+export async function desligarRetiradaPaga(retiradaId: number) {
+  try {
+    await exigirAdmin()
+    await desvincularRetirada(retiradaId)
+    revalidar()
+    return { ok: true as const }
   } catch (error) {
     return falha(error)
   }

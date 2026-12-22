@@ -3,9 +3,14 @@ import assert from "node:assert/strict"
 import {
   calcularSaldoObra,
   calcularTeto,
+  calcularTotaisMes,
   dividirAutomatico,
+  faltaDistribuir,
   fimDoMes,
+  nomeDoMes,
+  normalizarMes,
   reaisParaCentavos,
+  somarMeses,
 } from "../src/lib/retiradas/calculo"
 
 const base = { recebidoC: 0, pagoC: 0, aPagarAbertoC: 0, aReceberAbertoC: 0, ajustesC: 0, retiradoC: 0 }
@@ -128,5 +133,26 @@ assert.equal(reaisParaCentavos(Number.NaN), null)
 assert.equal(fimDoMes("2026-11-24"), "2026-11-30")
 assert.equal(fimDoMes("2028-02-10"), "2028-02-29")
 assert.equal(fimDoMes("2026-12-01"), "2026-12-31")
+
+// Ligar retirada já paga: tem que fechar no centavo.
+assert.equal(faltaDistribuir(350879, [123059, 204981, 22839]), 0)
+assert.equal(faltaDistribuir(350879, [123059]), 227820)
+assert.equal(faltaDistribuir(100, [101]), -1)
+assert.equal(faltaDistribuir(100, []), 100)
+
+// Mês pedido na URL: só "YYYY-MM" válido e nunca no futuro.
+assert.equal(normalizarMes("2026-11", "2026-12-21"), "2026-11")
+assert.equal(normalizarMes("2027-01", "2026-12-21"), "2026-12")
+for (const ruim of [undefined, null, "", "2026-13", "2026-1", "2026-11-01", "1999-01", ["2026-11"], "x' OR 1=1"]) {
+  assert.equal(normalizarMes(ruim, "2026-12-21"), "2026-12")
+}
+assert.equal(somarMeses("2026-12", 1), "2027-01")
+assert.equal(somarMeses("2026-01", -1), "2025-12")
+assert.equal(nomeDoMes("2026-12"), "dezembro de 2026")
+
+// Totais do mês: prejuízo desconta do lucro; diferença pode ficar negativa.
+assert.deepEqual(calcularTotaisMes([1169826], [834803]), { lucroC: 1169826, retiradoC: 834803, diferencaC: 335023 })
+assert.deepEqual(calcularTotaisMes([300000, -200000], [150000]), { lucroC: 100000, retiradoC: 150000, diferencaC: -50000 })
+assert.deepEqual(calcularTotaisMes([], []), { lucroC: 0, retiradoC: 0, diferencaC: 0 })
 
 console.log("test-retirada-calculo: ok")

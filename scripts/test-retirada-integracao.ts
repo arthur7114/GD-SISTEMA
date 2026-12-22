@@ -13,7 +13,7 @@ process.env.RESEND_API_KEY = ""
 async function main() {
   const { prisma, withAuditUser } = await import("../src/lib/prisma")
   const { getTodayDateOnly, shiftDateOnly } = await import("../src/lib/date-only")
-  const { lerPainel, lerNumerosObras, lerCaixaEContasDoMes } = await import("../src/lib/retiradas/dados")
+  const { lerPainel, lerNumerosObras, lerCaixaEContasDoMes, lerResumoMes, lerHistorico } = await import("../src/lib/retiradas/dados")
   const { calcularSaldoObra } = await import("../src/lib/retiradas/calculo")
   const ops = await import("../src/lib/retiradas/operacoes")
   const { updatePayable } = await import("../src/actions/financeiro/payables/update")
@@ -33,6 +33,9 @@ async function main() {
     create: { name: "Teste", email: "teste-retirada@local", password_hash: "x" },
     update: {},
   })
+
+  // A migração grava a data de corte do dia em que rodou; o teste conta com o corte em hoje.
+  await prisma.fluxoCaixaParametro.updateMany({ data: { retirada_data_corte: dia(hoje) } })
 
   await withAuditUser(user.id, async () => {
     const dist = await prisma.categoria.create({ data: { nome: "Distribuição de Lucros", tipo: "DESPESA" } })
@@ -295,6 +298,215 @@ async function main() {
     painel = await lerPainel()
     assert.ok(painel.atencao.some((o) => o.obraId === B))
     assert.ok(!painel.liberadas.some((o) => o.obraId === B))
+
+    // ── Retirada já paga, lançada direto em contas a pagar ──────────────────
+    const catRetirada = await prisma.categoria.findFirstOrThrow({ where: { nome: "Retirada de Lucro" } })
+    const bancoId = (await prisma.contasBancaria.findFirstOrThrow()).id
+    const contaPaga = (valor: number, pagaEm: string, extra: Record<string, unknown> = {}) =>
+      as(async () => {
+        const c = await prisma.contaPagar.create({
+          data: {
+            descricao: "Retirada Lucro",
+            valor_total: valor,
+            valor_pago: valor,
+            data_emissao: dia(pagaEm),
+            data_vencimento: dia(pagaEm),
+            data_pagamento: dia(pagaEm),
+            status: "PAGO",
+            categoria_id: catRetirada.id,
+            ...extra,
+          } as never,
+        })
+        await prisma.lancamento.create({
+          data: {
+            tipo: "DESPESA",
+            descricao: "Pagamento: Retirada Lucro",
+            valor,
+            data_lancamento: dia(pagaEm),
+            data_competencia: dia(pagaEm),
+            categoria_id: c.categoria_id,
+            conta_pagar_id: c.id,
+            conta_bancaria_id: bancoId,
+          },
+        })
+        return c.id
+      })
+    const obraFechada = (titulo: string, lucro: number, conclusao = hoje) =>
+      as(async () => {
+        const modelo = await prisma.obras.findUniqueOrThrow({ where: { id: A } })
+        const o = await prisma.obras.create({
+          data: {
+            titulo,
+            cliente_id: modelo.cliente_id,
+            endereco_obra: "Rua",
+            maps_url: "",
+            tipo_obra: "Telhado",
+            largura: 1,
+            comprimento: 1,
+            telha_escolhida: "x",
+            valor_obra: 10000,
+            valor_mao_de_obra: 1000,
+            status: "FINALIZADO",
+            data_conclusao: dia(conclusao),
+          },
+        })
+        const centro = await prisma.centroCusto.create({ data: { nome: titulo, obra_id: o.id } })
+        const receita = await prisma.categoria.findFirstOrThrow({ where: { nome: "Receita de obra" } })
+        await prisma.lancamento.create({
+          data: {
+            tipo: "RECEITA",
+            descricao: "receita",
+            valor: lucro,
+            data_lancamento: dia(conclusao),
+            data_competencia: dia(conclusao),
+            categoria_id: receita.id,
+            centro_custo_id: centro.id,
+          },
+        })
+        if (conclusao >= hoje) await ops.fecharObra(u, { obraId: o.id })
+        return o.id
+      })
+    // Foto de tudo que ligar NÃO pode mudar.
+    const foto = async () =>
+      JSON.stringify({
+        contas: await prisma.contaPagar.findMany({ orderBy: { id: "asc" } }),
+        lancamentos: await prisma.lancamento.findMany({ orderBy: { id: "asc" } }),
+        bancos: await prisma.contasBancaria.findMany({ orderBy: { id: "asc" } }),
+        caixa: await lerCaixaEContasDoMes(),
+      })
+    const ligar = (contaPagarId: number, chave: string, itens: { obraId: number; valor: number }[]) =>
+      as(() => ops.vincularRetiradaPaga(u, { contaPagarId, idempotencyKey: chave, itens }))
+
+    const F = await obraFechada("Obra F", 1230.59)
+    const G = await obraFechada("Obra G", 2049.81)
+    const paga1 = await contaPaga(1741.79, hoje)
+    const paga2 = await contaPaga(1167, hoje)
+    const antiga = await contaPaga(300, ontem) // antes do corte: não vira aviso
+
+    // 14. Aviso: só as pagas desde o corte e sem obra.
+    painel = await lerPainel()
+    assert.deepEqual(painel.pagasSemObra.map((c) => c.contaPagarId), [paga1, paga2])
+    assert.equal(painel.pagasSemObra[0].valorC, 174179)
+    assert.equal(painel.pagasSemObra[0].pagaEm, hoje)
+
+    // 15. Recusas: nada é gravado.
+    const antes = await foto()
+    const nRetiradas = await prisma.retirada.count()
+    assert.equal(await erroDe(ligar(paga1, "v-falta-001", [{ obraId: F, valor: 1230.59 }])), "SOMA_DIFERENTE")
+    assert.equal(
+      await erroDe(ligar(paga1, "v-sobra-001", [{ obraId: F, valor: 1230.59 }, { obraId: G, valor: 511.21 }])),
+      "SOMA_DIFERENTE"
+    )
+    assert.equal(await erroDe(ligar(paga1, "v-acima-001", [{ obraId: F, valor: 1741.79 }])), "LIBERADO_MUDOU")
+    assert.equal(
+      await erroDe(ligar(paga1, "v-repete-01", [{ obraId: F, valor: 1 }, { obraId: F, valor: 1740.79 }])),
+      "Obra repetida na retirada."
+    )
+    assert.equal(await erroDe(ligar(paga1, "v-exec-0001", [{ obraId: B, valor: 1741.79 }])), "NAO_FECHADA")
+    assert.equal(await erroDe(ligar(999999, "v-inexiste1", [{ obraId: F, valor: 1 }])), "Conta a pagar não encontrada.")
+    assert.equal(await prisma.retirada.count(), nRetiradas)
+    assert.equal(await foto(), antes)
+
+    const aberta = await as(() =>
+      prisma.contaPagar.create({
+        data: {
+          descricao: "Retirada em parte",
+          valor_total: 100,
+          valor_pago: 50,
+          data_emissao: dia(hoje),
+          data_vencimento: dia(hoje),
+          status: "PARCIAL",
+          categoria_id: catRetirada.id,
+        },
+      })
+    )
+    assert.equal(await erroDe(ligar(aberta.id, "v-parcial-1", [{ obraId: F, valor: 100 }])), "NAO_PAGA")
+    const outraCat = await contaPaga(10, hoje, { categoria_id: ids.custoId })
+    assert.equal(await erroDe(ligar(outraCat, "v-outracat1", [{ obraId: F, valor: 10 }])), "OUTRA_CATEGORIA")
+
+    // 16. Clique duplo: mesma chave em paralelo e em série dá uma retirada só; conta e caixa intactos.
+    const antesDeLigar = await foto()
+    const itens1 = [{ obraId: G, valor: 511.2 }, { obraId: F, valor: 1230.59 }]
+    const cliques = await Promise.all([ligar(paga1, "v-duplo-001", itens1), ligar(paga1, "v-duplo-001", itens1)])
+    assert.equal(cliques[0].retiradaId, cliques[1].retiradaId)
+    assert.equal((await ligar(paga1, "v-duplo-001", itens1)).retiradaId, cliques[0].retiradaId)
+    assert.equal(cliques[0].totalC, 174179)
+    assert.equal(await prisma.retirada.count({ where: { conta_pagar_id: paga1 } }), 1)
+    assert.equal(await foto(), antesDeLigar, "ligar não pode mexer em conta, lançamento ou caixa")
+    const nFG = await lerNumerosObras([F, G])
+    assert.equal(nFG.get(F)!.retiradoC, 123059)
+    assert.equal(nFG.get(G)!.retiradoC, 51120)
+
+    // 17. Já ligada: outra chave é recusada, em série e em corrida com obras diferentes.
+    assert.equal(await erroDe(ligar(paga1, "v-denovo-01", [{ obraId: G, valor: 1741.79 }])), "JA_VINCULADA")
+    const H = await obraFechada("Obra H", 1167)
+    const disputa = await Promise.allSettled([
+      ligar(paga2, "v-disputa-1", [{ obraId: G, valor: 1167 }]),
+      ligar(paga2, "v-disputa-2", [{ obraId: H, valor: 1167 }]),
+    ])
+    assert.equal(disputa.filter((r) => r.status === "fulfilled").length, 1)
+    const perdeu = disputa.find((r) => r.status === "rejected") as PromiseRejectedResult
+    assert.equal((perdeu.reason as { codigo?: string }).codigo, "JA_VINCULADA")
+    assert.equal((await lerPainel()).pagasSemObra.length, 0)
+
+    // 18. Ligar e retirar ao mesmo tempo o mesmo saldo: só um cabe.
+    const I = await obraFechada("Obra I", 1000)
+    const paga3 = await contaPaga(1000, hoje)
+    const contra = await Promise.allSettled([
+      ligar(paga3, "v-contra-01", [{ obraId: I, valor: 1000 }]),
+      as(() =>
+        ops.retirar(u, { ...base, idempotencyKey: "k-contra-01", confirmarAcimaDoTeto: true, itens: [{ obraId: I, valor: 1000 }] })
+      ),
+    ])
+    assert.equal(contra.filter((r) => r.status === "fulfilled").length, 1)
+    const semVez = contra.find((r) => r.status === "rejected") as PromiseRejectedResult
+    assert.equal((semVez.reason as { codigo?: string }).codigo, "LIBERADO_MUDOU")
+
+    // 19. Histórico separa a ligada da criada no painel; desfazer devolve o saldo sem tocar na conta.
+    const hist = await lerHistorico()
+    assert.equal(hist.find((r) => r.contaPagarId === paga1)?.vinculada, true)
+    assert.equal(hist.find((r) => r.contaPagarId === paga1)?.pagaEm, hoje)
+    assert.equal(hist.find((r) => r.contaPagarId === paga1)?.criadoEm, getTodayDateOnly())
+    assert.equal(hist.find((r) => r.contaPagarId === comConfirmacao.contaPagarId)?.vinculada, false)
+    const antesDeDesfazer = await foto()
+    await as(() => ops.desvincularRetirada(cliques[0].retiradaId))
+    assert.equal(await foto(), antesDeDesfazer)
+    assert.equal((await lerNumerosObras([F])).get(F)!.retiradoC, 0)
+    assert.match(String(await erroDe(as(() => ops.desvincularRetirada(comConfirmacao.retiradaId)))), /criada no painel/)
+
+    // 20. Resumo do mês, num mês fechado do passado, com as bordas dentro e fora.
+    await obraFechada("Mês: primeiro dia", 2000, "2025-03-01")
+    const ultima = await obraFechada("Mês: último dia", 500.5, "2025-03-31")
+    await obraFechada("Mês: véspera", 9999, "2025-02-28")
+    await obraFechada("Mês: seguinte", 9999, "2025-04-01")
+    const r1 = await contaPaga(700, "2025-03-01")
+    await contaPaga(300.25, "2025-03-31")
+    await contaPaga(8888, "2025-02-28")
+    await contaPaga(8888, "2025-04-01")
+    await contaPaga(77, "2025-03-15", { categoria_id: ids.custoId }) // outra categoria
+    const marco = await lerResumoMes("2025-03")
+    assert.deepEqual(marco.obras.map((o) => o.titulo), ["Mês: primeiro dia", "Mês: último dia"])
+    assert.equal(marco.obras[1].obraId, ultima)
+    assert.deepEqual(marco.retiradas.map((r) => [r.data, r.valorC]), [["2025-03-01", 70000], ["2025-03-31", 30025]])
+    assert.deepEqual(marco.totais, { lucroC: 250050, retiradoC: 100025, diferencaC: 150025 })
+    assert.equal(marco.retiradas[0].semObra?.contaPagarId, r1)
+
+    // Ligar não muda o total do mês: só mostra a obra.
+    const mesAtual = hoje.slice(0, 7)
+    const antesMes = await lerResumoMes(mesAtual)
+    await ligar(paga1, "v-religar-1", itens1)
+    const depoisMes = await lerResumoMes(mesAtual)
+    assert.deepEqual(depoisMes.totais, antesMes.totais)
+    const linha = depoisMes.retiradas.find((r) => r.contaPagarId === paga1)!
+    assert.deepEqual(linha.obras.map((o) => o.obraId).sort(), [F, G].sort())
+    assert.equal(linha.semObra, null)
+    // Retirada a pagar (sem baixa) não conta como retirada do mês.
+    assert.ok(!depoisMes.retiradas.some((r) => r.contaPagarId === comConfirmacao.contaPagarId))
+    // Obra em prejuízo entra descontando.
+    assert.ok(depoisMes.obras.some((o) => o.obraId === D && o.lucroC === -200000))
+    const mesVazio = await lerResumoMes("2024-01")
+    assert.deepEqual(mesVazio.totais, { lucroC: 0, retiradoC: 0, diferencaC: 0 })
+    assert.ok(antiga > 0)
 
     console.log("test-retirada-integracao: ok")
   })
