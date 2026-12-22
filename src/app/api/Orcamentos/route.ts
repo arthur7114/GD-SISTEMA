@@ -71,9 +71,14 @@ function mapErrorToHttp(err: any, requestId: string): { status: number; body: Ap
 }
 
 // -------------------------------
-// GET público (lista de orçamentos)
+// GET (lista de orçamentos, exige sessão)
 // -------------------------------
 export async function GET(req: Request) {
+  const session = await getServerSession(authOptions)
+  if (!session) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 })
+  }
+
   try {
     const { searchParams } = new URL(req.url)
 

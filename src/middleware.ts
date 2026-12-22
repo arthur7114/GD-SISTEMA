@@ -9,14 +9,12 @@ const PUBLIC_PREFIX = ["/_next", "/assets", "/images", "/public"]
 
 const PUBLIC_LOGIN_PATHS = ["/login", "/esqueci-senha", "/reset-senha"]
 
-// GET liberados (exatos)
-function isExactPublicApiGet(req: NextRequest) {
+// Detalhe do orçamento lido pelo n8n (contrato): sem sessão, com token.
+// Aqui só passa quem mandou um Bearer; a rota valida o valor.
+function isOrcamentoComToken(req: NextRequest) {
   if (req.method?.toUpperCase() !== "GET") return false
-  const lower = req.nextUrl.pathname.toLowerCase()
-  if (lower === "/api/bairros") return true
-  if (lower === "/api/orcamentos") return true
-  if (lower === "/api/test-roles") return true
-  return lower.startsWith("/api/orcamentos/")
+  if (!/^\/api\/orcamentos\/\d+$/i.test(req.nextUrl.pathname)) return false
+  return /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "")
 }
 
 function isPublicAsset(pathname: string) {
@@ -65,9 +63,7 @@ export async function middleware(req: NextRequest) {
   // Integrações (n8n): cada rota valida o próprio token.
   if (pathname.startsWith("/api/integracoes/")) return NextResponse.next()
 
-  if (pathname === "/api/users" && method === "POST") return NextResponse.next()
-
-  if (isExactPublicApiGet(req)) return NextResponse.next()
+  if (isOrcamentoComToken(req)) return NextResponse.next()
 
   const secret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET
   const token = await getToken({ req, secret })

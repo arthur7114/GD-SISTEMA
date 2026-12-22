@@ -3,15 +3,24 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { getOrcamentoById, updateOrcamento } from "@/actions/edit-orcamento-db/edit-orcamento-db"
+import { tokenValido } from "@/services/leads/leads-captura"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 export const revalidate = 0
 
+// Sessão do sistema ou o token das integrações (n8n: Gerar contrato).
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const autorizado =
+    tokenValido(req.headers.get("authorization"), process.env.LEADS_API_TOKEN) ||
+    Boolean(await getServerSession(authOptions))
+  if (!autorizado) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 })
+  }
+
   const { id: idStr } = await context.params
   const id = Number(idStr)
   if (!Number.isFinite(id)) {
