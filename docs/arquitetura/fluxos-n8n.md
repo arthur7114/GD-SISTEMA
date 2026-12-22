@@ -30,7 +30,7 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 | [GD] IA Edson: pré-atendimento ⚠ | `OecPlRL3BqSG604K` | Atendimento | webhook do Chatwoot; a IA só responde das 18h às 8h nos dias úteis e no fim de semana inteiro (17/12/2026) | IA de atendimento; cria e atualiza o lead; nota, áudio, kanban; pausa com `ia_offline` | Redis `gd_lead_*`, `n8n_chat_histories`, GD | emite `CONVERSA_ABERTA`, `DADOS_COLETADOS`, `IA_PAUSADA`, `CLIENTE_RESPONDEU` |
 | [GD] Registro de anúncios (Evolution) ⚠ | `4Cuk6qdJ8a4Au5IJ` | Atendimento | webhook da Evolution | grava id do anúncio e clique no lead | GD (`lead.meta_ad_id`), tabela `gd_anuncios_evolution` | emite `ANUNCIO_CLICADO`; aposentar a tabela do n8n |
 | [GD] Gerar proposta ⚠ | `kfu9NF0Ginghy4v1` | Proposta e contrato | webhook do GD | monta a proposta | Drive | sem mudança |
-| [GD] Pós-orçamento: envio da proposta ⚠ | `pEaf96N9ii0eoIDM` | Proposta e contrato | macro do Chatwoot | manda a sequência da proposta pela Evolution | nenhum | emite `PROPOSTA_ENVIADA` |
+| [GD] Pós-orçamento: envio da proposta ⚠ | `pEaf96N9ii0eoIDM` | Proposta e contrato | macro do Chatwoot | manda a sequência da proposta pela Evolution; cada envio tenta até 5 vezes, com 5 s de intervalo (desde 22/12/2026) | nenhum | emite `PROPOSTA_ENVIADA` |
 | [GD] Pós-orçamento: áudios da proposta ⚠ | `MdsPjZYWn0GZ8Sh4` | Proposta e contrato | macro do Chatwoot | áudios depois da proposta | nenhum | juntar ao envio da proposta |
 | [GD] Gerar contrato ⚠ | `qR381fD84LDmyC9EPZbl3` | Proposta e contrato | webhook do GD | contrato via Apps Script | Drive | sem mudança |
 | Gerar OS (Apps Script) | `UUl6nKpTirB8giHSxY-VK` | raiz, falta mover | webhook | ordem de serviço | Drive | renomear `[GD]`, ligar alerta de erro |
@@ -51,12 +51,12 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 | [GD] Prospecção condomínios: disparo ⚠ | `Kpw0d5XWrh8eDZsx` | Prospecção | a cada hora, seg-sex | 1 condomínio por hora | tabela `prospeccao_condominios` | fora do funil de leads por enquanto |
 | [GD] Formulário de nova obra | `sBjNpTeTo4nqfrsQ` | Grand Design, falta ir para Legado | formulário | dados da obra para o contrato | Drive | legado (Arthur, 13/11); desligar |
 | [GD] Botão power BI | `ReI1hTLrQ6wkpd6p` | Grand Design, falta ir para Legado | webhook | botão antigo | nenhum | legado (Arthur, 13/11); desligar |
-| logs | `nlPyOX4G5PIGF7NJ` | Grand Design, falta ir para Legado | webhook | registro antigo | n8n | desligar |
 
 ## Fora do ar
 
 | Fluxo | Id | Situação |
 |---|---|---|
+| logs | `nlPyOX4G5PIGF7NJ` | desativado em 22/12/2026: falhava em toda execução e a tabela "Logs" nunca guardou dado. O app ainda chama o webhook (`NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO`) e ignora o erro |
 | [GD] Harness de teste do Edson | `BDezsssSO9vlSD69` | ferramenta de teste do prompt, na pasta Atendimento; manter |
 | [TMP] Relatório: conversas, Meta, anúncios | `kfCdjrVCMLv4YSpu`, `3pKmTtsqxFH00Fu1`, `w3dPLaJ3YuthXcX3` | pasta Relatórios; leitura para o relatório de campanha; somem quando o schema `dados` existir |
 | [Igreen] Pré-atendimento whatsapp | `PO8iO6Pj4OT9WeHa` | outro cliente, na pasta Igreen; tirar deste n8n |
