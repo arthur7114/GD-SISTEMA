@@ -3,17 +3,20 @@
 
 import { Prisma } from "@prisma/client"
 
-import { fromDateOnlyDb, getTodayDateOnly } from "@/lib/date-only"
+import { fromDateOnlyDb, getTodayDateOnly, toDateOnlyValue } from "@/lib/date-only"
 import { EXCLUDED_FINANCIAL_GROUP_NAMES } from "@/lib/financial/fixed-category-taxonomy"
 import { prisma } from "@/lib/prisma"
 import {
   calcularSaldoObra,
   calcularTeto,
+  calcularTotaisMes,
   fimDoMes,
   ordenarParaRetirada,
+  somarMeses,
   type NumerosObra,
   type SaldoObra,
   type Teto,
+  type TotaisMes,
 } from "@/lib/retiradas/calculo"
 
 type Db = Prisma.TransactionClient | typeof prisma
@@ -26,6 +29,15 @@ function cents(value: unknown): number {
 }
 
 export const RETIRADA_PARAM_ID = 1
+
+export const CATEGORIA_RETIRADA = "Retirada de Lucro"
+export const GRUPO_RETIRADA = "Distribuição de Lucros"
+
+/** Sem exigir categoria ativa: retirada antiga continua valendo se a categoria for desativada. */
+const DA_CATEGORIA_RETIRADA = {
+  nome: CATEGORIA_RETIRADA,
+  categoria_pai: { nome: GRUPO_RETIRADA },
+} satisfies Prisma.CategoriaWhereInput
 
 export async function getDataCorte(db: Db = prisma): Promise<string> {
   const p = await db.fluxoCaixaParametro.findUnique({
@@ -156,6 +168,28 @@ export type PainelRetiradas = {
   /** Parte das contas do mês que são retiradas do próprio dono ainda sem baixa. */
   retiradasAPagarMesC: number
   recorrentesSemParcelaNoMes: number
+  /** Retiradas já pagas, desde a data de corte, que ainda não foram ligadas a obra nenhuma. */
+  pagasSemObra: RetiradaSemObra[]
+}
+
+export type RetiradaSemObra = { contaPagarId: number; descricao: string; valorC: number; pagaEm: string | null }
+
+/**
+ * Contas de retirada pagas que o painel não enxerga: foram lançadas direto em contas a pagar.
+ * As anteriores ao corte ficam de fora: são de obras que o painel também não mostra.
+ */
+async function lerPagasSemObra(corte: Date): Promise<RetiradaSemObra[]> {
+  const contas = await prisma.contaPagar.findMany({
+    where: { status: "PAGO", retirada: { is: null }, categoria: DA_CATEGORIA_RETIRADA, data_pagamento: { gte: corte } },
+    orderBy: [{ data_pagamento: "asc" }, { id: "asc" }],
+    select: { id: true, descricao: true, valor_total: true, data_pagamento: true },
+  })
+  return contas.map((c) => ({
+    contaPagarId: c.id,
+    descricao: c.descricao,
+    valorC: cents(c.valor_total),
+    pagaEm: fromDateOnlyDb(c.data_pagamento),
+  }))
 }
 
 export async function lerPainel(): Promise<PainelRetiradas> {
@@ -238,6 +272,7 @@ export async function lerPainel(): Promise<PainelRetiradas> {
     retiradoAcima,
     retiradasAPagarMesC,
     recorrentesSemParcelaNoMes: await contarRecorrentesSemParcelaNoMes(hoje, fim),
+    pagasSemObra: await lerPagasSemObra(corte),
   }
 }
 
@@ -445,6 +480,9 @@ export type RetiradaHistorico = {
   contaPagarId: number
   contaStatus: string
   contaVencimento: string | null
+  pagaEm: string | null
+  /** Conta lançada direto em contas a pagar e ligada às obras depois de paga. */
+  vinculada: boolean
   obras: { obraId: number; titulo: string; valorC: number }[]
 }
 
@@ -453,17 +491,142 @@ export async function lerHistorico(limite = 50): Promise<RetiradaHistorico[]> {
     orderBy: { criado_em: "desc" },
     take: limite,
     include: {
-      conta_pagar: { select: { id: true, status: true, data_vencimento: true } },
+      conta_pagar: { select: { id: true, status: true, data_vencimento: true, data_pagamento: true, auto_gerado: true } },
       itens: { include: { obra: { select: { id: true, titulo: true } } } },
     },
   })
   return rs.map((r) => ({
     id: r.id,
-    criadoEm: r.criado_em.toISOString(),
+    // Dia local: em UTC, o que é feito à noite apareceria como do dia seguinte.
+    criadoEm: toDateOnlyValue(r.criado_em)!,
     valorC: cents(r.valor_total),
     contaPagarId: r.conta_pagar.id,
     contaStatus: r.conta_pagar.status,
     contaVencimento: fromDateOnlyDb(r.conta_pagar.data_vencimento),
+    pagaEm: fromDateOnlyDb(r.conta_pagar.data_pagamento),
+    vinculada: !r.conta_pagar.auto_gerado,
     obras: r.itens.map((i) => ({ obraId: i.obra_id, titulo: i.obra.titulo || `Obra #${i.obra_id}`, valorC: cents(i.valor) })),
   }))
+}
+
+export type ObraDoMes = {
+  obraId: number
+  titulo: string
+  cliente: string
+  dataConclusao: string
+  lucroC: number
+  /** Parte do lucro que ainda depende de recebimento. */
+  travadoC: number
+}
+
+export type RetiradaDoMes = {
+  lancamentoId: number
+  data: string
+  descricao: string
+  valorC: number
+  contaPagarId: number | null
+  /** Obras de onde o dinheiro saiu; vazio quando ninguém ligou ainda. */
+  obras: { obraId: number; titulo: string }[]
+  /** Preenchido quando a conta está paga e ainda dá para ligar às obras. */
+  semObra: RetiradaSemObra | null
+}
+
+export type ResumoMes = { mes: string; totais: TotaisMes; obras: ObraDoMes[]; retiradas: RetiradaDoMes[] }
+
+/**
+ * Lucro das obras concluídas no mês contra o que saiu de retirada no mês.
+ * A retirada conta pela data da baixa, ligada a obra ou não.
+ */
+export async function lerResumoMes(mes: string): Promise<ResumoMes> {
+  // Início do dia em UTC serve aos dois: `data_conclusao` é gravada ao meio-dia UTC
+  // e `data_lancamento` é só data.
+  const periodo = { gte: inicioDoDia(`${mes}-01`), lt: inicioDoDia(`${somarMeses(mes, 1)}-01`) }
+
+  const [obras, lancamentos] = await Promise.all([
+    prisma.obras.findMany({
+      where: { status: "FINALIZADO", data_conclusao: periodo },
+      orderBy: [{ data_conclusao: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        titulo: true,
+        data_conclusao: true,
+        cliente: { select: { nome: true } },
+        fechamento: { select: { ajuste_reserva: true, ajuste_imposto: true } },
+      },
+    }),
+    prisma.lancamento.findMany({
+      where: { tipo: "DESPESA", categoria: DA_CATEGORIA_RETIRADA, data_lancamento: periodo },
+      orderBy: [{ data_lancamento: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        descricao: true,
+        valor: true,
+        data_lancamento: true,
+        conta_pagar: {
+          select: {
+            id: true,
+            descricao: true,
+            status: true,
+            valor_total: true,
+            data_pagamento: true,
+            categoria: { select: { nome: true, categoria_pai: { select: { nome: true } } } },
+            retirada: { select: { itens: { select: { obra: { select: { id: true, titulo: true } } } } } },
+          },
+        },
+      },
+    }),
+  ])
+
+  const numeros = await lerNumerosObras(obras.map((o) => o.id))
+  const linhasObras: ObraDoMes[] = obras.map((o) => {
+    const f = o.fechamento
+    const saldo = calcularSaldoObra({
+      ...numeros.get(o.id)!,
+      ajustesC: f ? cents(f.ajuste_reserva) + cents(f.ajuste_imposto) : 0,
+    })
+    return {
+      obraId: o.id,
+      titulo: o.titulo || `Obra #${o.id}`,
+      cliente: o.cliente?.nome ?? "",
+      dataConclusao: o.data_conclusao!.toISOString().slice(0, 10),
+      lucroC: saldo.lucroC,
+      travadoC: saldo.travadoC,
+    }
+  })
+
+  const linhasRetiradas: RetiradaDoMes[] = lancamentos.map((l) => {
+    const conta = l.conta_pagar
+    const podeLigar =
+      conta != null &&
+      conta.status === "PAGO" &&
+      !conta.retirada &&
+      conta.categoria.nome === CATEGORIA_RETIRADA &&
+      conta.categoria.categoria_pai?.nome === GRUPO_RETIRADA
+    return {
+      lancamentoId: l.id,
+      data: fromDateOnlyDb(l.data_lancamento)!,
+      descricao: conta?.descricao ?? l.descricao,
+      valorC: cents(l.valor),
+      contaPagarId: conta?.id ?? null,
+      obras: (conta?.retirada?.itens ?? []).map((i) => ({ obraId: i.obra.id, titulo: i.obra.titulo || `Obra #${i.obra.id}` })),
+      semObra: podeLigar
+        ? {
+            contaPagarId: conta.id,
+            descricao: conta.descricao,
+            valorC: cents(conta.valor_total),
+            pagaEm: fromDateOnlyDb(conta.data_pagamento),
+          }
+        : null,
+    }
+  })
+
+  return {
+    mes,
+    totais: calcularTotaisMes(
+      linhasObras.map((o) => o.lucroC),
+      linhasRetiradas.map((r) => r.valorC)
+    ),
+    obras: linhasObras,
+    retiradas: linhasRetiradas,
+  }
 }
