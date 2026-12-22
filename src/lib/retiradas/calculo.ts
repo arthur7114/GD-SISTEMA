@@ -46,24 +46,56 @@ export function calcularSaldoObra(n: NumerosObra): SaldoObra {
   }
 }
 
+/** Obra que ainda não foi finalizada: o dinheiro dela no caixa ainda não é lucro. */
+export type NumerosAndamento = {
+  recebidoC: number
+  pagoC: number
+  aReceberAbertoC: number
+  aPagarAbertoC: number
+  retiradoC: number
+}
+
+/**
+ * Quanto do caixa pertence a uma obra em andamento: o que o cliente já pagou e ainda não foi gasto.
+ * Negativo quando a GD adiantou dinheiro. Se a obra caminha para prejuízo, guarda também o prejuízo.
+ * Pagar uma conta já lançada baixa o caixa e a reserva no mesmo valor: o teto não muda.
+ */
+export function calcularReservaObra(n: NumerosAndamento): number {
+  const emMaosC = n.recebidoC - n.pagoC - n.retiradoC
+  const lucroPrevistoC = n.recebidoC + n.aReceberAbertoC - n.pagoC - n.aPagarAbertoC
+  return emMaosC + Math.max(0, -lucroPrevistoC)
+}
+
 export type Teto = {
   caixaC: number
-  aPagarMesC: number
-  /** Caixa − contas a pagar até o fim do mês. Pode ser negativo. */
+  /** Dinheiro das obras em andamento que está no caixa. Nunca negativo. */
+  reservaObrasC: number
+  /** Contas abertas que não são de obra em andamento, de qualquer vencimento, retiradas incluídas. */
+  outrasContasC: number
+  /** O dinheiro da GD: caixa − obras em andamento − outras contas. Pode ser negativo. */
   tetoC: number
   disponivelObrasC: number
-  /** Menor entre o liberado nas obras e o teto, nunca negativo. */
+  /** Menor entre o liberado nas obras e o dinheiro da GD, nunca negativo. */
   podeRetirarC: number
 }
 
-export function calcularTeto(caixaC: number, aPagarMesC: number, disponivelObrasC: number): Teto {
-  const tetoC = caixaC - aPagarMesC
+export function calcularTeto(d: {
+  caixaC: number
+  /** Soma das reservas das obras, com sinal. */
+  reservaObrasC: number
+  outrasContasC: number
+  disponivelObrasC: number
+}): Teto {
+  // Adiantamento da GD em obra volta quando o cliente quitar, mas hoje não está no caixa: não aumenta o teto.
+  const reservaObrasC = Math.max(0, d.reservaObrasC)
+  const tetoC = d.caixaC - reservaObrasC - d.outrasContasC
   return {
-    caixaC,
-    aPagarMesC,
+    caixaC: d.caixaC,
+    reservaObrasC,
+    outrasContasC: d.outrasContasC,
     tetoC,
-    disponivelObrasC,
-    podeRetirarC: Math.max(0, Math.min(disponivelObrasC, tetoC)),
+    disponivelObrasC: d.disponivelObrasC,
+    podeRetirarC: Math.max(0, Math.min(d.disponivelObrasC, tetoC)),
   }
 }
 

@@ -12,7 +12,7 @@ import {
   GRUPO_RETIRADA,
   getDataCorte,
   inicioDoDia,
-  lerCaixaEContasDoMes,
+  lerDinheiroDaGd,
   lerNumerosObras,
 } from "@/lib/retiradas/dados"
 
@@ -215,11 +215,10 @@ export async function retirar(userId: number, input: z.input<typeof retiradaSche
 
       const porId = await conferirLiberado(tx, itens, fechadas)
 
-      const caixa = await lerCaixaEContasDoMes(tx)
-      const { tetoC } = calcularTeto(caixa.caixaC, caixa.aPagarMesC, 0)
+      const { tetoC } = calcularTeto({ ...(await lerDinheiroDaGd(tx)), disponivelObrasC: 0 })
       if (totalC > tetoC && !dados.confirmarAcimaDoTeto) {
         throw new ErroDeNegocio(
-          `Faltam ${formatarReais(totalC - Math.max(0, tetoC))} no caixa para pagar as contas do mês depois desta retirada.`,
+          `Esta retirada passa ${formatarReais(totalC - Math.max(0, tetoC))} do dinheiro da GD. Essa parte é das obras em andamento ou de contas já lançadas.`,
           "ACIMA_DO_TETO"
         )
       }

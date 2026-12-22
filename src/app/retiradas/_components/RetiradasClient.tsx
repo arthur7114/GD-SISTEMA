@@ -19,7 +19,7 @@ import {
 import { desligarRetiradaPaga } from "@/actions/retiradas/retiradas"
 import { formatDateOnlyPtBr } from "@/lib/date-only"
 import { formatarReais, reaisParaCentavos, type Teto } from "@/lib/retiradas/calculo"
-import type { ObraPainel, PainelRetiradas, ResumoMes, RetiradaHistorico, RetiradaSemObra } from "@/lib/retiradas/dados"
+import type { ObraEmAndamento, ObraPainel, PainelRetiradas, ResumoMes, RetiradaHistorico, RetiradaSemObra } from "@/lib/retiradas/dados"
 import { cn } from "@/lib/utils"
 
 import { botaoPrimario, numero, vermelho } from "./estilos"
@@ -111,8 +111,9 @@ export default function RetiradasClient({ painel, historico, resumo, abaInicial 
       <div className="space-y-4 pb-36 md:pb-24">
         <Resumo
           teto={teto}
-          fimDoMes={painel.fimDoMes}
-          retiradasAPagarC={painel.retiradasAPagarMesC}
+          emAndamento={painel.emAndamento}
+          despesaFixaMediaC={painel.despesaFixaMediaC}
+          retiradasAPagarC={painel.retiradasAPagarC}
           nLiberadas={liberadas.length}
           nSemFechamento={painel.semFechamento.length}
           onRetirar={() => abrirRetiradaPorValor(teto.podeRetirarC)}
@@ -123,8 +124,8 @@ export default function RetiradasClient({ painel, historico, resumo, abaInicial 
             {painel.pagasSemObra.length > 0 && <AvisoPagasSemObra contas={painel.pagasSemObra} onLigar={setLigando} />}
             {painel.recorrentesSemParcelaNoMes > 0 && (
               <Aviso tom="info">
-                {painel.recorrentesSemParcelaNoMes} conta(s) recorrente(s) ainda não foram lançadas neste mês e não entram na
-                sobra do caixa.
+                {painel.recorrentesSemParcelaNoMes} conta(s) recorrente(s) ainda não foram lançadas neste mês e não entram no
+                dinheiro da GD.
               </Aviso>
             )}
             {painel.atencao.map((o) => (
@@ -394,43 +395,43 @@ function frasePrincipal(teto: Teto, nLiberadas: number, nSemFechamento: number):
       perigo: false,
     }
   }
-  if (teto.tetoC < 0) {
+  if (teto.tetoC <= 0) {
     return {
-      texto: `O caixa não cobre as contas do mês: faltam ${formatarReais(-teto.tetoC)}. Retirar agora tira dinheiro das contas.`,
+      texto: "O dinheiro do caixa já tem dono: é das obras em andamento ou de contas já lançadas. Retirar agora usa esse dinheiro.",
       perigo: true,
     }
   }
-  if (teto.tetoC === 0) {
-    return { texto: "O caixa fica zerado depois das contas do mês. Retirar agora tira dinheiro das contas.", perigo: true }
-  }
   if (teto.disponivelObrasC <= teto.tetoC) {
     return {
-      texto: `É todo o lucro liberado nas obras. Depois das contas do mês, o caixa ainda aguenta ${formatarReais(teto.tetoC)}.`,
+      texto: `É todo o lucro liberado nas obras. Depois dele ainda sobram ${formatarReais(teto.tetoC - teto.disponivelObrasC)} de dinheiro da GD no caixa.`,
       perigo: false,
     }
   }
   return {
-    texto: `O caixa limita: as obras têm ${formatarReais(teto.disponivelObrasC)} liberado, mas depois das contas do mês só sobram ${formatarReais(teto.tetoC)}.`,
+    texto: `O caixa limita: as obras têm ${formatarReais(teto.disponivelObrasC)} liberado, mas só ${formatarReais(teto.tetoC)} do caixa é da GD. O resto é das obras em andamento ou de contas já lançadas.`,
     perigo: false,
   }
 }
 
 function Resumo({
   teto,
-  fimDoMes,
+  emAndamento,
+  despesaFixaMediaC,
   retiradasAPagarC,
   nLiberadas,
   nSemFechamento,
   onRetirar,
 }: {
   teto: Teto
-  fimDoMes: string
+  emAndamento: ObraEmAndamento[]
+  despesaFixaMediaC: number
   retiradasAPagarC: number
   nLiberadas: number
   nSemFechamento: number
   onRetirar: () => void
 }) {
   const frase = frasePrincipal(teto, nLiberadas, nSemFechamento)
+  const outrasContasC = teto.outrasContasC - retiradasAPagarC
   return (
     <section
       aria-labelledby="pode-retirar"
@@ -460,13 +461,19 @@ function Resumo({
           </dd>
         </div>
         <div className="space-y-1 p-5">
-          <dt className="text-[#6f6556]">Sobra no caixa depois das contas do mês</dt>
+          <dt className="text-[#6f6556]">Dinheiro da GD no caixa</dt>
           <dd className={cn(numero, "text-xl font-semibold", teto.tetoC < 0 ? vermelho : "text-[#2c201b]")}>
             {formatarReais(teto.tetoC)}
           </dd>
           <dd className="text-xs text-[#6f6556]">
-            Caixa <span className={numero}>{formatarReais(teto.caixaC)}</span> − contas até {formatDateOnlyPtBr(fimDoMes)}{" "}
-            <span className={numero}>{formatarReais(teto.aPagarMesC - retiradasAPagarC)}</span>
+            Caixa <span className={numero}>{formatarReais(teto.caixaC)}</span> − obras em andamento{" "}
+            <span className={numero}>{formatarReais(teto.reservaObrasC)}</span>
+            {outrasContasC > 0 && (
+              <>
+                {" "}
+                − outras contas a pagar <span className={numero}>{formatarReais(outrasContasC)}</span>
+              </>
+            )}
             {retiradasAPagarC > 0 && (
               <>
                 {" "}
@@ -475,22 +482,51 @@ function Resumo({
             )}
             .
           </dd>
-          <dd className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            <Link
-              href="/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO"
-              className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
-            >
-              Ver contas do mês
-            </Link>
-            {retiradasAPagarC > 0 && (
-              <Link
-                href={`/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO&search=${encodeURIComponent("Retirada de lucro")}`}
-                className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
-              >
-                Dar baixa nas retiradas
-              </Link>
-            )}
-          </dd>
+          {despesaFixaMediaC > 0 && (
+            <dd className="text-xs text-[#6f6556]">
+              Não guarda a despesa fixa, em média <span className={numero}>{formatarReais(despesaFixaMediaC)}</span> por mês.
+            </dd>
+          )}
+          {emAndamento.length > 0 && (
+            <dd>
+              <details className="text-xs text-[#5b5347]">
+                <summary className="w-fit cursor-pointer py-1 font-medium text-[#393316] underline underline-offset-2">
+                  Ver obras em andamento ({emAndamento.length})
+                </summary>
+                <p className="mt-1 text-[#6f6556]">Recebido do cliente e ainda não gasto. Negativo: a GD adiantou.</p>
+                <ul className="mt-1 divide-y divide-[#efe8dc]">
+                  {emAndamento.map((o) => (
+                    <li key={o.obraId} className="flex items-baseline justify-between gap-3 py-1.5">
+                      <span className="min-w-0 truncate" title={o.titulo}>
+                        {o.titulo}
+                      </span>
+                      <span className={cn(numero, "shrink-0", o.reservaC < 0 && vermelho)}>{formatarReais(o.reservaC)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </dd>
+          )}
+          {(outrasContasC > 0 || retiradasAPagarC > 0) && (
+            <dd className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+              {outrasContasC > 0 && (
+                <Link
+                  href="/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO"
+                  className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
+                >
+                  Ver contas a pagar
+                </Link>
+              )}
+              {retiradasAPagarC > 0 && (
+                <Link
+                  href={`/contas-pagar?status=PENDENTE,PARCIAL,ATRASADO&search=${encodeURIComponent("Retirada de lucro")}`}
+                  className="whitespace-nowrap font-medium text-[#393316] underline underline-offset-2"
+                >
+                  Dar baixa nas retiradas
+                </Link>
+              )}
+            </dd>
+          )}
         </div>
       </dl>
     </section>
