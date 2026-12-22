@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/bcrypt";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { isAdminOrDev } from "@/lib/rbac";
 
 export async function POST(req: Request) {
   try {
-    // sessão (para saber se pode aplicar role arbitrária)
-    let session: any = null;
-    try {
-      session = await getServerSession(authOptions);
-    } catch {}
-
-    const isAdmin = Boolean(session?.user?.roles?.includes("ADMIN"));
+    // Não há cadastro público: só Admin/Dev cria conta, pela tela de usuários.
+    if (!(await isAdminOrDev())) {
+      return NextResponse.json({ error: "Sem permissão para criar usuários." }, { status: 403 });
+    }
 
     const body = await req.json().catch(() => null);
     if (!body) {
@@ -37,10 +33,10 @@ export async function POST(req: Request) {
     }
 
     // resolve a role final:
-    // - se ADMIN e veio role -> usa a pedida (se existir)
+    // - se veio role -> usa a pedida (se existir)
     // - se não -> VISITANTE
     let finalRoleName = "VISITANTE";
-    if (isAdmin && requestedRole) {
+    if (requestedRole) {
       const roleRow = await prisma.role.findUnique({ where: { name: requestedRole } });
       if (!roleRow) {
         return NextResponse.json({ error: "Role informada é inválida." }, { status: 422 });
