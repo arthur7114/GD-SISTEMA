@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "_privado/propostas/comparativo/proposta.html"
+        ],
+        "createdAt": "2026-11-11T14:02:21.805Z",
+        "reason": "agent: o único achado é .capa-contato (#E6DDD2), que fica sobre o degradê espresso da foto da capa; o scan estático lê o fundo creme da página"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "_privado/propostas/comparativo/proposta.html"
+        ],
+        "createdAt": "2026-11-11T14:03:06.375Z",
+        "reason": "agent: o achado é a faixa de rodapé .pg-foot encostada na borda inferior de cada .page, faixa sangrada proposital com padding próprio"
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-12-17T17:13:36.949Z",
+        "reason": "Fonte de título obrigatória da marca Meu Licenciado (marca/tokens.css e DESIGN.md, --ml-font-display)"
+      }
+    ]
+  }
+}
