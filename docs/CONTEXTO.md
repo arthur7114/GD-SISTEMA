@@ -48,7 +48,8 @@ Em produção desde 05/12/2026: LP em `igreen.edsongirao.com.br`, WhatsApp 5576 
 | Estado da conversa | Redis `gd_lead_*`, memória em `n8n_chat_histories` | só estado curto; o fato de negócio vai para o GD |
 | Lead | `POST` e `PATCH /api/integracoes/leads` | um lead por telefone, venha da IA ou da Evolution |
 | Passagem para a equipe | etiqueta `ia_offline` pausa o Edson; nota interna com o resumo | rede de segurança: se a IA falha, a conversa vai para a equipe |
-| Horário da IA | das 18h às 8h de segunda a sexta e o fim de semana inteiro (Fortaleza); de 8h às 18h nos dias úteis a conversa abre para a equipe e a IA fica calada, salvo se ela respondeu nessa conversa há menos de 2 h (termina o que começou) ou se é o número de teste | nó "IA no horário?", desde 17/12/2026 a pedido do Edson (versão `ad71490d…`, volta para `8119da46…`); feriado conta como dia útil |
+| Horário da IA | das 18h às 8h de segunda a sexta e o fim de semana inteiro (Fortaleza); de 8h às 18h nos dias úteis a conversa abre para a equipe e a IA fica calada, salvo se ela respondeu nessa conversa há menos de 2 h (termina o que começou) ou se é o número de teste | nó "IA no horário?", a pedido do Edson (versão `ad71490d…`, salva em 17/12/2026 e publicada só em 22/12/2026, às 21h20; de 17/12 às 13h39 até lá o fluxo ficou fora do ar e a IA não respondeu ninguém; volta para `8119da46…`); feriado conta como dia útil |
+| Lista de serviços na abertura | telhados e caramanchões, placa solar, energia mais barata, carregador e eletroposto, ar-condicionado; vai só na primeira resposta | texto do Arthur, no prompt do nó "Pré-vendedor GD", desde 22/12/2026 (versão `9ad1953a…`, volta para `ad71490d…`) |
 | Quando a IA fica calada | cliente só confirma ("ok", 👍) sem responder pergunta: a IA devolve `[SEM_RESPOSTA]` e o nó Code não envia nada; "te mando depois" ganha um único "fico no aguardo" | quem cobra depois é o follow-up das medidas, não a IA (16/11/2026) |
 | Eventos que a IA grava | `CONVERSA_ABERTA`, `CLIENTE_RESPONDEU`, `DADOS_COLETADOS`, `IA_PAUSADA` | |
 
@@ -61,7 +62,7 @@ Em produção desde 05/12/2026: LP em `igreen.edsongirao.com.br`, WhatsApp 5576 
 | Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
 | Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | desligado em 16/11/2026: virou o 1º bloco do resumo do dia | | `GET /api/integracoes/leads/orcamentos-atrasados` | |
 | Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
-| Aviso de conta esperando o Edson | `CbiMBRawe8Imw3LS` (ramo da passagem) | IA passa a conversa iGreen ao Edson; repete em 30 min se ninguém respondeu | Arthur, WhatsApp pelo 5576 | Chatwoot (mensagens da conversa) | nada |
+| Aviso de conta esperando o Edson (**pausado em 22/12/2026**, vai ser refeito) | `CbiMBRawe8Imw3LS` (ramo da passagem) | IA passa a conversa iGreen ao Edson; repete em 30 min se ninguém respondeu | Arthur, WhatsApp pelo 5576 | Chatwoot (mensagens da conversa) | nada |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
 | Alerta de fluxo com erro | `m8GjtrbICTfYWfLv` | qualquer fluxo ligado a ele falha | Arthur, WhatsApp se houver número conectado, senão e-mail | gatilho de erro do n8n | nada |
 | Alerta de saldo do OpenRouter | `2ocOhTuaX7ZfVboQ` | de hora em hora; avisa uma vez ao cruzar US$ 3, US$ 2 e US$ 1 (desde 10/12/2026); abaixo de US$ 1 repete 1 vez por dia até recarregar | Arthur, WhatsApp se houver número conectado, senão e-mail | API de créditos do OpenRouter | nada |
@@ -155,6 +156,17 @@ Todo lead perdido leva um motivo da tabela `motivo_perda`. O motivo pertence a u
 | Contrato e proposta | Apps Script e Drive da GD |
 | Relatórios e dado de cliente | `_privado/`, fora do git |
 | Homologação | `dev.grandesignce.com.br`, branch `hml`, banco `gd` |
+
+### Versão da Evolution
+
+Desde 22/12/2026 a Evolution roda uma imagem própria: `ghcr.io/arthur7114/evolution-api:2.3.8-etiquetas.2`, fixada por digest no Easypanel (`ambient1/evolution-api`). O código é o fork [arthur7114/evolution-api](https://github.com/arthur7114/evolution-api/tree/etiquetas-2.3.8), branch `etiquetas-2.3.8` (Arthur).
+
+- **Motivo:** da 2.3.3 em diante, a versão oficial lê errado a chave de sincronização do WhatsApp. Etiqueta posta pela API não chega ao celular, e a do celular não chega à API.
+- **Etiqueta pelo LID:** o celular guarda a etiqueta pelo código interno da conversa (LID), e a versão oficial manda pelo telefone. A nossa manda pelo LID e devolve o código em `chatJid`.
+- **Não use `latest`:** hoje ela é a 2.4, que pede licença para funcionar e mantém o erro.
+- **Trocar a imagem:** pare o serviço antes de implantar. Ele sobe o novo antes de derrubar o antigo, e dois containers disputam a mesma sessão.
+- **Voltar:** `2.3.8-etiquetas.1` (sem o LID) ou `evoapicloud/evolution-api:v2.3.7`. O banco é o mesmo em todas.
+- **Quando largar o fork:** quando uma versão oficial trouxer a correção da chave (PR 2685 da Evolution) e a etiqueta pelo LID, sem exigir licença.
 
 ## Credenciais do n8n
 
