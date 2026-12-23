@@ -1,0 +1,350 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; background: transparent; overflow: hidden; }
+  #cx { position: absolute; left: 50px; right: 50px; top: 0; height: 1920px; }
+  .bloco { position: absolute; left: 0; right: 0; text-align: center; }
+  .linha { display: block; white-space: nowrap; }
+  .w { display: inline-block; transform-origin: 50% 70%; }
+
+  /* ── forte: caixa alta pesada, palavra falada em amarelo, palavra-chave entra numa tarja ── */
+  .forte .bloco { top: 1010px; }
+  .forte .w { font: 900 92px/1.12 "SF Pro Display", -apple-system, system-ui, sans-serif; text-transform: uppercase;
+    letter-spacing: -1px; color: #fff; margin: 0 9px; padding: 0 4px;
+    text-shadow: 0 0 2px #000, 0 0 2px #000, 0 3px 0 rgba(0,0,0,.85), 0 6px 22px rgba(0,0,0,.75); }
+  .forte .w.enf { font-size: 138px; letter-spacing: -2px; }
+  .forte .w.fala { color: #FFD233; }
+  .forte .w.enf.lida { color: #FFD233; }
+  .forte .w.enf.fala { color: #141414; background: #FFD233; border-radius: 16px; padding: 0 20px; text-shadow: none;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+
+  /* ── editorial: texto corrido limpo e a palavra-chave em serifa itálica grande ── */
+  .editorial .bloco { top: 980px; }
+  .editorial .veu { position: absolute; left: -50px; right: -50px; top: 850px; height: 640px;
+    background: radial-gradient(ellipse 66% 50% at 50% 50%, rgba(0,0,0,.55), rgba(0,0,0,0) 100%); }
+  .editorial .w { font: 700 76px/1.15 "SF Pro Display", -apple-system, system-ui, sans-serif; color: #fff;
+    letter-spacing: -0.5px; margin: 0 8px;
+    text-shadow: 0 0 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.6), 0 3px 18px rgba(0,0,0,.8); }
+  .editorial .w.enf { font: italic 700 124px/1.0 "Baskerville", "Georgia", serif; letter-spacing: -1px; color: #FFF3DC;
+    text-shadow: 0 0 3px rgba(0,0,0,.7), 0 4px 26px rgba(0,0,0,.75); margin: 0 10px; }
+
+  /* ── desenhos: traço creme que se desenha sozinho, no tom da legenda editorial ── */
+  #g { position: absolute; inset: 0; }
+  #g .gr { position: absolute; inset: 0; opacity: 0; }
+  #g svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 0 2px rgba(0,0,0,.85)) drop-shadow(0 3px 12px rgba(0,0,0,.6)); }
+  .tr { fill: none; stroke: #FFF3DC; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+  .fino { stroke-width: 4.5; }
+  .raio { stroke: #FFD27A; stroke-width: 9; }
+  .rua { stroke: rgba(255,255,255,.22); stroke-width: 3; stroke-dashoffset: 0; }
+  .av { stroke: rgba(255,243,220,.75); stroke-width: 6; }
+  .zap { stroke: #25D366; stroke-width: 9; }
+  .cartao { position: absolute; left: 190px; top: 450px; width: 700px; height: 440px; border-radius: 30px; overflow: hidden;
+    background: rgba(14,18,20,.78); box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1.5px rgba(255,255,255,.14); }
+  .cartao .rot { position: absolute; left: 34px; bottom: 26px; font: 600 34px/1 "SF Pro Display", -apple-system, sans-serif;
+    color: #fff; letter-spacing: -.3px; }
+  .cartao .rot small { font-weight: 500; color: rgba(255,255,255,.6); }
+</style>
+<div id="g"></div>
+<div id="cx"></div>
+<script>
+let TL, cache = new Map(), atual = -1;
+const cx = document.getElementById("cx");
+const clamp = x => Math.max(0, Math.min(1, x));
+const outBack = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const outCubic = x => 1 - Math.pow(1 - x, 3);
+
+function iniciar(tl) { TL = tl; cx.className = tl.estilo; }
+
+function montarPagina(k) {
+  const p = TL.paginas[k], frag = document.createDocumentFragment(), ws = [];
+  if (TL.estilo === "editorial") { const v = document.createElement("div"); v.className = "veu"; frag.appendChild(v); }
+  const b = document.createElement("div"); b.className = "bloco";
+  for (const linha of p.linhas) {
+    const l = document.createElement("span"); l.className = "linha";
+    for (const w of linha) {
+      const s = document.createElement("span"); s.className = "w" + (w.enf ? " enf" : ""); s.textContent = w.txt;
+      l.appendChild(s); ws.push([s, w]);
+    }
+    b.appendChild(l);
+  }
+  frag.appendChild(b);
+  return { frag, ws, veu: frag.querySelector ? null : null };
+}
+
+// linha longa (MASSARANDUBA, GRAND DESIGN) encolhe até caber, com folga para a tarja
+function caber() {
+  const max = TL.estilo === "forte" ? 900 : 940;
+  for (const l of cx.querySelectorAll(".linha")) {
+    l.style.display = "inline-block";
+    const r = max / l.getBoundingClientRect().width;
+    l.style.display = "";
+    if (r < 1) for (const w of l.children) w.style.fontSize = (parseFloat(getComputedStyle(w).fontSize) * r) + "px";
+  }
+}
+
+
+// ── desenhos ────────────────────────────────────────────────────────────────
+const NS = "http://www.w3.org/2000/svg", G = document.getElementById("g");
+const inOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function el(tag, attrs, pai) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (pai) pai.appendChild(e); return e; }
+function tela(pai) { return el("svg", { width: 1080, height: 1920, viewBox: "0 0 1080 1920" }, pai); }
+function traco(sv, d, cls = "tr") { return el("path", { d, pathLength: 1, class: cls }, sv); }
+const risca = (p, x) => { p.style.strokeDashoffset = 1 - clamp(x); };
+function anel(cx0, cy0, r, sem) {   // círculo levemente irregular, como anel de crescimento da madeira
+  let d = "";
+  for (let i = 0; i <= 72; i++) {
+    const a = i / 72 * Math.PI * 2, rr = r * (1 + .045 * Math.sin(3 * a + sem) + .03 * Math.sin(5 * a + 2 * sem));
+    d += (i ? "L" : "M") + (cx0 + rr * Math.cos(a)).toFixed(1) + " " + (cy0 + rr * .92 * Math.sin(a)).toFixed(1);
+  }
+  return d + "Z";
+}
+
+const DESENHO = {
+
+  cobre(box) {   // sol forte; a coberta se desenha e faz sombra no chão
+    const sv = tela(box), sx = 810, sy = 470;
+    const df = el("defs", {}, sv), gr = el("linearGradient", { id: "gsombra", x1: 0, y1: 0, x2: 0, y2: 1 }, df);
+    el("stop", { offset: "0%", "stop-color": "rgba(0,0,0,0)" }, gr); el("stop", { offset: "100%", "stop-color": "rgba(20,14,10,.34)" }, gr);
+    const sombra = el("path", { d: "M300 660 L780 660 L840 900 L240 900 Z", fill: "url(#gsombra)" }, sv);
+    const disco = el("circle", { cx: sx, cy: sy, r: 52, fill: "#FFC35A" }, sv);
+    const gs = el("g", {}, sv), raios = [];
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2;
+      raios.push(traco(gs, `M${sx + 74 * Math.cos(a)} ${sy + 74 * Math.sin(a)} L${sx + 102 * Math.cos(a)} ${sy + 102 * Math.sin(a)}`, "tr raio")); }
+    const chao = traco(sv, "M170 900 L910 900", "tr fino");
+    const p1 = traco(sv, "M300 900 L300 660"), p2 = traco(sv, "M780 900 L780 660");
+    const viga = traco(sv, "M250 660 L830 660");
+    const caibros = [0, 1, 2, 3, 4, 5].map(i => { const x = 290 + i * 100; return traco(sv, `M${x} 630 L${x + 40} 690`, "tr fino"); });
+    return dt => {
+      disco.style.opacity = outCubic(clamp(dt / .4));
+      raios.forEach((r, i) => risca(r, inOut(clamp((dt - .1 - i * .04) / .4))));
+      gs.setAttribute("transform", `rotate(${dt * 8} ${sx} ${sy})`);
+      risca(chao, inOut(clamp((dt - .15) / .5)));
+      [p1, p2].forEach(p => risca(p, inOut(clamp((dt - .35) / .6))));
+      risca(viga, inOut(clamp((dt - .8) / .4)));
+      caibros.forEach((c, i) => risca(c, inOut(clamp((dt - 1.0 - i * .07) / .3))));
+      sombra.style.opacity = outCubic(clamp((dt - 1.3) / .7));
+    };
+  },
+  familia(box) {   // a família inteira debaixo da coberta: avó, pai, mãe e criança acenando
+    const sv = tela(box), base = 900;
+    const teto = traco(sv, "M180 565 L540 465 L900 565"), q1 = traco(sv, "M205 558 L205 900", "tr fino"), q2 = traco(sv, "M875 558 L875 900", "tr fino");
+    const chao = traco(sv, "M160 900 L920 900", "tr fino");
+    const pessoas = [
+      { x: 330, h: 245, tipo: "avo" }, { x: 470, h: 300, tipo: "pai" }, { x: 620, h: 280, tipo: "mae" }, { x: 760, h: 175, tipo: "crianca" },
+    ].map(({ x, h, tipo }) => {
+      const g = el("g", {}, sv), r = h * .12, w = h * .46, cy = base - h + r, partes = [];
+      partes.push(traco(g, `M${x - r} ${cy} A${r} ${r} 0 1 1 ${x + r} ${cy} A${r} ${r} 0 1 1 ${x - r} ${cy}`));
+      partes.push(traco(g, `M${x - w / 2} ${base} L${x - w / 2} ${base - h * .4} C${x - w / 2} ${base - h * .64} ${x + w / 2} ${base - h * .64} ${x + w / 2} ${base - h * .4} L${x + w / 2} ${base}`));
+      let braco = null;
+      if (tipo === "avo") {
+        partes.push(traco(g, `M${x - r * .2} ${cy - r * 1.35} A${r * .42} ${r * .42} 0 1 1 ${x + r * .65} ${cy - r * 1.35}`, "tr fino"));
+        partes.push(traco(g, `M${x - w / 2 - 24} ${base} L${x - w / 2 - 24} ${base - h * .42} Q${x - w / 2 - 24} ${base - h * .5} ${x - w / 2 - 8} ${base - h * .48}`, "tr fino"));
+      }
+      if (tipo === "mae") partes.push(traco(g, `M${x - r * 1.05} ${cy + r * 1.5} C${x - r * 1.5} ${cy - r * 1.6} ${x + r * 1.5} ${cy - r * 1.6} ${x + r * 1.05} ${cy + r * 1.5}`, "tr fino"));
+      if (tipo === "crianca") { braco = el("g", {}, g); partes.push(traco(braco, `M${x + w / 2 - 4} ${base - h * .45} L${x + w / 2 + 34} ${base - h * .92}`)); }
+      return { g, partes, braco, ox: x + w / 2 - 4, oy: base - h * .45 };
+    });
+    const dfs = el("defs", {}, sv), gfs = el("linearGradient", { id: "gfam", x1: 0, y1: 0, x2: 0, y2: 1 }, dfs);
+    el("stop", { offset: "0%", "stop-color": "rgba(20,14,10,.28)" }, gfs); el("stop", { offset: "100%", "stop-color": "rgba(20,14,10,0)" }, gfs);
+    const sombra = el("path", { d: "M205 560 L540 470 L875 560 L875 900 L205 900 Z", fill: "url(#gfam)" }, sv);
+    sv.insertBefore(sombra, sv.firstChild);
+    return dt => {
+      risca(chao, inOut(clamp(dt / .5))); risca(teto, inOut(clamp((dt - .1) / .6)));
+      [q1, q2].forEach(q => risca(q, inOut(clamp((dt - .3) / .5))));
+      sombra.style.opacity = clamp((dt - .5) / .6);
+      pessoas.forEach((pe, i) => {
+        const d = dt - .6 - i * .35;
+        pe.partes.forEach((pt, k) => risca(pt, inOut(clamp((d - k * .08) / .55))));
+        pe.g.style.opacity = d > 0 ? 1 : 0;
+        const pulo = i === 3 ? Math.abs(Math.sin(dt * 3.2)) * 7 : Math.sin(dt * 1.8 + i) * 2.5;
+        pe.g.setAttribute("transform", `translate(0 ${d > .5 ? -pulo : 0})`);
+        if (pe.braco) pe.braco.setAttribute("transform", `rotate(${d > .5 ? Math.sin((d - .5) * 7) * 16 : 0} ${pe.ox} ${pe.oy})`);
+      });
+    };
+  },
+  planta(box) {   // trepadeira subindo no pilar, folhas abrindo pelo caminho: bonita por muitos anos
+    const sv = tela(box);
+    const pilar = traco(sv, "M540 920 L540 560"), viga = traco(sv, "M380 560 L700 560");
+    const cam = "M540 910 C600 870 600 830 540 800 C480 770 480 730 540 700 C600 670 600 630 540 600 C500 580 470 570 430 560";
+    const rama = traco(sv, cam, "tr fino");
+    rama.style.stroke = "#CFE3B4";
+    const pts = [[585, 865, 30], [497, 790, -150], [583, 690, 20], [500, 625, -160], [560, 612, 40], [452, 565, -170], [600, 840, -20]];
+    const folhas = pts.map(([x, y, a], i) => {
+      const f = el("path", { d: "M0 0 C14 -16 40 -16 54 0 C40 16 14 16 0 0 Z", fill: "rgba(207,227,180,.85)", stroke: "#FFF3DC", "stroke-width": 2 }, sv);
+      return { f, x, y, a, quando: .5 + (i / pts.length) * 1.3 };
+    });
+    return dt => {
+      risca(pilar, inOut(clamp(dt / .5))); risca(viga, inOut(clamp((dt - .3) / .4)));
+      risca(rama, inOut(clamp((dt - .5) / 1.6)));
+      folhas.forEach(({ f, x, y, a, quando }) => {
+        const k = outBack(clamp((dt - quando) / .35)), bal = Math.sin(dt * 2 + x) * 6;
+        f.setAttribute("transform", `translate(${x} ${y}) rotate(${a + bal}) scale(${Math.max(0, k)})`);
+      });
+    };
+  },
+  projeto(box) {   // planta baixa com cotas: projeta e instala sob medida
+    const sv = tela(box), x0 = 300, y0 = 560, w = 480, h = 300;
+    const ret = traco(sv, `M${x0} ${y0} L${x0 + w} ${y0} L${x0 + w} ${y0 + h} L${x0} ${y0 + h} Z`);
+    const grade = [1, 2, 3, 4, 5].map(i => traco(sv, `M${x0 + i * w / 6} ${y0} L${x0 + i * w / 6} ${y0 + h}`, "tr fino"));
+    const pil = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]].map(([x, y]) => el("rect", { x: x - 13, y: y - 13, width: 26, height: 26, fill: "#FFF3DC" }, sv));
+    const ch = traco(sv, `M${x0} ${y0 - 50} L${x0 + w} ${y0 - 50} M${x0} ${y0 - 68} L${x0} ${y0 - 32} M${x0 + w} ${y0 - 68} L${x0 + w} ${y0 - 32}`, "tr fino");
+    const cv = traco(sv, `M${x0 + w + 50} ${y0} L${x0 + w + 50} ${y0 + h} M${x0 + w + 32} ${y0} L${x0 + w + 68} ${y0} M${x0 + w + 32} ${y0 + h} L${x0 + w + 68} ${y0 + h}`, "tr fino");
+    const lapis = el("g", {}, sv);
+    el("path", { d: "M0 0 L10 -34 L22 -30 L10 4 Z", fill: "#FFF3DC" }, lapis); el("path", { d: "M0 0 L10 4 L2 10 Z", fill: "#382E2A" }, lapis);
+    return dt => {
+      const x = inOut(clamp(dt / .9)); risca(ret, x);
+      lapis.setAttribute("transform", `translate(${x < .25 ? x0 + w * x * 4 : x < .5 ? x0 + w : x < .75 ? x0 + w * (1 - (x - .5) * 4) : x0} ${x < .25 ? y0 : x < .5 ? y0 + h * (x - .25) * 4 : x < .75 ? y0 + h : y0 + h * (1 - (x - .75) * 4)})`);
+      lapis.style.opacity = dt < 1.1 ? 1 : Math.max(0, 1 - (dt - 1.1) / .3);
+      grade.forEach((g, i) => risca(g, inOut(clamp((dt - .8 - i * .08) / .35))));
+      pil.forEach((p, i) => { const k = Math.max(0, outBack(clamp((dt - 1.0 - i * .07) / .3))), cx = +p.getAttribute("x") + 13, cy = +p.getAttribute("y") + 13;
+        p.setAttribute("transform", `translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})`); });
+      risca(ch, inOut(clamp((dt - 1.2) / .5))); risca(cv, inOut(clamp((dt - 1.35) / .5)));
+    };
+  },
+  sol(box) {   // sol nascendo atrás da frase
+    const brilho = document.createElement("div");
+    brilho.style.cssText = "position:absolute;left:190px;top:540px;width:700px;height:700px;border-radius:50%;" +
+      "background:radial-gradient(circle, rgba(255,214,120,.62) 0%, rgba(255,170,60,.30) 34%, rgba(255,150,40,0) 68%)";
+    box.appendChild(brilho);
+    const sv = tela(box), c = { x: 540, y: 860 };
+    const disco = el("circle", { cx: c.x, cy: c.y, r: 105, fill: "url(#gsol)" }, sv);
+    const df = el("defs", {}, sv), gr = el("radialGradient", { id: "gsol" }, df);
+    el("stop", { offset: "0%", "stop-color": "#FFF1C4" }, gr); el("stop", { offset: "100%", "stop-color": "#FFB547" }, gr);
+    const g = el("g", {}, sv), raios = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      raios.push(traco(g, `M${c.x + 150 * Math.cos(a)} ${c.y + 150 * Math.sin(a)} L${c.x + 205 * Math.cos(a)} ${c.y + 205 * Math.sin(a)}`, "tr raio"));
+    }
+    return dt => {
+      const x = clamp(dt / 1.4);
+      brilho.style.opacity = outCubic(x); brilho.style.transform = `scale(${.75 + .25 * outCubic(x)})`;
+      disco.setAttribute("r", 105 * outCubic(clamp(dt / 1.1)));
+      raios.forEach((r, i) => risca(r, inOut(clamp((dt - .6 - i * .08) / .7))));
+      g.setAttribute("transform", `rotate(${dt * 6} ${c.x} ${c.y})`);
+    };
+  },
+  madeira(box) {   // anéis do tronco se desenhando de dentro para fora
+    const sv = tela(box), an = [];
+    [38, 78, 118, 158, 198].forEach((r, i) => an.push(traco(sv, anel(540, 760, r, i * 1.7), i === 4 ? "tr" : "tr fino")));
+    const racha = traco(sv, "M540 760 L612 700 L640 690", "tr fino");
+    return dt => { an.forEach((a, i) => risca(a, inOut(clamp((dt - i * .25) / .9)))); risca(racha, inOut(clamp((dt - 1.6) / .6))); };
+  },
+  medida(box) {   // cota de arquitetura abrindo do centro para as pontas
+    const sv = tela(box), y = 905;
+    const esq = traco(sv, `M540 ${y} L150 ${y}`), dir = traco(sv, `M540 ${y} L930 ${y}`);
+    const t1 = traco(sv, `M150 ${y - 34} L150 ${y + 34}`), t2 = traco(sv, `M930 ${y - 34} L930 ${y + 34}`);
+    const s1 = traco(sv, `M178 ${y - 18} L150 ${y} L178 ${y + 18}`), s2 = traco(sv, `M902 ${y - 18} L930 ${y} L902 ${y + 18}`);
+    return dt => {
+      const x = inOut(clamp(dt / .45)); risca(esq, x); risca(dir, x);
+      [t1, t2].forEach(t => risca(t, (dt - .4) / .2)); [s1, s2].forEach(t => risca(t, (dt - .45) / .2));
+    };
+  },
+  mapa(box) {   // cartão de mapa com o pino caindo em Fortaleza
+    const c = document.createElement("div"); c.className = "cartao"; box.appendChild(c);
+    const sv = el("svg", { width: 700, height: 440, viewBox: "0 0 700 440" }, c);
+    sv.style.filter = "none";
+    el("path", { d: "M0 0 H700 V96 C600 120 540 92 470 128 C400 164 330 150 250 178 C170 206 90 196 0 222 Z",
+                 fill: "rgba(70,150,210,.42)" }, sv);
+    el("path", { d: "M0 222 C90 196 170 206 250 178 C330 150 400 164 470 128 C540 92 600 120 700 96",
+                 fill: "none", stroke: "rgba(255,255,255,.35)", "stroke-width": 3 }, sv);
+    const ruas = ["M60 440 L230 196", "M200 440 L330 160", "M360 440 L430 140", "M520 440 L560 110", "M0 300 L700 230",
+                  "M0 380 L700 320", "M640 440 L700 330", "M0 260 L260 230"];
+    ruas.forEach(d => el("path", { d, class: "tr rua", pathLength: 1 }, sv));
+    const av = traco(sv, "M40 430 C180 390 300 370 400 318 C470 282 560 262 690 250", "tr av");
+    const pino = el("g", {}, sv), px = 400, py = 318;
+    el("path", { d: `M${px} ${py} C${px - 10} ${py - 26} ${px - 34} ${py - 44} ${px - 34} ${py - 70} A34 34 0 1 1 ${px + 34} ${py - 70} C${px + 34} ${py - 44} ${px + 10} ${py - 26} ${px} ${py} Z`,
+                 fill: "#E5483D", stroke: "#fff", "stroke-width": 4 }, pino);
+    el("circle", { cx: px, cy: py - 70, r: 12, fill: "#fff" }, pino);
+    const onda = el("ellipse", { cx: px, cy: py, rx: 10, ry: 4, fill: "none", stroke: "#fff", "stroke-width": 3 }, sv);
+    sv.insertBefore(onda, pino);
+    const rot = document.createElement("div"); rot.className = "rot"; rot.innerHTML = "Fortaleza <small>· CE</small>"; c.appendChild(rot);
+    return dt => {
+      const x = outCubic(clamp(dt / .7));
+      c.style.opacity = x; c.style.transform = `translateY(${(1 - x) * 36}px) scale(${.96 + .04 * x})`;
+      risca(av, inOut(clamp((dt - .3) / 1.1)));
+      const q = clamp((dt - 1.0) / .55);
+      pino.setAttribute("transform", `translate(0 ${(1 - outBack(q)) * -140})`); pino.style.opacity = clamp((dt - 1.0) / .1);
+      const w = ((dt - 1.5) % 1.6 + 1.6) % 1.6 / 1.6 * 1.1, on = dt > 1.5;
+      onda.setAttribute("rx", 10 + 70 * w); onda.setAttribute("ry", 4 + 26 * w); onda.style.opacity = on ? (1 - w / 1.1) * .8 : 0;
+      rot.style.opacity = clamp((dt - 1.3) / .5);
+    };
+  },
+  coberta(box) {   // os pilares sobem
+    const sv = tela(box), a = traco(sv, "M300 930 L300 660"), b = traco(sv, "M780 930 L780 660");
+    return dt => { const x = inOut(clamp(dt / 1.1)); risca(a, x); risca(b, x); };
+  },
+  telhado(box) {   // viga, caimento e as fiadas de telha
+    const sv = tela(box);
+    const viga = traco(sv, "M270 660 L810 660"), t1 = traco(sv, "M250 672 L540 540 L830 672");
+    const fiadas = [580, 612, 644].map(y => { const k = (y - 540) / 132 * 290; return traco(sv, `M${540 - k} ${y} L${540 + k} ${y}`, "tr fino"); });
+    return dt => {
+      risca(viga, inOut(clamp(dt / .6))); risca(t1, inOut(clamp((dt - .35) / .8)));
+      fiadas.forEach((f, i) => risca(f, inOut(clamp((dt - 1.0 - i * .2) / .5))));
+    };
+  },
+  whats(box) {   // balão do WhatsApp com os três pontinhos de "digitando"
+    const sv = tela(box), c = { x: 540, y: 780 };
+    const bal = traco(sv, `M${c.x - 95} ${c.y + 70} L${c.x - 108} ${c.y + 116} L${c.x - 60} ${c.y + 96} A118 108 0 1 0 ${c.x - 95} ${c.y + 70} Z`, "tr zap");
+    const pts = [-44, 0, 44].map(dx => el("circle", { cx: c.x + dx, cy: c.y, r: 13, fill: "#FFF3DC" }, sv));
+    return dt => {
+      risca(bal, inOut(clamp(dt / 1.0)));
+      bal.style.fill = `rgba(37,211,102,${.28 * clamp((dt - .8) / .5)})`;
+      pts.forEach((p, i) => {
+        const on = dt > 1.0 + i * .15, ph = (dt * 1.6 - i * .25) % 1;
+        p.style.opacity = on ? 1 : 0; p.setAttribute("cy", c.y - (on ? Math.max(0, Math.sin(ph * Math.PI * 2)) * 12 : 0));
+      });
+    };
+  },
+};
+
+let GRS = null;
+function graficos(t) {
+  if (!GRS) GRS = (TL.graficos || []).map(gf => {
+    const box = document.createElement("div"); box.className = "gr"; G.appendChild(box);
+    return { ...gf, box, up: DESENHO[gf.tipo](box) };
+  });
+  for (const gf of GRS) {
+    const ativo = t >= gf.t0 && t < gf.t1 + .6;
+    gf.box.style.display = ativo ? "" : "none";
+    if (!ativo) continue;
+    gf.box.style.opacity = Math.min(outCubic(clamp((t - gf.t0) / .35)), 1 - inOut(clamp((t - gf.t1) / .6)));
+    gf.box.style.transformOrigin = "540px 780px";
+    gf.box.style.transform = `scale(${1 + .012 * (t - gf.t0)})`;
+    gf.up(t - gf.t0);
+  }
+}
+
+function quadro(t) {
+  graficos(t);
+  const k = TL.paginas.findIndex(p => t >= p.t0 && t < p.t1);
+  if (k !== atual) {
+    cx.innerHTML = "";
+    if (k >= 0) { const pg = montarPagina(k); cx.appendChild(pg.frag); caber(); cache.set(k, pg); }
+    atual = k;
+  }
+  if (k < 0) return;
+  const pg = cache.get(k), p = TL.paginas[k];
+  const veu = cx.querySelector(".veu");
+  if (veu) veu.style.opacity = clamp((t - p.t0) / 0.25);
+  pg.ws.forEach(([s, w], i) => {
+    const prox = i + 1 < pg.ws.length ? pg.ws[i + 1][1].t : p.t1;
+    const dt = t - w.t;
+    s.classList.toggle("fala", dt >= 0 && t < prox);
+    s.classList.toggle("lida", dt >= 0);
+    if (dt < 0) { s.style.opacity = 0; s.style.transform = ""; s.style.filter = ""; return; }
+    if (TL.estilo === "forte") {
+      const x = clamp(dt / 0.16);
+      const sc = 0.55 + 0.45 * outBack(x);
+      const rot = w.enf && s.classList.contains("fala") ? -2 : 0;
+      s.style.opacity = clamp(dt / 0.05);
+      s.style.transform = `scale(${sc}) rotate(${rot}deg)`;
+    } else {
+      const x = outCubic(clamp(dt / (w.enf ? 0.34 : 0.26)));
+      s.style.opacity = x;
+      s.style.transform = `translateY(${(1 - x) * (w.enf ? 34 : 22)}px)`;
+      s.style.filter = x < 1 ? `blur(${(1 - x) * 9}px)` : "";
+    }
+  });
+}
+</script>
