@@ -143,7 +143,12 @@ As fases 0 e 1 podem andar juntas.
   - `POST`: chamado a cada mensagem recebida; cria o lead na 1ª e completa o anúncio depois. Idempotente por conversa.
   - `PATCH`: nome, cidade, bairro e origem coletados pela IA. Cidade fora do cadastro volta em `avisos`.
   - Testado no banco de teste: 401 sem token, 422 telefone inválido, cliente antigo ligado pelo telefone, corrida de duas mensagens, 404 sem lead.
-  - Falta: token no Easypanel, nó no fluxo da IA e ferramenta da IA para o `PATCH`.
+  - No ar desde 11/11 (PR #36): nós "Registra lead no GD" e "Atualiza lead no GD" no fluxo da IA `OecPlRL3BqSG604K`. O lead guarda a data de abertura da conversa (`recebida_em`).
+  - Falta: a IA perguntar como a pessoa conheceu a GD e mandar `origem` no `PATCH`.
+- **Follow-up das medidas (11/11):** fluxo `ytJLKEhIvprbHTj5` (era o "Lembrete 48h"). Até 3 lembretes escritos por IA, com 3 h, 18 h e 72 h de silêncio, das 8h às 20h, só em conversa que ainda é da IA. Registro na tabela `gd_followup` do n8n.
+  - Execução manual é sempre ensaio (não envia). Só a versão publicada envia.
+  - Publicado em 11/11, 17h45. Primeira rodada às 18h: 1 lembrete enviado (conversa 1027), 1 adiado para o dia seguinte e 2 encerrados porque o time já tinha assumido.
+- **Alerta de conexão do WhatsApp (11/11):** fluxo `kQtONRPjftBKqOyO`, no ar. Confere `gd-zapwoot` e `gdcomercial` na Evolution a cada 5 min e avisa por WhatsApp quando cai, quando continua fora e quando volta. O e-mail sai pelo Resend (credencial "Resend API" no n8n) e é o único canal quando os dois números caem juntos.
 
 ## Riscos
 

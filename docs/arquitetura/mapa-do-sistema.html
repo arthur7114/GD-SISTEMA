@@ -71,7 +71,7 @@ main{max-width:1210px;margin:0 auto;padding:8px 20px 140px}
   </div>
 </header>
 <main>
-<p class="sub"><strong>Captação iGreen.</strong> A LP em igreen.edsongirao.com.br envia o formulário ao n8n, que grava em <code>igreen_leads_lp</code> e inicia o contato pelo 5576. Os eventos da caixa 12 passam pela validação de assinatura do Chatwoot na rota <code>/api/chatwoot</code> da LP antes de chegar à IA. O n8n exige autenticação para receber os eventos e para atribuir ou encerrar conversas. A abertura e as respostas usam a primeira pessoa, na voz do Edson. A IA consulta a referência de cadastro e assinatura e encaminha a elegibilidade inconclusiva ao Edson. <strong>IA pausada desde 07/12/2026</strong>; a LP segue mandando a 1ª mensagem.</p>
+<p class="sub"><strong>Captação iGreen.</strong> LP, WhatsApp 5576 e fluxos [Igreen] neste n8n. Documentação no repo <a href="https://github.com/arthur7114/igreen">arthur7114/igreen</a>.</p>
   <div id="wrap"><div id="st">
     <svg id="es" class="ly" width="1170" height="848" style="z-index:2">
       <defs>
@@ -87,7 +87,7 @@ main{max-width:1210px;margin:0 auto;padding:8px 20px 140px}
 const SX=1.72,SY=1.3,W=1170,H=848;
 const st=document.getElementById('st');
 const G=[
-['evo',22,156,140,214,'ti-plug-connected','Evolution API','Liga os números de WhatsApp ao Chatwoot e ao n8n (wapi.grandesignce.com.br). O alerta de conexão vigia as duas instâncias.'],
+['evo',22,156,140,214,'ti-plug-connected','Evolution API','Liga os números de WhatsApp ao Chatwoot e ao n8n (wapi.grandesignce.com.br). Roda uma imagem própria, a 2.3.8 com a correção das etiquetas do WhatsApp. O alerta de conexão vigia as duas instâncias.'],
 ['n8n',472,84,200,484,'ti-route','Motor n8n','Executa tudo que é automático: as três IAs e nove fluxos (n8n.grandesignce.com.br). Não guarda fato de negócio; lê e grava no GD pela API de integração.']
 ];
 const N=[
@@ -103,18 +103,18 @@ const N=[
 ['gd',186,84,262,250,'gd'],
 ['db',186,354,262,130,'db'],
 ['cw',186,504,262,64,'c','ti-messages','Chatwoot','caixas 11 e 12 · onde a equipe atende','zap.grandesignce.com.br. Caixa 11: funil com a IA Edson. Caixa 12: prospecção. Etiquetas que mudam o fluxo: ia_offline, sem_interesse, nao_contatar. A macro "proposta" dispara o pós-orçamento.'],
-['ia',480,116,184,52,'ia','ti-robot','IA Edson','atende a caixa 11','Fluxo OecPlRL3BqSG604K. Ignora os números da blocklist no Redis (gd_block_*), entre eles o 5576, que manda o resumo do dia ao 3078. Coleta nome, bairro, medidas e foto (desde 30/11/2026 a foto vai descrita em fotoUrl e marca tem_foto), cria o lead e grava CONVERSA_ABERTA, CLIENTE_RESPONDEU, DADOS_COLETADOS e IA_PAUSADA. Pausa e deixa nota com resumo quando a equipe precisa entrar.'],
+['ia',480,116,184,52,'ia','ti-robot','IA Edson','atende a caixa 11','Fluxo OecPlRL3BqSG604K. Na primeira resposta manda a lista de serviços da GD (texto de 22/12/2026). Responde só das 18h às 8h de seg a sex e o fim de semana inteiro, Fortaleza (no ar desde 22/12/2026); de dia a conversa abre para a equipe, salvo a que a IA começou há menos de 2 h. Ignora os números da blocklist no Redis (gd_block_*), entre eles o 5576, que manda o resumo do dia ao 3078. Coleta nome, bairro, medidas e foto (desde 30/11/2026 a foto vai descrita em fotoUrl e marca tem_foto), cria o lead e grava CONVERSA_ABERTA, CLIENTE_RESPONDEU, DADOS_COLETADOS e IA_PAUSADA. Pausa e deixa nota com resumo quando a equipe precisa entrar. Conversa no Claude Haiku 5.5 e leitura de foto no GPT-5.6 Luna, os dois pelo OpenRouter (10/12/2026).'],
 ['iaf',480,174,184,52,'ia','ti-sparkles','IA dos follow-ups','manda, pula ou espera','Dentro dos fluxos de follow-up. Lê o fim da conversa e escreve um texto só para aquele cliente, ou responde PULAR (encerra) ou ESPERAR (a próxima ação é da GD, e o Arthur recebe o aviso no WhatsApp). Texto cortado não sai.'],
 ['iap',480,232,184,52,'ia','ti-robot','IA da prospecção','caixa 12','Fluxo riQhk18pIAxO4tDv. Conversa com condomínios abordados pelo disparo Kpw0d5XWrh8eDZsx.'],
 ['f-anuncio',480,308,184,24,'f','ti-target','Registro de anúncio','4Cuk6qdJ8a4Au5IJ. Recebe cada mensagem do ···3078 e grava o anúncio de origem no lead (ANUNCIO_CLICADO).'],
 ['f-medidas',480,335,184,24,'f','ti-ruler','Follow-up das medidas','ytJLKEhIvprbHTj5. Lembra o cliente com 3, 18 e 72 h de silêncio antes de mandar as medidas, seg a sex das 8h às 19h e sábado das 8h às 12h, sempre em minutos quebrados. Relógio no Redis.'],
 ['f-follow',480,362,184,24,'f','ti-repeat','Follow-ups de fechamento e equipe','K878l6lnEK2T1CQv. Seg a sex das 8h às 19h e sábado das 8h às 12h, 5 vezes por hora em minutos quebrados, com pausa aleatória antes de mandar. Fechamento: 2, 5 e 10 dias depois da proposta. Equipe: 1 e 3 dias de silêncio depois da pausa. A fila vem do GD. O resumo das 11h52 e 17h52 vai ao Arthur e ao 3078 (caixa 11). Quando a IA diz GD_DEVE, o caso entra no resumo do dia, que este fluxo manda ao Arthur às 11h52 e 17h52. Desde 17/11/2026, elogio à proposta vira GD_DEVE e a IA não oferece mudar pagamento nem promete ligação. Desde 30/11/2026, transcreve até 3 áudios do cliente por conversa antes de decidir.'],
-['f-pos',480,389,184,24,'f','ti-send','Pós-orçamento','pEaf96N9ii0eoIDM. Disparado pela macro do Chatwoot; grava PROPOSTA_ENVIADA, que liga o relógio do fechamento.'],
+['f-pos',480,389,184,24,'f','ti-send','Pós-orçamento','pEaf96N9ii0eoIDM. Disparado pela macro do Chatwoot; grava PROPOSTA_ENVIADA, que liga o relógio do fechamento. Cada envio tenta até 5 vezes.'],
 ['f-prop',480,416,184,24,'f','ti-file-invoice','Gerar proposta','kfu9NF0Ginghy4v1. O GD pede a proposta de um orçamento; o fluxo chama o Apps Script.'],
 ['f-aviso',480,443,184,24,'f','ti-clock','Aviso de orçamento atrasado','Skyd6akX2efFdB6l. Desligado em 16/11/2026: virou o bloco aguardando orçamento do resumo do dia.'],
 ['f-conex',480,470,184,24,'f','ti-wifi-off','Alerta de conexão','kQtONRPjftBKqOyO. Número caído ou parado na Evolution: avisa por WhatsApp e e-mail.'],
 ['f-erro',480,497,184,24,'f','ti-alert-triangle','Alerta de erro','m8GjtrbICTfYWfLv. Qualquer um dos 12 fluxos ativos (todos, menos os legados) falha: WhatsApp se houver número conectado, senão e-mail.'],
-['f-saldo',480,524,184,24,'f','ti-coin','Alerta de saldo do OpenRouter','2ocOhTuaX7ZfVboQ. De hora em hora lê o saldo das IAs; em US$ 1,00 ou menos avisa o Arthur (WhatsApp ou e-mail), no máximo 1 vez por dia até recarregar.'],
+['f-saldo',480,524,184,24,'f','ti-coin','Alerta de saldo do OpenRouter','2ocOhTuaX7ZfVboQ. De hora em hora lê o saldo das IAs; avisa o Arthur (WhatsApp ou e-mail) ao cruzar US$ 3, US$ 2 e US$ 1; abaixo de US$ 1, 1 vez por dia até recarregar.'],
 ['f-funil',480,551,184,24,'f','ti-layout-kanban','Funil no kanban','OSWN89RUbKTa5RRC. A cada 10 min pega no GD (/leads/funil) a etapa do funil padrão dos leads que mudaram e move o card no kanban do Chatwoot. Só avança; visitas são colunas manuais.'],
 ['apps',186,592,128,52,'c','ti-file-text','Apps Script','proposta e contrato','Monta proposta e contrato no Drive da GD.'],
 ['mail',320,592,128,52,'c','ti-mail','E-mail','reserva dos alertas','Resend. Usado quando o WhatsApp não está conectado ou o envio falha.'],
@@ -156,7 +156,7 @@ N.forEach(n=>{const[id,x,y,w,h,k]=n;let d,t,txt;
  else if(k==='f'){d=add(`<i class="ti ${n[6]}"></i>${n[7]}`,P(x,y,w,h),'n fw');t=n[7];txt=n[8]}
  else{d=add(`<div class="t"><i class="ti ${n[6]}"></i>${n[7]}</div><div>${n[8]}</div>`,P(x,y,w,h),'n'+(k==='ia'?' ia':''));t=n[7];txt=n[9]}
  d.onclick=e=>{e.stopPropagation();pick(id,t,txt)};el[id]=d});
-const note=add('modelos das IAs: OpenRouter',P(480,550,184,16),'');note.style.cssText+=';position:absolute;z-index:3;font-size:12px;color:var(--muted);padding-left:4px';
+const note=add('modelos das IAs: OpenRouter (Haiku 5.5; imagem: GPT-5.6 Luna)',P(480,550,184,16),'');note.style.cssText+=';position:absolute;z-index:3;font-size:12px;color:var(--muted);padding-left:4px';
 const NM={};G.forEach(g=>NM[g[0]]=g[6]);N.forEach(n=>NM[n[0]]=n[0]==='gd'?'Sistema GD':n[0]==='db'?'Banco do GD':n[5]==='wa'?'WhatsApp '+n[6]:n[7]);
 const ns='http://www.w3.org/2000/svg',es=document.getElementById('es'),ls=document.getElementById('ls');
 const mk=(t,a,p)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
