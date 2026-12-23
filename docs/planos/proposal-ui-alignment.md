@@ -73,9 +73,9 @@ Atualizar a interface de `/orcamento/new` e `/orcamento/edit/[id]` para a mesma 
 ## Phase X: Verification
 
 - [ ] Rodar `npx tsc --noEmit` e `npm run build`.
-- [ ] Rodar `python .agent/skills/frontend-design/scripts/ux_audit.py src/app/orcamento`.
-- [ ] Rodar `python .agent/skills/frontend-design/scripts/accessibility_checker.py src/app/orcamento`.
-- [ ] Rodar `python .agent/scripts/checklist.py .` e registrar qualquer falha preexistente separadamente.
+- [ ] Rodar `python3 .agent/scripts/checks/ux_audit.py src/app/orcamento`.
+- [ ] Rodar `python3 .agent/scripts/checks/accessibility_checker.py src/app/orcamento`.
+- [ ] Rodar `python3 .agent/scripts/checklist.py .` e registrar qualquer falha preexistente separadamente.
 - [ ] Validar manualmente criação e edição em desktop e mobile: cliente, cálculo, materiais, totais, rascunho, cópia, geração e links.
 - [ ] Confirmar que não houve mudança em rotas de API, schema Prisma ou payloads do orçamento.
 

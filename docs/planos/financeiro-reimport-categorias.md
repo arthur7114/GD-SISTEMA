@@ -16,7 +16,7 @@ Reimportar os lançamentos financeiros de 2026 a partir do CSV `Página26`, elim
 
 ## Tasks
 - [ ] `T1` Diagnóstico da divergência de saldo
-  Agent: `debugger` + `backend-specialist`
+  Agent: `backend-specialist`
   Input: importador atual, CSV `Página26`, regra de saldo em contas bancárias.
   Output: causa documentada da divergência entre `saldo_atual` persistido e saldo esperado por soma de lançamentos.
   Verify: script SQL ou checagem Prisma que compare, por conta, `saldo_inicial + receitas - despesas` vs `saldo_atual`.
@@ -55,7 +55,7 @@ Reimportar os lançamentos financeiros de 2026 a partir do CSV `Página26`, elim
   Agent: `test-engineer`
   Input: importador atualizado, nova rotina de saldo, nova tela e endpoints.
   Output: checklist objetivo de validação manual/técnica da reimportação e do CRUD de categorias.
-  Verify: executar `python .agent/scripts/checklist.py .`, rodar checagens Prisma se houver mudança de schema, e validar manualmente importação + tela.
+  Verify: executar `python3 .agent/scripts/checklist.py .`, rodar checagens Prisma se houver mudança de schema, e validar manualmente importação + tela.
 
 ## Sequência Recomendada
 1. Fechar a causa do saldo divergente.

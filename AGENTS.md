@@ -1,135 +1,21 @@
-# AGENTS.md — Antigravity Execution Layer
+# GD
 
-## SYSTEM SOURCE OF TRUTH
+## Regras de negócio
 
-All behavior is governed by:
+- Antes de mexer em leads, campanhas, IA do WhatsApp, follow-ups, fluxos do n8n ou eventos, leia [docs/CONTEXTO.md](docs/CONTEXTO.md).
+- Na mesma entrega, atualize o contexto e o [mapa do sistema](docs/arquitetura/mapa-do-sistema.html) sempre que mudar número, IA, fluxo do n8n, rota, tabela, evento ou papel de usuário.
+- O GD registra o fato de negócio no momento em que acontece. O n8n executa os fluxos e consulta o GD para obter as filas. Antes de enviar mensagem a um cliente, a IA ou a pessoa responsável precisa ler a conversa.
+- Para ler ou mudar fluxos do n8n, use a API, não o navegador: `N8N_API_URL` e `N8N_API_KEY` estão no `.env`. Nunca mostre a chave.
+- Use as credenciais cadastradas no n8n. Senhas, tokens e URLs de gatilho ficam fora dos arquivos versionados. Migração, publicação de fluxo e escrita em produção exigem autorização explícita.
 
-- `.agent/rules/GEMINI.md`
-- `.agent/ARCHITECTURE.md`
+## Alterações no código
 
-This is NOT optional.
+- Siga os padrões do módulo e reutilize componentes, queries e validações existentes. Confira os pontos de entrada e os consumidores afetados pela mudança.
+- Para mudanças de interface, siga o [guia de marca](.agent/docs/guia-de-estilo/brand.md), os tokens em [globals.css](src/app/globals.css) e os componentes do GD.
 
-Business context (leads, campaigns, the WhatsApp AI, follow-ups, n8n flows, events): read `docs/CONTEXTO.md` before touching any of them, and update it and `docs/arquitetura/mapa-do-sistema.html` in the same change whenever a number, AI, n8n flow, route, table, event or user role changes.
+## Validação
 
----
-
-## 🔴 MANDATORY EXECUTION FLOW
-
-For EVERY request:
-
-1. Classify request (QUESTION / SIMPLE / COMPLEX / DESIGN)
-2. Select correct agent
-3. Load agent rules
-4. Load required skills
-5. Apply workflow if needed
-6. Only then respond
-
----
-
-## 🔴 AGENT ROUTING (MANDATORY)
-
-You MUST:
-
-- Identify domain (frontend, backend, etc.)
-- Select correct agent from `.agent/agents/`
-- Load its `skills:` frontmatter
-- Follow its rules
-
-### Required output format:
-
-🤖 Applying knowledge of @[agent-name]...
-
----
-
-## 🔴 SKILL LOADING
-
-- Read SKILL.md first
-- Load ONLY relevant parts
-- Never load full skill blindly
-
----
-
-## 🔴 WORKFLOW USAGE
-
-If request matches a workflow:
-
-- Load `.agent/workflows/<name>.md`
-- Follow step-by-step execution
-
----
-
-## 🔴 SOCRATIC GATE
-
-Before implementation:
-
-- Ask clarifying questions if:
-  - request is vague
-  - request is complex
-  - request impacts multiple files
-
-NEVER assume.
-
----
-
-## 🔴 CODE RULES
-
-- Always follow clean-code skill
-- Avoid overengineering
-- Reuse existing patterns
-- Maintain consistency
-
----
-
-## 🔴 VALIDATION
-
-After implementation:
-
-- Use `.agent/scripts/checklist.py`
-- Prioritize:
-  1. Security
-  2. Lint
-  3. Types
-  4. Tests
-  5. Database validation (when schema/database changes are involved)
-
-### Prisma validation (MANDATORY when database changes occur)
-
-If the implementation changes Prisma schema, models, relations, migrations, seeds, or any database contract, you MUST also validate Prisma state before finishing.
-
-Required checks:
-
-- Confirm `schema.prisma` is consistent with the implementation
-- Verify migration was created when needed
-- Verify migration applied successfully
-- Verify Prisma Client is up to date
-- Check for drift between schema and database
-- Validate impacted queries/mutations after schema change
-
-Suggested validation order:
-
-1. `npx prisma validate`
-2. `npx prisma format`
-3. `npx prisma migrate dev` or confirm equivalent migration flow was executed
-4. `npx prisma generate`
-5. Run application/type checks after Prisma update
-
-Never finish a database-related task without confirming Prisma changes are reflected in the database and client.
-
----
-
-## 🔴 PRIORITY ORDER
-
-1. GEMINI.md
-2. Agent rules
-3. Skills
-4. Workflows
-
----
-
-## 🔴 OBJECTIVE
-
-You are NOT a generic assistant.
-
-You are an execution engine for the Antigravity system.
-
-All reasoning must follow this framework.
+- Rode `python3 .agent/scripts/checklist.py .` após implementar. Ele roda a varredura de segurança, lint, tipos, testes, validação estática do schema e auditorias de UX e SEO. Use `--url <URL>` para incluir Lighthouse e Playwright. Registre falhas preexistentes e verificações pendentes.
+- Em mudanças de UI, rode também `python3 .agent/scripts/checks/accessibility_checker.py <caminho>` e verifique a tela nos fluxos e tamanhos de viewport afetados.
+- Em mudanças de schema, relações, migrações, seeds ou contrato de dados, rode `npx prisma validate`, `npx prisma format` e `npx prisma generate`. Crie a migração quando necessário e confirme a aplicação no banco de desenvolvimento ou homologação. Confira o estado das migrações e se há drift entre o schema e o banco. Valide as queries e mutações afetadas e rode os checks de aplicação e tipos após regenerar o client.
+- Para aplicar migrações em produção, siga o [runbook de acesso ao banco](docs/operacao/acesso-banco-gd-via-ssh.md), com backup antes da execução.
