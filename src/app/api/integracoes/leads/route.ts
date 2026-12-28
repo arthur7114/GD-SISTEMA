@@ -13,6 +13,7 @@ import {
   tokenValido,
   variantesTelefone,
 } from "@/services/leads/leads-captura"
+import { codigoDoPedido } from "@/services/leads/formulario"
 import { absorverLeadDaEvolution, comTravaDoTelefone, leadDaEvolutionSemConversa } from "@/services/leads/leads-repo"
 
 // Integração com o n8n (WhatsApp → Chatwoot → n8n). Autenticação por token
@@ -100,7 +101,7 @@ export async function POST(req: Request) {
   // IA ou da Evolution, passam uma de cada vez.
   const resultado = await comTravaDoTelefone(telefone, async (tx) => {
     // O fluxo de anúncios pode ter criado o lead deste telefone segundos antes.
-    const daEvolution = await leadDaEvolutionSemConversa(tx, telefones)
+    const daEvolution = await leadDaEvolutionSemConversa(tx, telefones, codigoDoPedido(input.mensagem))
 
     const existente = await tx.lead.findUnique({
       where: { chatwoot_conversation_id: input.conversation_id },
@@ -133,13 +134,17 @@ export async function POST(req: Request) {
     if (daEvolution) {
       await tx.lead.update({
         where: { id: daEvolution.id },
-        data: dadosDaConversaParaLead(daEvolution, {
-          conversation_id: input.conversation_id,
-          contact_id: input.contact_id,
-          nome: input.nome,
-          anuncio,
-          cliente_id: cliente?.id ?? null,
-        }),
+        data: {
+          // O pedido da página pode ter vindo com outro número: vale o da conversa.
+          ...(telefones.includes(daEvolution.telefone) ? {} : { telefone }),
+          ...dadosDaConversaParaLead(daEvolution, {
+            conversation_id: input.conversation_id,
+            contact_id: input.contact_id,
+            nome: input.nome,
+            anuncio,
+            cliente_id: cliente?.id ?? null,
+          }),
+        },
       })
       return { lead_id: daEvolution.id, criado: false }
     }

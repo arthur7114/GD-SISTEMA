@@ -73,7 +73,7 @@ Tabela só de inserção. Uma linha por fato.
 | `orcamento_id` | int? | quando o fato é de um orçamento |
 | `tipo` | varchar(40) | catálogo abaixo, validado no código |
 | `ocorrido_em` | timestamptz | quando aconteceu, não quando chegou |
-| `origem` | varchar(40) | `ia`, `followup`, `pos_orcamento`, `gd`, `evolution`, `chatwoot`, `avaliacao` |
+| `origem` | varchar(40) | `ia`, `followup`, `pos_orcamento`, `gd`, `evolution`, `chatwoot`, `avaliacao`, `aviso`, `lp` |
 | `chave_externa` | varchar(120)? único | idempotência: o mesmo evento enviado duas vezes grava uma |
 | `dados` | jsonb? | detalhes do tipo (etapa do lembrete, nota, motivo) |
 
@@ -83,6 +83,7 @@ Catálogo inicial:
 |---|---|---|
 | `CONVERSA_ABERTA` | IA (1ª mensagem) | início do funil |
 | `ANUNCIO_CLICADO` | GD, na rota `/api/integracoes/leads/anuncio` que o fluxo de anúncios chama | atribuição |
+| `FORMULARIO_ENVIADO` | GD, na rota `/api/integracoes/leads/formulario` que o servidor da página chama | pedido de orçamento feito na página |
 | `DADOS_COLETADOS` | IA, ferramenta `finalizarAtendimentoWhatsApp` | lead pronto para orçar; começa o relógio de 12 h |
 | `IA_PAUSADA` | IA (`ia_offline`) | conversa passou para o time |
 | `ORCAMENTO_CRIADO` | GD, ao salvar orçamento | para o relógio de 12 h |
@@ -98,7 +99,7 @@ Catálogo inicial:
 O `status` do `lead` continua existindo como resumo, recalculado a partir dos eventos.
 
 **No código (13/11/2026):** catálogo em `src/services/leads/lead-eventos.ts`; gravação em `lead-eventos-repo.ts`.
-O GD grava sozinho `ANUNCIO_CLICADO` (na rota de anúncio), `ORCAMENTO_CRIADO` (ao salvar orçamento ou rascunho, ligando `orcamento.lead_id` pelo cliente ou telefone, 180 dias) e `OBRA_FECHADA` (ao lançar obra, com o orçamento virando `GANHO`).
+O GD grava sozinho `ANUNCIO_CLICADO` (na rota de anúncio), `FORMULARIO_ENVIADO` (na rota do formulário), `ORCAMENTO_CRIADO` (ao salvar orçamento ou rascunho, ligando `orcamento.lead_id` pelo cliente ou telefone, 180 dias) e `OBRA_FECHADA` (ao lançar obra, com o orçamento virando `GANHO`).
 O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por gatilho no banco.
 
 **API para o n8n:** `POST /api/integracoes/leads/eventos`, token `LEADS_API_TOKEN` (o mesmo da captura).
