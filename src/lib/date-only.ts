@@ -114,6 +114,14 @@ export function formatDateOnlyPtBr(value: string | Date | null | undefined): str
   return `${day}/${month}/${year}`
 }
 
+// O seletor usa datas locais. No fim do mês, 23:59 em Fortaleza já é o dia seguinte em UTC.
+export function formatLocalDateRangePtBr(from: Date, to?: Date): string {
+  const start = toDateOnlyValue(from)
+  const end = toDateOnlyValue(to)
+  const label = formatDateOnlyPtBr(start)
+  return end && start !== end ? `${label} - ${formatDateOnlyPtBr(end)}` : label
+}
+
 export function formatDateOnlyLongPtBr(value: string | Date | null | undefined): string {
   const date = parseDateOnlyInput(value)
   if (!date) return "-"

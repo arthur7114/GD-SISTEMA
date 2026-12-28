@@ -3,7 +3,6 @@
 
 import * as React from "react"
 import {
-  format,
   subDays,
   startOfMonth,
   endOfMonth,
@@ -14,6 +13,7 @@ import {
 import { CalendarIcon, ChevronDown, X } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 
+import { formatLocalDateRangePtBr } from "@/lib/date-only"
 import { cn } from "@/lib/utils"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
@@ -131,11 +131,7 @@ export function SmartDateRangePicker({
   })
 
   const triggerLabel = range?.from
-    ? range?.to
-      ? isSameDay(range.from, range.to)
-        ? format(range.from, "dd/MM/yyyy")
-        : `${format(range.from, "dd/MM/yyyy")} - ${format(range.to, "dd/MM/yyyy")}`
-      : format(range.from, "dd/MM/yyyy")
+    ? formatLocalDateRangePtBr(range.from, range.to)
     : "Selecione o período"
 
   React.useEffect(() => {

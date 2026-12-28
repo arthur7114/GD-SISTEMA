@@ -37,7 +37,7 @@ import { PageLayout } from "@/components/ui/pageLayout"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SmartDateRangePicker } from "@/components/ui/SmartDateRangePicker"
 import { Textarea } from "@/components/ui/textarea"
-import { parseDateOnlyInput, toDateOnlyValue } from "@/lib/date-only"
+import { parseDateOnlyInput, formatLocalDateRangePtBr, toDateOnlyValue } from "@/lib/date-only"
 import {
     operationalListChipClass,
     operationalListChipRemoveButtonClass,
@@ -448,9 +448,7 @@ export default function LancamentosPageClient({
 
         if (search.trim()) chips.push({ key: "search", label: `Busca: ${search.trim()}` })
         if (dateRange?.from) {
-            const rangeLabel = dateRange.to
-                ? `${formatDateBR(dateRange.from)} - ${formatDateBR(dateRange.to)}`
-                : formatDateBR(dateRange.from)
+            const rangeLabel = formatLocalDateRangePtBr(dateRange.from, dateRange.to)
             chips.push({ key: "period", label: `Período: ${rangeLabel}` })
         }
         if (dateType === "competencia") chips.push({ key: "date-type", label: "Base: Competência" })
