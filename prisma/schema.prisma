@@ -205,6 +205,40 @@ model lead_evento {
   @@index([orcamento_id])
 }
 
+/// Passos de quem visita a página de orçamento, sem identificar a pessoa.
+/// Uma linha por passo e por visita. O pedido liga a visita ao lead por
+/// lead_evento.dados.visita_id. Catálogo em src/services/leads/pagina.ts.
+model pagina_evento {
+  id          BigInt   @id @default(autoincrement())
+  visita_id   String   @db.VarChar(40)
+  tipo        String   @db.VarChar(30)
+  ocorrido_em DateTime @default(now()) @db.Timestamptz(6)
+  dados       Json?
+
+  @@unique([visita_id, tipo])
+  @@index([tipo, ocorrido_em])
+}
+
+/// Gasto e entrega do Meta por anúncio e dia, carregados pelo n8n.
+model meta_gasto_dia {
+  dia           DateTime @db.Date
+  ad_id         String   @db.VarChar(40)
+  ad_nome       String   @db.VarChar(255)
+  adset_id      String?  @db.VarChar(40)
+  adset_nome    String?  @db.VarChar(255)
+  campanha_id   String?  @db.VarChar(40)
+  campanha_nome String?  @db.VarChar(255)
+  gasto         Decimal  @default(0) @db.Decimal(12, 2)
+  impressoes    Int      @default(0)
+  cliques       Int      @default(0)
+  conversas     Int      @default(0)
+  pedidos       Int      @default(0)
+  atualizado_em DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@id([dia, ad_id])
+  @@index([ad_id])
+}
+
 model componentes {
   id   Int    @id @default(autoincrement())
   nome String @unique

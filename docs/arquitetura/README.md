@@ -127,15 +127,15 @@ O telefone normalizado do cliente (`telefone_e164`) passou a ser preenchido por 
 | Orçamento esperando há mais de 12 h | `GET /api/integracoes/leads/orcamentos-atrasados` devolve quem tem `DADOS_COLETADOS` (WhatsApp) há 12 h ou mais, sem `ORCAMENTO_CRIADO` nem `PROPOSTA_ENVIADA` depois, sem aviso nas últimas 24 h e com até 7 dias; o fluxo do n8n manda ao WhatsApp do Arthur e grava `AVISO_EQUIPE` |
 | Follow-up de fechamento | `GET /api/integracoes/leads/followups` (regra em `src/services/leads/followups.ts`): depois de `PROPOSTA_ENVIADA`, 3 lembretes com 2, 3 e 5 dias de silêncio (2, 5 e 10 dias da proposta), até 30 dias |
 | Follow-up da equipe | mesma rota: Edson pausado e cliente calado, 2 lembretes com 1 e 3 dias de silêncio, até 15 dias; não entra quando a vez é da equipe (dados coletados sem orçamento) |
-| Efetividade dos lembretes | `LEMBRETE_ENVIADO` seguido de `CLIENTE_RESPONDEU` em 24 h, por etapa e por motivo; depois, quantos chegaram a `ORCAMENTO_CRIADO` e `OBRA_FECHADA` |
+| Efetividade dos lembretes | `dados.followup_resumo`: `LEMBRETE_ENVIADO` seguido de `CLIENTE_RESPONDEU` em 24 h e antes do lembrete seguinte, por etapa e por motivo; e quantos chegaram a `ORCAMENTO_CRIADO` e `OBRA_FECHADA` antes do lembrete seguinte |
 | Qualidade do atendimento da IA | fluxo diário avalia as conversas encerradas do dia com rubrica fixa (perguntou o necessário, tom, erro de informação, passou para o time na hora certa) e grava `AVALIACAO_IA`; as piores viram exemplos para ajustar o prompt no harness `BDezsssSO9vlSD69` |
-| Relatório de campanha | view por anúncio e dia: gasto (tabela `meta_gasto_dia`, carregada pelo n8n) × leads × orçamentos × obras |
+| Relatório de campanha | `dados.criativo`, por anúncio: gasto (tabela `meta_gasto_dia`, carregada pelo n8n) × visitas × leads × orçamentos × obras |
 | Motivo de perda | calculado pelos eventos (sumiu antes dos dados, recebeu proposta e não decidiu, preço…), sem campo digitado |
 
 ### Schema `dados`
 
-- Views de leitura sobre as tabelas do app: `dados.funil_lead`, `dados.lembretes`, `dados.campanha_dia`, `dados.fila_orcamento`.
-- Papel próprio só de leitura (`gd_relatorio`) com `statement_timeout`. O n8n e os relatórios usam esse papel; o app continua com o dele.
+- Views de leitura sobre as tabelas do app: `dados.funil_lead`, `dados.followup`, `dados.followup_resumo`, `dados.pagina_visita` e `dados.criativo` (migração `20261228210000_rastreio_do_funil`). O que cada uma responde está no [CONTEXTO](../CONTEXTO.md#onde-ler-o-funil).
+- Falta: papel próprio só de leitura (`gd_relatorio`) com `statement_timeout`. O n8n e os relatórios usam esse papel; o app continua com o dele.
 - Criado por migração Prisma (SQL), versionado no repositório como o resto.
 - Sem data lake. Volume da GD cabe no Postgres por anos; lake só se aparecer uma fonte que o Postgres não comporta.
 

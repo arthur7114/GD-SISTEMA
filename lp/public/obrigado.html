@@ -27,6 +27,7 @@ if (/^[\p{L}'-]{2,20}$/u.test(nome)) $('#oi').textContent = `Recebemos seu pedid
 const hora = +new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Fortaleza' }).format(new Date());
 if (hora < 8 || hora >= 20) $('#quando').textContent = 'A gente te chama no WhatsApp a partir das 8h. Se quiser, já deixe sua mensagem.';
 $('#zap').href = `https://wa.me/${GD.whatsapp}?text=${encodeURIComponent(p.texto || 'Oi! Pedi um orçamento no site.')}`;
+if (p.event_id) registra('OBRIGADO');
 // Uma vez por pedido: recarregar a página não conta de novo
 if (p.event_id) { window.fbq?.('track', 'Lead', { content_category: p.tipo }, { eventID: p.event_id }); delete p.event_id; try { sessionStorage.setItem('gd-pedido', JSON.stringify(p)); } catch {} }
 

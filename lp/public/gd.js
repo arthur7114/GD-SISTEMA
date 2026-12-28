@@ -54,12 +54,30 @@ function confere(form, nomes) {
   primeiro?.focus();
   return !primeiro;
 }
+// A visita: um id sorteado, o anúncio que trouxe e os passos já contados. Fica só nesta aba.
+// O anúncio fica guardado porque o endereço perde os parâmetros quando a pessoa vai à privacidade e volta.
+const visita = (() => {
+  const p = new URLSearchParams(location.search), rastro = {};
+  for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid', 'ad_id']) if (p.get(k)) rastro[k] = p.get(k);
+  let v; try { v = JSON.parse(sessionStorage.getItem('gd-visita')); } catch {}
+  const outroClique = rastro.fbclid && rastro.fbclid !== v?.rastro.fbclid || rastro.ad_id && rastro.ad_id !== v?.rastro.ad_id;
+  if (!v || outroClique) v = { id: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''), rastro, feitos: [] };
+  return v;
+})();
+const guardaVisita = () => { try { sessionStorage.setItem('gd-visita', JSON.stringify(visita)); } catch {} };
+guardaVisita();
+// Cada passo conta uma vez por visita. Os nomes se repetem em src/services/leads/pagina.ts, no GD.
+function registra(tipo, dados = {}) {
+  if (!GD.endpoint || visita.feitos.includes(tipo)) return;
+  visita.feitos.push(tipo); guardaVisita();
+  try { navigator.sendBeacon('api/passo', new Blob([JSON.stringify({ visita_id: visita.id, tipo, dados })], { type: 'application/json' })); } catch {}
+}
+document.addEventListener('click', e => { if (e.target.closest('a[href^="https://wa.me/"]')) registra('WHATSAPP', { onde: /obrigado/.test(location.pathname) ? 'obrigado' : 'pagina' }); });
 // O que chega ao GD junto do lead. O GD recalcula o que importa.
 function monta(form, versao, extra = {}) {
   const d = Object.fromEntries(new FormData(form));
   const { largura, comprimento } = extra, m2 = largura * comprimento, biscoito = n => document.cookie.match(`(?:^|; )${n}=([^;]*)`)?.[1];
-  const p = new URLSearchParams(location.search), rastro = {};
-  for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid', 'ad_id']) if (p.get(k)) rastro[k] = p.get(k);
+  const rastro = { ...visita.rastro, visita_id: visita.id };
   if (biscoito('_fbp')) rastro.fbp = biscoito('_fbp'); if (biscoito('_fbc')) rastro.fbc = biscoito('_fbc');
   return {
     versao, tipo: d.tipo, largura, comprimento, m2, cidade: d.cidade === 'Outra cidade' ? d.outra.trim() : d.cidade, prazo: d.prazo,
@@ -74,16 +92,19 @@ const texto = l => (`Oi! Sou ${l.nome} e quero um orçamento.\n${l.tipo === 'Ain
 async function envia(form, lead) {
   const bt = $('button[type=submit]', form); bt.disabled = true;
   if (GD.endpoint) {
+    let status = 0;
     try {
       const r = await fetch(GD.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead) });
-      if (!r.ok) throw 0;
+      status = r.status; if (!r.ok) throw 0;
     } catch {
+      registra('ENVIO_FALHOU', { status });
       bt.disabled = false;
       $('.falha', form)?.remove();
       bt.insertAdjacentHTML('afterend', '<p class="err falha" role="alert">Não conseguimos enviar. Tente de novo ou chame no (85) 98147-3078.</p>');
       return;
     }
   }
+  registra('PEDIDO');
   // A página de obrigado usa isto para o nome, o desenho, a mensagem e o Lead do pixel. Fica só nesta aba.
   try {
     sessionStorage.setItem('gd-pedido', JSON.stringify({ nome: lead.nome, tipo: lead.tipo, l: lead.largura, c: lead.comprimento, texto: texto(lead), event_id: lead.event_id }));
@@ -97,7 +118,7 @@ document.addEventListener('change', e => { const c = e.target.closest('[data-c]'
 
 // Blocos repetidos
 const blocos = {
-  topo: `<header class="topo w"><img src="img/logo.webp" alt="Grand Design" width="55" height="56"><a href="https://wa.me/${GD.whatsapp}" target="_blank" rel="noopener">(85) 98147-3078</a></header>`,
+  topo: `<header class="topo w"><img src="img/logo.webp" alt="Grand Design" width="55" height="56"><a href="https://wa.me/${GD.whatsapp}?text=${encodeURIComponent('Oi! Vim pelo site e quero um orçamento.')}" target="_blank" rel="noopener">(85) 98147-3078</a></header>`,
   cidades: `<dl class="cid">${[['Itaitinga', 34], ['Caucaia', 25], ['Fortaleza', 19], ['Aquiraz', 9], ['Pacajus', 9], ['Eusébio', 7]].map(([c, n]) => `<div><dt>${c}</dt><dd><i style="width:${n / 34 * 100}%"></i></dd><dd>${n}</dd></div>`).join('')}</dl>`,
   duvidas: `<section class="sec w"><h2 style="margin-bottom:24px">Dúvidas comuns</h2><details><summary>Não sei a medida exata. Posso pedir?</summary><p>Pode. Sem trena, conte em passos largos: cada um dá perto de 1 metro. A medida certa é conferida antes da obra.</p></details><details><summary>Como posso pagar?</summary><p>No Pix ou parcelado no cartão. As condições vão no orçamento.</p></details><details><summary>Posso escolher a telha e a cor da madeira?</summary><p>Pode. As duas escolhas entram no orçamento, porque mudam o valor.</p></details><details><summary>O que faz o preço mudar?</summary><p>O tamanho, a telha, o tipo de apoio (na parede ou em colunas) e a distância.</p></details></section>`,
   rodape: `<footer class="rod"><div class="w"><span>Grand Design · cobertas, pergolados e caramanchões de madeira</span><span>(85) 98147-3078 · @grandesignce</span><a href="privacidade.html">Como usamos seus dados</a></div></footer>`,

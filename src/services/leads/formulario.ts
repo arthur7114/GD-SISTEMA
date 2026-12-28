@@ -62,6 +62,8 @@ export const formularioSchema = z.object({
   comprimento: medida,
   faixa_vista: z.tuple([z.number().nonnegative(), z.number().nonnegative()]).optional().nullable(),
   versao: rastro(40),
+  /** Liga o pedido aos passos da visita (pagina_evento). */
+  visita_id: rastro(40),
   ad_id: rastro(40),
   utm_source: rastro(100),
   utm_medium: rastro(100),
