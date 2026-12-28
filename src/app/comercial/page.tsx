@@ -128,7 +128,10 @@ export default async function Comercial({ searchParams }: { searchParams: Promis
     <main className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight md:text-2xl">Fila comercial</h1>
-        <Button variant="outline" asChild><Link href="/orcamento">Orçamentos</Link></Button>
+        <div className="flex flex-wrap gap-2">
+          {usuario.gestor && <Button asChild><Link href="/comercial/conversao">Conversão e custos</Link></Button>}
+          <Button variant="outline" asChild><Link href="/orcamento">Orçamentos</Link></Button>
+        </div>
       </div>
       {Number.isInteger(lead) && lead > 0 && lead < 2147483648 &&
         <><Link href={link(pagina)} className={acao}>Voltar à lista</Link><Atendimento id={lead} gestor={usuario.gestor} obras={usuario.obras} /></>}

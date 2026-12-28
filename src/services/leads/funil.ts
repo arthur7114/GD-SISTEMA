@@ -45,7 +45,7 @@ const acoes: Record<EtapaFunil, [string, string]> = {
   PERDIDO: ["Equipe", "Sem ação comercial"],
 }
 
-function calcular(status: StatusLead, eventos: Evento[]) {
+function calcular(status: StatusLead, eventos: Evento[], visitadas?: Set<EtapaFunil>) {
   const obras = new Set<number | null>()
   let etapa: EtapaFunil = "LEAD"
   let proposta = -Infinity
@@ -98,6 +98,7 @@ function calcular(status: StatusLead, eventos: Evento[]) {
           manual = { responsavel: dados.responsavel, proximo: dados.proximo }
         break
     }
+    visitadas?.add(etapa)
     if (etapa !== anterior) manual = undefined
   }
   if (status === "GANHO" || obras.size) etapa = "FECHADO"
@@ -114,4 +115,14 @@ export function etapaDoFunil(status: StatusLead, eventos: Evento[]): EtapaFunil 
 
 export function proximaAcao(status: StatusLead, eventos: Evento[]) {
   return calcular(status, eventos).acao
+}
+
+// Conta uma passagem por etapa, inclusive quando a negociação volta ao orçamento.
+export function percurso(status: StatusLead, eventos: Evento[], fechou: boolean) {
+  const etapas = new Set<EtapaFunil>(["LEAD"])
+  const semObra = eventos.filter(e => e.tipo !== "OBRA_FECHADA" && e.tipo !== "OBRA_CANCELADA")
+  const atual = calcular(fechou ? "GANHO" : status === "GANHO" ? "ORCAMENTO" : status, semObra, etapas).etapa
+  etapas.add(atual)
+  if (eventos.some(e => e.tipo === "PERDIDO")) etapas.add("PERDIDO")
+  return { atual, etapas }
 }
