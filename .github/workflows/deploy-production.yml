@@ -3,6 +3,14 @@ name: Deploy GD production
 on:
   push:
     branches: [main]
+    # Nada disto entra no GD. A página (lp/) tem serviço próprio no Easypanel.
+    paths-ignore:
+      - "lp/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".agent/**"
+      - ".claude/**"
+      - ".impeccable/**"
   workflow_dispatch:
 
 permissions: {}

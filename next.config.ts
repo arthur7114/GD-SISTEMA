@@ -5,6 +5,8 @@ process.env.TZ = process.env.TZ || "America/Sao_Paulo"
 
 const nextConfig: NextConfig = {
   eslint: { ignoreDuringBuilds: true },
+  // Ligado só no Dockerfile: leva para a imagem apenas o que o servidor usa.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
 
   poweredByHeader: false,
   async headers() {

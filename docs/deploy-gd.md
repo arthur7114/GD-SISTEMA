@@ -12,6 +12,23 @@ Para acompanhar: GitHub → Actions → Deploy GD production; depois Easypanel �
 O sucesso do workflow confirma o acionamento; a conclusão do build deve ser verificada no Easypanel.
 Também é possível executar o workflow manualmente pela opção Run workflow.
 
+### Montagem
+
+O `Dockerfile` monta o GD em etapas, da que menos muda para a que mais muda, e o servidor reaproveita o que não mudou:
+
+| Etapa | Refaz quando |
+|---|---|
+| Sistema básico (openssl) | muda a imagem do Node |
+| Pacotes (`npm ci`) | muda `package-lock.json` |
+| Prisma Client | muda algo em `prisma/` |
+| `next build` | muda o código; aproveita o cache da montagem anterior |
+
+- A imagem final leva só o que o servidor usa (`output: "standalone"`, ligado pelo `NEXT_OUTPUT` do Dockerfile).
+- O fuso vem do `TZ` do Dockerfile: o servidor standalone não executa o `next.config.ts`.
+- `NEXT_PUBLIC_*` entra no JavaScript do navegador durante a montagem. Variável pública nova precisa de `ARG` e `ENV` no Dockerfile. As outras o serviço entrega ao rodar.
+- No Easypanel, o serviço precisa estar em **Compilação → Dockerfile**. Em Nixpacks, tudo é refeito do zero (11 a 21 min em 28/12/2026). Para voltar atrás, basta escolher Nixpacks de novo.
+- Mudança só em `lp/`, `docs/`, `.md`, `.agent/`, `.claude/` ou `.impeccable/` não dispara deploy do GD.
+
 Se o token do gatilho for rotacionado no Easypanel, atualizar o segredo correspondente no GitHub.
 
 ## Homologação
