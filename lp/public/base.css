@@ -33,9 +33,6 @@ select{appearance:none;padding-right:44px;background:#fff url("data:image/svg+xm
 .dois{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .err{margin-top:6px;color:var(--erro);font-size:var(--t-apoio);line-height:1.4;font-weight:500}
 .peq{color:var(--muda)}
-.fim{display:grid;gap:16px;justify-items:start}
-.fim:focus{outline:none}
-.fim blockquote{margin:0;padding:16px;border-radius:12px;background:var(--creme);white-space:pre-line;width:100%}
 .passos{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:32px;padding:0;list-style:none}
 .passos p{margin-top:6px;color:var(--muda)}
 .passos li{border-top:2px solid var(--ink);padding-top:16px}

@@ -52,7 +52,7 @@ function desenhaCoberta(ctx, W, H, o) {
 
   // rede armada entre os pilares da esquerda
   if (e.rede > 0) {
-    const n = 22, ya = .25, yb = c - .3, pt = i => { const u = i / n, k = Math.sin(u * Math.PI), z = 1.75 - Math.sqrt(k) * 1.15 * suave(e.rede); return [ya + (yb - ya) * u, z, .06 + .42 * k ** .6]; };
+    const n = 22, ya = .25, yb = meioC ? c / 2 - .1 : c - .3, pt = i => { const u = i / n, k = Math.sin(u * Math.PI), z = 1.75 - Math.sqrt(k) * 1.15 * suave(e.rede); return [ya + (yb - ya) * u, z, .06 + .42 * k ** .6]; };
     for (let i = 0; i < n; i++) { const [y1, z1, w1] = pt(i), [y2, z2, w2] = pt(i + 1), cx = .5; for (let j = 0; j < 5; j++) { const f = k => k / 5 * 2 - 1, b = v => Math.abs(v) ** 2 * .22; face([[cx + f(j) * w1, y1, z1 + b(f(j))], [cx + f(j + 1) * w1, y1, z1 + b(f(j + 1))], [cx + f(j + 1) * w2, y2, z2 + b(f(j + 1))], [cx + f(j) * w2, y2, z2 + b(f(j))]], j % 2 ? '#c9502f' : '#f5d193', lim(e.rede * 3)); } }
   }
   // carro popular: 4 m x 1,7 m. frota: [{ x: lugar de 0 a 1, t: entrada de 0 a 1 }]
@@ -116,3 +116,7 @@ function desenhaCoberta(ctx, W, H, o) {
   return { P, s, zt };
 }
 const tom2 = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = x => Math.min(255, Math.round(x * k)).toString(16).padStart(2, '0'); return '#' + f(n >> 16) + f(n >> 8 & 255) + f(n & 255); };
+// Ajusta o canvas à tela e desenha
+const pinta = (cv, o) => { const d = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d); if (!W) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); return desenhaCoberta(g, W, H, o); };
+// Quantos carros cabem
+const vagas = (l, c) => c >= 4.5 ? Math.min(3, Math.floor(l / 2.5)) : 0;

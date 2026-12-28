@@ -69,7 +69,7 @@ function monta(form, versao, extra = {}) {
     event_id: 'gd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), ...rastro,
   };
 }
-const mostra = l => (`Oi! Sou ${l.nome} e quero um orçamento.\n${l.tipo === 'Ainda não sei' ? 'Coberta' : l.tipo}, ${metros(l.largura)} de largura por ${metros(l.comprimento)} de comprimento, em ${l.cidade}.\nPrazo: ${GD.prazos.find(p => p[0] === l.prazo)[1].toLowerCase()}.` + (l.faixa_vista ? `\nVi a faixa de ${reais(l.faixa_vista[0])} a ${reais(l.faixa_vista[1])}.` : '') + `\nPedido ${l.codigo}`), texto = l => mostra(l).replace(/\u00a0/g, ' ');
+const texto = l => (`Oi! Sou ${l.nome} e quero um orçamento.\n${l.tipo === 'Ainda não sei' ? 'Coberta' : l.tipo}, ${metros(l.largura)} de largura por ${metros(l.comprimento)} de comprimento, em ${l.cidade}.\nPrazo: ${GD.prazos.find(p => p[0] === l.prazo)[1].toLowerCase()}.` + (l.faixa_vista ? `\nVi a faixa de ${reais(l.faixa_vista[0])} a ${reais(l.faixa_vista[1])}.` : '') + `\nPedido ${l.codigo}`).replace(/\u00a0/g, ' ');
 
 async function envia(form, lead) {
   const bt = $('button[type=submit]', form); bt.disabled = true;
@@ -77,7 +77,6 @@ async function envia(form, lead) {
     try {
       const r = await fetch(GD.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lead) });
       if (!r.ok) throw 0;
-      window.fbq?.('track', 'Lead', { content_category: lead.tipo }, { eventID: lead.event_id });
     } catch {
       bt.disabled = false;
       $('.falha', form)?.remove();
@@ -85,12 +84,13 @@ async function envia(form, lead) {
       return;
     }
   }
-  const fim = document.createElement('div');
-  fim.className = 'fim'; fim.tabIndex = -1;
-  fim.innerHTML = `<h2>Recebemos seu pedido</h2><p>De cada 10 orçamentos, cerca de 7 saem em até um dia. Para adiantar o seu, mande esta mensagem com uma foto do lugar.</p><blockquote></blockquote><a class="bt" target="_blank" rel="noopener">Mandar no WhatsApp</a>${GD.endpoint ? '' : '<p class="peq">Prévia: nenhum dado foi enviado ou guardado.</p>'}`;
-  $('blockquote', fim).textContent = mostra(lead);
-  $('a', fim).href = `https://wa.me/${GD.whatsapp}?text=${encodeURIComponent(texto(lead))}`;
-  form.replaceWith(fim); document.dispatchEvent(new Event('pedido-feito')); fim.focus({ preventScroll: true }); fim.scrollIntoView({ block: 'center' });
+  // A página de obrigado usa isto para o nome, o desenho, a mensagem e o Lead do pixel. Fica só nesta aba.
+  try {
+    sessionStorage.setItem('gd-pedido', JSON.stringify({ nome: lead.nome, tipo: lead.tipo, l: lead.largura, c: lead.comprimento, texto: texto(lead), event_id: lead.event_id }));
+    sessionStorage.removeItem('gd');
+  } catch {}
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // voltou do obrigado: formulário novo, sem reenviar
+  location.assign('obrigado');
 }
 document.addEventListener('input', e => { if (e.target.id === 'fone') e.target.value = mascara(e.target.value); });
 document.addEventListener('change', e => { const c = e.target.closest('[data-c]'); if (c) limpa(c); });
@@ -105,8 +105,8 @@ const blocos = {
 document.querySelectorAll('[data-b]').forEach(e => { e.outerHTML = blocos[e.dataset.b]; });
 document.querySelectorAll('[data-campo]').forEach(e => { e.outerHTML = campos[e.dataset.campo](); });
 
-// Pixel do Meta: só carrega com o id preenchido. O Lead sai em envia(), depois que o GD confirma.
-if (GD.pixel) {
+// Pixel do Meta: só carrega com o id preenchido. O Lead sai em obrigado.html, depois que o GD confirma o pedido.
+if (GD.pixel && location.hostname === 'orcamento.grandesignce.com.br') {   // teste local não conta no Meta
   const q = window.fbq = function () { q.callMethod ? q.callMethod(...arguments) : q.queue.push(arguments); };
   Object.assign(q, { push: q, loaded: true, version: '2.0', queue: [] }); window._fbq ??= q;
   document.head.append(Object.assign(document.createElement('script'), { async: true, src: 'https://connect.facebook.net/en_US/fbevents.js' }));
