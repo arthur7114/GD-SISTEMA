@@ -10,6 +10,7 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  { ignores: ["lp/**"] }, // página de anúncio: JS puro, com servidor próprio
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 
