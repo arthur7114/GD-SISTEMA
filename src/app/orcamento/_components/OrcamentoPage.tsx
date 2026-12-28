@@ -1,5 +1,6 @@
 // src/components/orcamento/OrcamentoPage.tsx
 "use client"
+import { CamposComerciais, type Identificacao } from "@/app/comercial/CamposComerciais"
 
 import { useState, useEffect, useMemo, ChangeEvent, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from "react"
 import { useSession } from "next-auth/react"
@@ -1002,6 +1003,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     const [tipoObra, setTipoObra] = useState<string | null>(null)
 
     // ——— Cliente associado ao orçamento ———
+    const [comercial, setComercial] = useState<Identificacao>({})
     const [clienteId, setClienteId] = useState<number | null>(null)
     // snapshot (pra futura lógica de “Editar cliente” quando sujar nome/telefone/cidade/bairro)
     const [clienteSnap, setClienteSnap] = useState({ nome: "", telefone: "", cidade: "", bairro: "" })
@@ -1864,6 +1866,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     }
 
                     const payloadCreate = {
+                        ...comercial,
                         clienteId: Number(clienteId),
                         cliente: form,
                         parametros: (buildDbPayload().parametros as any),
@@ -2044,7 +2047,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     const seguirParaGerar = () => {
         // Se já confirmado e nada mudou, gera direto
         const jaConfirmado =
-            tituloConfirmado &&
+            isEdit && tituloConfirmado &&
             normalize(titulo) === tituloSnap &&
             normalize(gerarTituloAutomatico()) === autoTituloSnap
 
@@ -3181,12 +3184,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             {/* Modal de título / salvar / gerar / salvar_copia */}
             {showModal && (
                 <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-                    <div className="bg-white p-6 rounded-xl shadow-lg w-full max-w-md space-y-4">
-                        <h2 className="text-lg font-semibold">Confirme o título do orçamento</h2>
+                    <div className="bg-white p-6 rounded-xl shadow-lg w-full max-w-md space-y-4 max-h-[90dvh] overflow-y-auto">
+                        <h2 className="text-lg font-semibold">Confirme os dados do orçamento</h2>
+                        {(!isEdit || modalMode === "salvar_copia") &&
+                          <CamposComerciais cliente={clienteId || undefined} valor={comercial} alterar={setComercial} />}
 
                         <div className="flex flex-col gap-1">
-                            <Label>Título</Label>
-                            <Input value={tituloTemporario} onChange={e => setTituloTemporario(e.target.value)} />
+                            <Label htmlFor="tituloConfirmacao">Título</Label>
+                            <Input id="tituloConfirmacao" value={tituloTemporario} onChange={e => setTituloTemporario(e.target.value)} />
                         </div>
 
                         <div className="flex justify-end gap-2 pt-4">
@@ -3215,6 +3220,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             setLoadingSave(true)
                                             const telhaValoresAtual = calcTelhaValores(materiais.telhas, somaTotal)
                                             const payloadRascunho = {
+                                                ...comercial,
                                                 clienteId: Number(clienteId),
                                                 cliente: form,
                                                 parametros: (buildDbPayload().parametros as any),
@@ -3288,6 +3294,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                             // se não tiver links, gravamos como rascunho; se tiver, como definitivo
                                             if (links.slide || links.pdf) {
                                                 const payloadCopia = {
+                                                    ...comercial,
                                                     clienteId: Number(clienteId),
                                                     cliente: form,
                                                     parametros: (buildDbPayload().parametros as any),
@@ -3314,6 +3321,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                 router.push(`/orcamento/edit/${novoId}`) // <<<<<< REDIRECIONA PARA A CÓPIA
                                             } else {
                                                 const payloadCopiaRascunho = {
+                                                    ...comercial,
                                                     clienteId: Number(clienteId),
                                                     cliente: form,
                                                     parametros: (buildDbPayload().parametros as any),
@@ -3359,7 +3367,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     }
 
                                 }}
-                                disabled={!tituloTemporario.trim() || loadingSave || loadingPDF}
+                                disabled={!tituloTemporario.trim() || loadingSave || loadingPDF || ((!isEdit || modalMode === "salvar_copia") && (!comercial.vendedorId || !comercial.origemComercial))}
                             >
                                 Confirmar
                             </Button>

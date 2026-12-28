@@ -6,13 +6,15 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cadastrarOportunidade } from "./actions"
-import { origens } from "./model"
+import { CamposComerciais, type Identificacao } from "./CamposComerciais"
 
 export default function NovaOportunidade({ orcamento, cliente }: { orcamento: number; cliente: number }) {
   const router = useRouter()
+  const [aberto, abrir]=useState(false)
+  const [comercial,setComercial]=useState<Identificacao>({})
   const [erro, avisar] = useState("")
   const [salvando, marcar] = useState(false)
-  return <details className="sm:col-span-3">
+  return <details onToggle={e=>abrir(e.currentTarget.open)} className="sm:col-span-3">
     <summary className="cursor-pointer font-medium">Cadastrar oportunidade para #{orcamento}</summary>
     <form className="mt-3 grid max-w-lg gap-3 rounded-xl border p-4" onSubmit={async e => {
       e.preventDefault()
@@ -31,12 +33,7 @@ export default function NovaOportunidade({ orcamento, cliente }: { orcamento: nu
     }}>
       <input type="hidden" name="orcamento" value={orcamento} />
       <input type="hidden" name="cliente" value={cliente} />
-      <label>Origem confirmada
-        <select required name="origem" defaultValue="" className="mt-1 block w-full rounded-lg border bg-background p-2">
-          <option value="">Selecione</option>
-          {Object.entries(origens).filter(([k]) => k !== "NAO_INFORMADA").map(([k,v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </label>
+      {aberto && <CamposComerciais sufixo={"-"+orcamento} valor={comercial} alterar={setComercial}/>}
       <label>Como confirmou a origem?
         <Input className="mt-1" id={"fonte-" + orcamento} name="detalhe" required maxLength={250} />
       </label>

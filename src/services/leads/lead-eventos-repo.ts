@@ -139,7 +139,7 @@ function horaSpParaUtc(d: Date | null): Date {
  * Lead do orçamento: apenas um candidato do mesmo cliente ou do mesmo telefone,
  * aberto nos 180 dias antes do orçamento (com 1 dia de folga para depois).
  */
-async function leadDoOrcamento(tx: Tx, orcamento: { cliente_id: number; criado_em: Date }) {
+export async function leadDoOrcamento(tx: Tx, orcamento: { cliente_id: number; criado_em: Date }) {
   const cliente = await tx.cliente.findUnique({
     where: { id: orcamento.cliente_id },
     select: { telefone_e164: true },
@@ -167,7 +167,7 @@ export async function ligarOrcamentoAoLead(orcamentoId: number): Promise<number 
   return prisma.$transaction(tx => vincular(tx, orcamentoId))
 }
 
-async function vincular(tx: Tx, orcamentoId: number): Promise<number | null> {
+async function vincular(tx: Tx, orcamentoId: number, dados?: Record<string, unknown>): Promise<number | null> {
     await tx.$queryRaw`SELECT id FROM orcamento WHERE id = ${orcamentoId} FOR UPDATE`
     const orc = await tx.orcamento.findUnique({
       where: { id: orcamentoId },
@@ -191,46 +191,75 @@ async function vincular(tx: Tx, orcamentoId: number): Promise<number | null> {
       origem: "gd",
       ocorrido_em: criadoEm,
       chave_externa: chaveDoGd.orcamentoCriado(orcamentoId),
+      dados,
       orcamento_id: orcamentoId,
     })
     return leadId
 }
 
-/** O fechamento e o histórico são parte da mesma transação que cria a obra. */
-export async function fecharNoFunil(tx: Tx, obraId: number, orcamentoId: number, origem?: string, usuario_id?: number) {
+export const perfisComerciais = ["VENDEDOR", "GERENTE", "ADMIN"]
+
+export async function vendedorAtivo(tx: Tx, vendedorId: unknown) {
+  if (typeof vendedorId !== "number" || !Number.isSafeInteger(vendedorId) || vendedorId < 1 || vendedorId > 2147483647) return null
+  return tx.user.findFirst({
+    where: { id: vendedorId, is_active: true, roles: { some: { role: { name: { in: perfisComerciais } } } } },
+    select: { name: true, id: true },
+  })
+}
+
+export async function registrarComercial(tx: Tx, orcamentoId: number, origem: unknown, vendedorId: unknown, usuario_id: number) {
+  const vendedor = await vendedorAtivo(tx, vendedorId)
+  if (!vendedor) throw new OrigemInvalida("Escolha um vendedor ativo.")
+  if (typeof origem !== "string" || !Object.values(LeadOrigem).some(v => v === origem && v !== "NAO_INFORMADA"))
+    throw new OrigemInvalida("Selecione a origem do cliente.")
+  await tx.$queryRaw`SELECT id FROM orcamento WHERE id = ${orcamentoId} FOR UPDATE`
   const o = await tx.orcamento.findUniqueOrThrow({ where: { id: orcamentoId },
     select: { lead_id: true, cliente_id: true, data_criacao: true, cliente: { select: { telefone_e164: true, nome: true } } } })
   let leadId = o.lead_id
   if (!leadId) {
-    if (!origem || !Object.values(LeadOrigem).some(v => v === origem && v !== "NAO_INFORMADA")) {
-      throw new OrigemInvalida("Informe a origem comercial da obra.")
-    }
     const telefone = chaveTelefone(o.cliente.telefone_e164)
-    if (!telefone) throw new OrigemInvalida("Confira o telefone do cliente antes de lançar a obra.")
+    if (!telefone) throw new OrigemInvalida("Confira o telefone do cliente antes de registrar a venda.")
     const criado = horaSpParaUtc(o.data_criacao)
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${"lead:" + telefone}))::text`
     const candidato = await leadDoOrcamento(tx, { cliente_id: o.cliente_id, criado_em: criado })
     if (candidato) {
       leadId = candidato.id
-      await tx.lead.updateMany({ where: { id: leadId, origem: "NAO_INFORMADA", meta_ad_id: null }, data: { origem: origem as LeadOrigem } })
+      if (!candidato.cliente_id) await tx.lead.update({ where: { id: leadId }, data: { cliente_id: o.cliente_id } })
     } else {
-      const outros = await tx.lead.count({ where: { telefone: { in: variantesTelefone(telefone) }, primeiro_contato_em: { gte: new Date(criado.getTime() - JANELA_ORCAMENTO_DIAS * 86400000) } } })
-      if (outros) throw new OrigemInvalida("Há outro atendimento nesse telefone. Confira o vínculo no Comercial.")
+      const outros = await tx.lead.count({ where: { OR: [{cliente_id:o.cliente_id},{telefone: { in: variantesTelefone(telefone) }}], primeiro_contato_em: { gte: new Date(criado.getTime() - JANELA_ORCAMENTO_DIAS * 86400000) } } })
+      if (outros) throw new OrigemInvalida("Há mais de um atendimento possível. Confira o vínculo no Comercial.")
       leadId = (await tx.lead.create({ data: { telefone, nome: o.cliente.nome, cliente_id: o.cliente_id, origem: origem as LeadOrigem, primeiro_contato_em: criado } })).id
     }
     await tx.orcamento.update({ where: { id: orcamentoId, lead_id: null }, data: { lead_id: leadId } })
   }
-  await vincular(tx, orcamentoId)
+  await tx.$queryRaw`SELECT id FROM lead WHERE id = ${leadId} FOR UPDATE`
+  const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, select:{origem:true,meta_ad_id:true,cliente_id:true} })
+  if (lead.cliente_id && lead.cliente_id !== o.cliente_id) throw new OrigemInvalida("Confira o cliente vinculado no Comercial.")
+  const conhecida = lead.meta_ad_id ? "ANUNCIO" : lead.origem
+  if (conhecida !== "NAO_INFORMADA" && conhecida !== origem) throw new OrigemInvalida("A origem já está registrada. Reabra o formulário ou confira o Comercial.")
+  const dados = { vendedor_id:vendedor.id, vendedor:vendedor.name, usuario_id, origem }
+  if (lead.origem === "NAO_INFORMADA") {
+    await tx.lead.update({where:{id:leadId},data:{origem:origem as LeadOrigem}})
+    await gravarEvento(tx,{lead_id:leadId,tipo:"ORIGEM_CORRIGIDA",origem:"gd",ocorrido_em:new Date(),orcamento_id:orcamentoId,
+      dados:{...dados, anterior:lead.origem, detalhe:"Origem confirmada no registro comercial."}})
+  }
+  await vincular(tx, orcamentoId, dados)
+  return { leadId, dados }
+}
+
+/** O fechamento e o histórico são parte da mesma transação que cria a obra. */
+export async function fecharNoFunil(tx: Tx, obraId: number, orcamentoId: number, origem: string | undefined, usuario_id: number, vendedorId?: number) {
+  const {leadId,dados} = await registrarComercial(tx, orcamentoId, origem, vendedorId, usuario_id)
   await tx.orcamento.update({ where: { id: orcamentoId }, data: { status: "GANHO", perdido_em: null, motivo_perda_id: null, motivo_perda_detalhe: null } })
   await gravarEvento(tx, { lead_id: leadId, tipo: "OBRA_FECHADA", origem: "gd", ocorrido_em: new Date(),
-    chave_externa: chaveDoGd.obraFechada(obraId), orcamento_id: orcamentoId, dados: { obra_id: obraId, usuario_id } })
+    chave_externa: chaveDoGd.obraFechada(obraId), orcamento_id: orcamentoId, dados: { ...dados, obra_id: obraId } })
   return leadId
 }
 
 export class OrigemInvalida extends Error {}
 
-export async function registrarObraFechada(obraId: number, orcamentoId: number) {
-  return prisma.$transaction(tx => fecharNoFunil(tx, obraId, orcamentoId))
+export async function registrarObraFechada(obraId: number, orcamentoId: number, origem: string, usuario: number, vendedor: number) {
+  return prisma.$transaction(tx => fecharNoFunil(tx, obraId, orcamentoId, origem, usuario, vendedor))
 }
 
 export async function cancelarNoFunil(tx: Tx, obraId: number, orcamentoId: number, usuario_id: number) {

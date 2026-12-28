@@ -17,7 +17,7 @@ Meta Ads ─▶ WhatsApp ─▶ Evolution ─▶ Chatwoot ─▶ IA Edson (n8n)
    │            aviso de orçamento atrasado ◀──────┼────────── fila: /orcamentos-atrasados
    │            follow-ups fechamento e equipe ◀───┼────────── fila: /followups        ├─▶ obra
    │            macro "proposta" ─▶ pós-orçamento ─┘                                   │
-   └──────────── gasto do Meta (manual, no relatório) ◀─────────── leads, orçamentos, obras
+   └──────────── gasto da Meta (diário, n8n) ◀─────────── leads, orçamentos, obras
 ```
 
 Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD guarda.
@@ -33,7 +33,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
 | Página de orçamento (no ar desde 28/12/2026 em `orcamento.grandesignce.com.br`, serviço `ambient1/lp-orcamento`, sem anúncio ligado) | pasta `lp/`, com servidor próprio e fora do build do sistema ([README](../lp/README.md)); o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. Cada passo da visita vai para `pagina_evento` por `POST /api/integracoes/pagina`. A primeira mensagem do n8n ainda não existe |
-| Gasto por anúncio e dia | tabela `meta_gasto_dia`, por `POST /api/integracoes/meta/gasto` | o fluxo do n8n que carrega ainda não existe: falta a credencial do Meta |
+| Gasto por anúncio e dia | tabela `meta_gasto_dia`, por `POST /api/integracoes/meta/gasto` | n8n d6wmOeRHduV37Umu, diariamente às 6h10 de Fortaleza |
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
 | Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligados em 16/11/2026 a pedido do Edson; seguem parados, confirmado em 03/12/2026) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 
@@ -267,6 +267,13 @@ Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhido
 
 ### Comercial · Conversão e custos
 
-Em /comercial/conversao, ADMIN, DEV e GERENTE ativos com acesso a Orçamentos comparam os leads pela data de entrada em Fortaleza e acompanham os resultados acumulados até hoje. A lista de obras usa a data de abertura e pode incluir contatos anteriores. O anúncio segue dados.funil_lead. Preservar a categoria de cliente antigo se o clique de entrada tiver comprovação. Atribuir o vendedor pelo primeiro orçamento com autor e, na ausência dele, pelo primeiro atendimento ou proposta com vendedor identificado. Contas compartilhadas não permitem identificar pessoas individualmente.
+Em /comercial/conversao, ADMIN, DEV e GERENTE ativos com acesso a Orçamentos comparam os leads pela data de entrada em Fortaleza e acompanham os resultados acumulados até hoje. A lista de obras usa a data de abertura e pode incluir contatos anteriores. O anúncio segue dados.funil_lead. Preservar a categoria de cliente antigo se o clique de entrada tiver comprovação. Priorizar o vendedor registrado no fechamento ou no orçamento mais recente. Para históricos sem registro explícito, usar o autor do primeiro orçamento ou o atendente identificado. Contas compartilhadas não permitem identificar pessoas individualmente.
 
-Os custos dividem o gasto total do intervalo pelos orçamentos não excluídos (incluindo versões) e obras existentes dos leads com ID e gasto correspondente. A taxa de venda conta leads únicos. Sem linha de gasto em algum dia, ocultar custos unitários. A carga de meta_gasto_dia segue manual, por anúncio e dia, conciliada com os totais das contas GD. Preservar métricas não incluídas na carga. Não versionar gastos nem dados individuais.
+Os custos dividem o gasto total do intervalo pelos orçamentos não excluídos (incluindo versões) e obras existentes dos leads com ID e gasto correspondente. A taxa de venda conta leads únicos. Sem linha de gasto em algum dia, ocultar custos unitários. O fluxo de gastos atualiza meta_gasto_dia por dia e anúncio. Preservar métricas não incluídas na carga. Não versionar gastos nem dados individuais.
+
+
+### Fase 3 · 28/12/2026
+
+- O n8n consulta a conta principal e as campanhas com prefixo GD | da Conta 01, relê os sete dias completos anteriores e atualiza os registros por dia e anúncio. Falhas de leitura, duplicidade ou paginação incompleta bloqueiam a gravação e acionam o fluxo de erros. O GD mantém o último corte disponível.
+- Registrar vendedor ativo (VENDEDOR, GERENTE ou ADMIN) e origem ao iniciar atendimento manual, criar ou vincular orçamento, confirmar novo envio manual e abrir obra. Preservar a origem anterior e os anúncios rastreados. A entrada automática não exige vendedor. O evento guarda vendedor_id, vendedor, origem e usuario_id do operador. O orçamento e o vínculo são gravados na mesma transação. O registro histórico de envio conserva a autoria original.
+- Em /comercial/conversao o faturamento contratado soma obras.valor_obra de obras existentes com orçamento não excluído. Não representa o caixa. ROAS por anúncio divide o faturamento atribuído ao anúncio pelo gasto dos dias de entrada dos leads no intervalo selecionado. O total considera todo o investimento do intervalo e as vendas dos leads com anúncio correspondente. Sem gasto positivo ou faltando dia, o retorno fica indisponível.

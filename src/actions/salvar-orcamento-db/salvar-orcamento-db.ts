@@ -7,7 +7,7 @@
 ------------------------------------------------------------------ */
 
 import { prisma } from "@/lib/prisma"
-import { ligarOrcamentoAoLead, semDerrubar } from "@/services/leads/lead-eventos-repo"
+import { registrarComercial } from "@/services/leads/lead-eventos-repo"
 /** ================================================================
  * AppError (códigos e contexto)
  * - Não altera funcionalidade nem contratos; só enriquece erros.
@@ -106,6 +106,8 @@ export type SalvarOrcamentoParams = {
   telhaValores: TelhaValoresInput
   links: LinksInput
   titulo: string
+  vendedorId: number
+  origemComercial: string
   actorUserId: number
   clienteId: number
   /** NOVO — opcional */
@@ -128,6 +130,8 @@ export type SalvarRascunhoParams = {
   telhaValores: TelhaValoresInput
   titulo: string
   clienteId: number
+  vendedorId: number
+  origemComercial: string
   actorUserId: number
   /** NOVO — opcional */
   fornecedorId?: number | null
@@ -548,6 +552,7 @@ export async function salvarOrcamentoDB(params: SalvarOrcamentoParams): Promise<
         }
       }
 
+      await registrarComercial(tx, orcamentoId, params.origemComercial, params.vendedorId, params.actorUserId)
       return orcamentoId
     },
     {
@@ -556,8 +561,6 @@ export async function salvarOrcamentoDB(params: SalvarOrcamentoParams): Promise<
     }
   )
 
-  // Fora da transação: ligar ao lead nunca impede o orçamento de ser salvo.
-  await semDerrubar(`orçamento ${salvoId}`, () => ligarOrcamentoAoLead(salvoId))
   return salvoId
 }
 
@@ -765,6 +768,7 @@ export async function salvarRascunhoOrcamentoDB(params: SalvarRascunhoParams): P
         }
       }
 
+      await registrarComercial(tx, orcamentoId, params.origemComercial, params.vendedorId, params.actorUserId)
       return orcamentoId
     },
     {
@@ -773,7 +777,5 @@ export async function salvarRascunhoOrcamentoDB(params: SalvarRascunhoParams): P
     }
   )
 
-  // Fora da transação: ligar ao lead nunca impede o orçamento de ser salvo.
-  await semDerrubar(`orçamento ${salvoId}`, () => ligarOrcamentoAoLead(salvoId))
   return salvoId
 }

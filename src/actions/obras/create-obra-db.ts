@@ -98,6 +98,7 @@ export type PedidoCompraInput = {
 }
 
 export type CriarObraInput = {
+  vendedorId?: number
   origemComercial?: string
   orcamentoId: number
   titulo?: string | null
@@ -431,7 +432,7 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
       })
 
       try {
-        await fecharNoFunil(tx, obra.id, input.orcamentoId, input.origemComercial, input.actorUserId)
+        await fecharNoFunil(tx, obra.id, input.orcamentoId, input.origemComercial, input.actorUserId, input.vendedorId)
       } catch (erro) {
         if (erro instanceof OrigemInvalida) throw new ObraCreateError("PAYLOAD_INVALIDO", erro.message, "validate")
         throw erro

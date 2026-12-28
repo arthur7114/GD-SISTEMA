@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import { headers as nextHeaders } from "next/headers"
-import { prisma } from "@/lib/prisma"
 import { notFound, redirect } from "next/navigation"
 import ObrasPage from "@/app/obras/ObrasPage"
 import type { GetOrcamentoResult, ObraInfosVM } from "@/app/obras/lib/types"
@@ -354,7 +353,6 @@ export default async function ObraCreatePage({ params }: { params: Promise<{ orc
   return (
     <ObrasPage
       mode="new"
-      pedirOrigem={!(await prisma.orcamento.findUnique({ where: { id }, select: { lead_id: true } }))?.lead_id}
       orcamentoId={id}
       initial={initial}
       tiposObraOptions={tiposObraOptions}

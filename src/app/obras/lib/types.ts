@@ -253,6 +253,7 @@ export type PedidoCompraCreatePayload = {
 }
 
 export type CreateObraPayload = {
+  vendedorId?: number
   origemComercial?: string
   orcamentoId: number
   titulo?: string | null
