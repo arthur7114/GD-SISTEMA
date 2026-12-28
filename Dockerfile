@@ -1,97 +1,41 @@
-FROM node:20-bookworm-slim AS deps
+# syntax=docker/dockerfile:1
 
+# A ordem importa: o que muda pouco vem antes, para o servidor reaproveitar entre deploys.
+FROM node:24-bookworm-slim AS base
 WORKDIR /app
-
 ENV NEXT_TELEMETRY_DISABLED=1
-
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates openssl \
   && rm -rf /var/lib/apt/lists/*
 
+# Só refaz quando muda pacote ou schema. Nenhum ARG aqui: valor novo invalidaria a camada.
+FROM base AS deps
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY prisma ./prisma
+RUN npx prisma generate
 
 FROM deps AS builder
-
-WORKDIR /app
-
-ENV NEXT_TELEMETRY_DISABLED=1
-
-ARG DATABASE_URL
-ARG AUTH_SECRET
-ARG NEXTAUTH_URL
+# Estes dois vão para dentro do JavaScript do navegador. As demais variáveis o serviço entrega ao rodar.
 ARG NEXT_PUBLIC_ENDPOINT_GERAR_PDF
 ARG NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO
-ARG S3_ENDPOINT
-ARG S3_BUCKET
-ARG S3_REGION
-ARG S3_ACCESS_KEY_ID
-ARG S3_SECRET_ACCESS_KEY
-ARG RESEND_API_KEY
-ARG GIT_SHA
-
-ENV DATABASE_URL=$DATABASE_URL
-ENV AUTH_SECRET=$AUTH_SECRET
-ENV NEXTAUTH_URL=$NEXTAUTH_URL
-ENV NEXT_PUBLIC_ENDPOINT_GERAR_PDF=$NEXT_PUBLIC_ENDPOINT_GERAR_PDF
-ENV NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO=$NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO
-ENV S3_ENDPOINT=$S3_ENDPOINT
-ENV S3_BUCKET=$S3_BUCKET
-ENV S3_REGION=$S3_REGION
-ENV S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID
-ENV S3_SECRET_ACCESS_KEY=$S3_SECRET_ACCESS_KEY
-ENV RESEND_API_KEY=$RESEND_API_KEY
-ENV GIT_SHA=$GIT_SHA
-
+ENV NEXT_PUBLIC_ENDPOINT_GERAR_PDF=$NEXT_PUBLIC_ENDPOINT_GERAR_PDF \
+    NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO=$NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO \
+    NEXT_OUTPUT=standalone
+RUN test -n "$NEXT_PUBLIC_ENDPOINT_GERAR_PDF" && test -n "$NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO" \
+  || { echo "Faltam NEXT_PUBLIC_ENDPOINT_GERAR_PDF ou NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO no build"; exit 1; }
 COPY . .
+# Valores falsos: o Next carrega cada rota ao montar, e algumas bibliotecas exigem a variável preenchida.
+RUN --mount=type=cache,id=gd-next,target=/app/.next/cache \
+  DATABASE_URL=postgresql://build:build@127.0.0.1:1/build AUTH_SECRET=build RESEND_API_KEY=re_build \
+  S3_ENDPOINT=http://127.0.0.1:1 S3_BUCKET=build S3_REGION=us-east-1 S3_ACCESS_KEY_ID=build S3_SECRET_ACCESS_KEY=build \
+  npm run build
 
-RUN npx prisma generate && npm run build && npm prune --omit=dev
-
-FROM node:20-bookworm-slim AS runner
-
-WORKDIR /app
-
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-
-ARG DATABASE_URL
-ARG AUTH_SECRET
-ARG NEXTAUTH_URL
-ARG NEXT_PUBLIC_ENDPOINT_GERAR_PDF
-ARG NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO
-ARG S3_ENDPOINT
-ARG S3_BUCKET
-ARG S3_REGION
-ARG S3_ACCESS_KEY_ID
-ARG S3_SECRET_ACCESS_KEY
-ARG RESEND_API_KEY
-ARG GIT_SHA
-
-ENV DATABASE_URL=$DATABASE_URL
-ENV AUTH_SECRET=$AUTH_SECRET
-ENV NEXTAUTH_URL=$NEXTAUTH_URL
-ENV NEXT_PUBLIC_ENDPOINT_GERAR_PDF=$NEXT_PUBLIC_ENDPOINT_GERAR_PDF
-ENV NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO=$NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO
-ENV S3_ENDPOINT=$S3_ENDPOINT
-ENV S3_BUCKET=$S3_BUCKET
-ENV S3_REGION=$S3_REGION
-ENV S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID
-ENV S3_SECRET_ACCESS_KEY=$S3_SECRET_ACCESS_KEY
-ENV RESEND_API_KEY=$RESEND_API_KEY
-ENV GIT_SHA=$GIT_SHA
-
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates openssl \
-  && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
+FROM base AS runner
+# TZ: o servidor standalone não executa o next.config.ts, que é quem define o fuso no `next start`.
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 TZ=America/Sao_Paulo
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/prisma ./prisma
-
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 EXPOSE 3000
-
-CMD ["npm", "start"]
+CMD ["node", "server.js"]

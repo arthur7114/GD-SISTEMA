@@ -16,3 +16,13 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+lp
+.claude
+.impeccable
+.github
+README.md
+AGENTS.md
+Dockerfile
+.dockerignore
+nixpacks.toml
+deploy.sh
