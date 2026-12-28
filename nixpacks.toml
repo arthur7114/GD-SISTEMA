@@ -2,7 +2,7 @@
 providers = []
 
 [variables]
-NIXPACKS_NODE_VERSION = "20"
+NIXPACKS_NODE_VERSION = "24"
 NODE_ENV = "production"
 NPM_CONFIG_PRODUCTION = "false"
 CI = "true"
@@ -10,7 +10,7 @@ CI = "true"
 [phases.setup]
 nixPkgs = []
 cmds = [
-  "apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg openssl && mkdir -p /etc/apt/keyrings && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg && echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main' > /etc/apt/sources.list.d/nodesource.list && apt-get update && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/*",
+  "apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg openssl && mkdir -p /etc/apt/keyrings && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg && echo 'deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main' > /etc/apt/sources.list.d/nodesource.list && apt-get update && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/*",
   "node --version && npm --version"
 ]
 
