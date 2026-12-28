@@ -7,6 +7,7 @@ import { z } from "zod"
 export const TIPOS_EVENTO = [
   "CONVERSA_ABERTA",
   "ANUNCIO_CLICADO",
+  "FORMULARIO_ENVIADO",
   "DADOS_COLETADOS",
   "IA_PAUSADA",
   "ORCAMENTO_CRIADO",
@@ -30,11 +31,12 @@ export const ORIGENS_EVENTO = [
   "chatwoot",
   "avaliacao",
   "aviso",
+  "lp",
 ] as const
 export type OrigemEvento = (typeof ORIGENS_EVENTO)[number]
 
 /** Tipos que só o próprio GD grava; a API de integração recusa. */
-export const TIPOS_SO_DO_GD: readonly TipoEvento[] = ["ORCAMENTO_CRIADO", "OBRA_FECHADA"]
+export const TIPOS_SO_DO_GD: readonly TipoEvento[] = ["ORCAMENTO_CRIADO", "OBRA_FECHADA", "FORMULARIO_ENVIADO"]
 
 type StatusLead = "NOVO" | "EM_ATENDIMENTO" | "ORCAMENTO" | "GANHO" | "PERDIDO"
 
@@ -87,6 +89,7 @@ export const loteSchema = z.union([eventoSchema.transform((e) => [e]), z.array(e
 export const chaveDoGd = {
   orcamentoCriado: (orcamentoId: number) => `gd:orcamento:${orcamentoId}:criado`,
   obraFechada: (obraId: number) => `gd:obra:${obraId}:fechada`,
+  formulario: (eventId: string) => `lp:${eventId}`,
 }
 
 /** Janela em que um orçamento ainda pertence ao lead do mesmo cliente. */

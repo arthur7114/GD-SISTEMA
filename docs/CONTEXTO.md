@@ -32,6 +32,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Métrica que vale | conversas iniciadas (`messaging_conversation_started_7d`) | "Meta leads" não serve: mistura formulário, Messenger e chat |
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
+| Página de orçamento (**ainda fora do ar**) | servidor próprio, fora deste repo; o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. A primeira mensagem do n8n ainda não existe |
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
 | Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligados em 16/11/2026 a pedido do Edson; seguem parados, confirmado em 03/12/2026) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 
@@ -85,7 +86,7 @@ Regras comuns aos follow-ups ao cliente:
 | Orçamentos | `orcamento` com `lead_id` (desde 13/11; os anteriores a 29/10 não têm lead) | proposta pelo fluxo `kfu9NF0Ginghy4v1` → Apps Script |
 | Obras | obra, contrato, OS, financeiro | contrato pelo Apps Script; OS é PDF do próprio sistema |
 | Retiradas | `obra_fechamento`, `retirada`, `retirada_item`; tela `/retiradas`, só Admin | cada retirada vira uma conta a pagar (categoria Retirada de Lucro, `RET-<id>`). Retirada paga lançada direto em contas a pagar gera aviso e pode ser ligada às obras, sem mexer na conta nem no caixa. O "pode retirar" é o menor entre o lucro liberado e o dinheiro da GD: caixa menos o que as obras em andamento receberam e ainda não gastaram, menos as contas abertas fora delas, de qualquer vencimento (regra de 22/12/2026). A aba "Por mês" compara o lucro das obras concluídas com o que foi retirado; spec em `docs/SPEC-retirada-de-lucro.md` |
-| Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN`; o mesmo token lê `GET /api/Orcamentos/<id>` (Gerar contrato). O resto da API exige login |
+| Integrações | rotas em `src/app/api/integracoes/leads/` | todas exigem o token `LEADS_API_TOKEN`, menos o `POST` do formulário, que usa o `LP_API_TOKEN` da página e só grava; o mesmo `LEADS_API_TOKEN` lê `GET /api/Orcamentos/<id>` (Gerar contrato). O resto da API exige login |
 
 Código da retirada de lucro: cálculo em `src/lib/retiradas/calculo.ts`, leitura em `dados.ts`, escrita em `operacoes.ts`, ações em `src/actions/retiradas/`.
 
@@ -96,6 +97,7 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | Evento | Quem grava | Efeito |
 |---|---|---|
 | `ANUNCIO_CLICADO` | GD, na rota de anúncio | atribuição da campanha |
+| `FORMULARIO_ENVIADO` | GD, na rota do formulário da página | guarda o pedido em `dados`; não muda o status. `dados.qualificado`: cidade de foco e prazo de até 3 meses |
 | `CONVERSA_ABERTA` | IA | início do funil |
 | `CLIENTE_RESPONDEU` | IA | mede efeito dos lembretes |
 | `DADOS_COLETADOS` | IA | lead pronto para orçar; começa o relógio de 12 h |
@@ -109,7 +111,9 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | `PERDIDO` | quem marcar a perda (API de eventos) | status vira `PERDIDO`; `dados.motivo` = nome do motivo, `dados.detalhe` = texto livre |
 | `AVALIACAO_IA` | ainda sem emissor | previsto no desenho |
 
-`chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO` e `OBRA_FECHADA` só o GD grava.
+`chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO`, `OBRA_FECHADA` e `FORMULARIO_ENVIADO` só o GD grava.
+
+**Pedido da página e conversa:** o lead do formulário se liga à conversa pelo telefone, até 30 dias depois, ou pelo código "Pedido XXXX" da mensagem pronta, se a pessoa escrever de outro número. Se a conversa já tinha lead, o pedido passa para ele e o lead avulso sai. `GET /api/integracoes/leads/formulario?minutos=5&horas=24` lista quem pediu e não abriu conversa. Regras em `src/services/leads/formulario.ts`.
 
 ## Funil padrão
 
