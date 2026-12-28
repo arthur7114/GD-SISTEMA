@@ -70,5 +70,6 @@ export async function getReceitasFixas(tipoObra: string): Promise<ReceitaFixa[]>
   }
 }
 
-
-
+export function getCatalogoMateriais() {
+  return fetchJSON<MaterialRow[]>("/api/materiais", { cache: "no-store" })
+}

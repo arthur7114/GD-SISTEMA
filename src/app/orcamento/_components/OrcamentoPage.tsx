@@ -43,6 +43,7 @@ import {
     messageForOrcamentoFailure,
     parseExistente,
 } from "@/lib/orcamento/save-errors"
+import { manterPrecosNegociados, type ComparacaoMadeira } from "@/lib/orcamento/escolher-madeireira"
 import { sincronizarPrecosMadeira } from "@/lib/orcamento/madeira-price-sync"
 
 import ClienteModal from "@/components/modals/ClienteModal"
@@ -828,6 +829,9 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     // fornecedores (lista + seleção)
     const [fornecedores, setFornecedores] = useState<Fornecedor[]>([])
     const [fornecedorSel, setFornecedorSel] = useState<number | null>(null)
+    const madeireiras = fornecedores.filter(f => f.tipo?.toLowerCase().includes("madeira"))
+    const [automatico, setAutomatico] = useState(!isEdit)
+    const [comparacao, setComparacao] = useState<ComparacaoMadeira | null>(null)
     const fornecedorSelObj = useMemo(
         () => fornecedores.find(f => f.id === fornecedorSel) || null,
         [fornecedores, fornecedorSel]
@@ -913,7 +917,9 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     // só diz o resultado e não fica verde se sobrou linha sem preço.
     useEffect(() => {
         if (!fornecedorSel || catalogoMadeirasDe?.fornecedorId !== fornecedorSel) return
-        if (!materiais.madeiras.length) return
+        // O cálculo automático já usou a tabela da comparação. Uma resposta
+        // posterior serve para o seletor, sem mudar a cotação apresentada.
+        if (comparacao?.fornecedorId === fornecedorSel || !materiais.madeiras.length) return
 
         const { itens: atualizadas, atualizados, zerados, preservados } =
             sincronizarPrecosMadeira(materiais.madeiras, catalogoMadeirasDe.itens)
@@ -927,7 +933,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 const antes = materiais.madeiras.find(m => m.id === edit.id)
                 const depois = atualizadas.find(m => m.id === edit.id)
                 if (antes && depois && antes.preco !== depois.preco) {
-                    setEditData(d => ({ ...d, preco: depois.preco }))
+                    setEditData(d => d.precoManual ? d : { ...d, preco: depois.preco })
                 }
             }
 
@@ -1170,6 +1176,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         telhas: [],
     })
 
+    const temNegociacao = materiais.madeiras.some(m => m.precoManual)
+
     // Derivado da tabela, por linha: some sozinho quando alguém digita o preço.
     // Alimenta a faixa de cada tabela, o aviso da Etapa 3 e a confirmação do
     // "Gerar Proposta" (telha desmarcada não conta: não vai para a proposta).
@@ -1337,6 +1345,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         localStorage.removeItem("orcamento.clienteSnap")
         try { localStorage.removeItem("gd.fornecedorSelecionado") } catch { }
         setFornecedorSel(null)
+        setAutomatico(!isEdit)
+        setComparacao(null)
         setCityResetKey(k => k + 1)
         setObraResetKey(k => k + 1)
         setTipoObra(null)
@@ -1374,6 +1384,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
      *                         Cálculo (Etapa 2)
      * =================================================================== */
     const clearEtapa2 = () => {
+        setComparacao(null)
+        if (automatico) setFornecedorSel(null)
         setTipoObra(null)
         setObraResetKey(k => k + 1)
         setDim({
@@ -1388,11 +1400,22 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
         setMateriais({ madeiras: [], materiaisGerais: [], telhas: [] })
     }
 
+    // Não aplique uma resposta antiga se as medidas ou o orçamento mudarem
+    // durante a busca das tabelas. O botão continua focável enquanto aguarda.
+    const versaoCalculo = useRef(0)
+    useEffect(() => {
+        versaoCalculo.current++
+    }, [tipoObra, dim, corStain, form.cidade, fornecedorSel, automatico, obraResetKey])
+
     const calcular = async (): Promise<void> => {
+        const versao = versaoCalculo.current
         if (!tipoObra || loadingCalc) return
         setLoadingCalc(true)
         try {
-            let resultado: { madeira: MaterialCalculado[]; materiais: MaterialCalculado[]; telhas: MaterialCalculado[] }
+            const escolha = automatico
+                ? { madeireiras: madeireiras.map(f => f.id) }
+                : { fornecedorId: Number(fornecedorSel) }
+            let resultado: Awaited<ReturnType<typeof calcularMateriais>>
 
             if (isCobertaL) {
                 // Para coberta em L, respeita o texto escolhido no select (pode ser "Coberta em L - Linha na Parede 15" ou "Coberta em L com linha na parede")
@@ -1402,7 +1425,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     comprimentoMaior: dim.comprimentoMaior,
                     larguraMenor: dim.larguraMenor,
                     comprimentoMenor: dim.comprimentoMenor,
-                    fornecedorId: Number(fornecedorSel),
+                    ...escolha,
                     corStain: corStain,
                 })
             } else {
@@ -1410,10 +1433,14 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                     tipoObra,
                     dim.largura,
                     dim.comprimento,
-                    { fornecedorId: Number(fornecedorSel), corStain: corStain }
+                    { ...escolha, corStain }
                 )
             }
 
+            if (versao !== versaoCalculo.current) {
+                toast.info("Os dados mudaram durante o cálculo. Calcule novamente para atualizar os materiais.")
+                return
+            }
             const { madeira, materiais: mats, telhas } = resultado
 
             const mapRow = (r: MaterialCalculado, i: number): Material => ({
@@ -1428,7 +1455,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 fornecedorNome: r.fornecedorNome ?? null,
             })
 
-            const madeirasNew = madeira.map(mapRow)
+            const madeirasNew = manterPrecosNegociados(madeira.map(mapRow), materiais.madeiras)
             const materGNew = mats.map(mapRow)
             let telhasNew = telhas.map(mapRow)
 
@@ -1438,6 +1465,8 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 telhasNew.map((t: any) => ({ ...t, nome: t.nome, preco: t.preco }))
             ) as typeof telhasNew
 
+            setComparacao(resultado.comparacao)
+            if (resultado.comparacao) setFornecedorSel(resultado.comparacao.fornecedorId)
             setMateriais({ madeiras: madeirasNew, materiaisGerais: materGNew, telhas: telhasNew })
 
             const madeirasSubtotal = subtotalMadeiras(madeirasNew)
@@ -1478,6 +1507,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 toast.success("Cálculo concluído com sucesso!")
             }
         } catch (err: unknown) {
+            if (versao !== versaoCalculo.current) return
             const message = err instanceof Error ? err.message : "Erro inesperado no cálculo."
             toast.error(message)
             console.error(err)
@@ -1522,6 +1552,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
             return
         }
 
+        if (edit.cat === "madeiras" && editData.precoManual) {
+            setAutomatico(false)
+            setComparacao(null)
+        }
         const tamanho = toPos(editData.tamanho)
         const quantidade = toPos(editData.quantidade)
         const preco = toPos(editData.preco)
@@ -1729,7 +1763,12 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                 // o fornecedor é do rascunho deste orçamento (não uma preferência
                 // global): sem ele a faixa virava "Sem preço:" sem dizer onde
                 const fornecedorId = Number(d?.fornecedorId)
-                if (Number.isFinite(fornecedorId) && fornecedorId > 0) setFornecedorSel(fornecedorId)
+                if (Number.isFinite(fornecedorId) && fornecedorId > 0) {
+                    setFornecedorSel(fornecedorId)
+                    setAutomatico(false)
+                } else if (d.materiais?.madeiras?.length) {
+                    setAutomatico(false)
+                }
 
                 if (Number.isFinite(Number(d?.clienteId))) setClienteId(Number(d.clienteId))
                 if (d?.clienteSnap) setClienteSnap(d.clienteSnap)
@@ -1768,7 +1807,15 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
     const handleCalcular = () => {
         // o botão fica focável durante o cálculo (aria-disabled), então o guard é aqui
         if (loadingCalc) return
-        if (!fornecedorSel) {
+        if (edit && materiais[edit.cat].some(m => m.id === edit.id)) {
+            toast.warning("Salve a linha em edição antes de recalcular.")
+            return
+        }
+        if (automatico && !madeireiras.length) {
+            toast.error("Nenhuma madeireira disponível para comparar.")
+            return
+        }
+        if (!automatico && !fornecedorSel) {
             toast.error("Selecione um fornecedor antes de calcular.")
             scrollToField(FIELD_IDS.fornecedor)
             return
@@ -2138,7 +2185,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             size="sm"
                             className="h-8 min-w-[130px]"
                             onClick={abrirModalSalvarCopia}
-                            disabled={loadingSave || loadingPDF}
+                            disabled={loadingSave || loadingPDF || loadingCalc}
                             title="Cria um novo orçamento a partir deste"
                         >
                             <Copy className="h-4 w-4 mr-1" />
@@ -2150,7 +2197,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                         size="sm"
                         className="h-8 min-w-[150px] bg-bege text-marromEscuro hover:bg-bege/80"
                         onClick={isEdit ? showEditBlockedInfo : abrirModalSalvar}
-                        disabled={loadingSave || loadingPDF}
+                        disabled={loadingSave || loadingPDF || loadingCalc}
                         title={
                             isEdit
                                 ? "Edição temporariamente bloqueada. Use 'Salvar Cópia' para criar uma nova versão."
@@ -2385,16 +2432,21 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                     fornecedorSelObj?.nome
                                     || initialData?.fornecedorNome
                                     || (initialData as any)?.fornecedor?.nome
-                                    || "Selecione"
+                                    || (automatico ? "Menor custo" : "Selecione")
                                 }
                                 placeholder="Buscar fornecedor..."
                                 widthClass="w-full sm:w-56"
                                 buttonClassName={`h-9 rounded-md border border-input bg-white shrink-0 shadow-none font-normal hover:translate-y-0 hover:shadow-none transition-none active:scale-100 active:shadow-none focus-visible:translate-y-0 ${!fornecedorSel ? "text-muted-foreground hover:text-muted-foreground" : "text-foreground"}`}
-                                disabled={!fornecedores.length}
-                                items={fornecedores
-                                    .filter(f => f.tipo && f.tipo.toLowerCase().includes("madeira"))
-                                    .map(f => ({ value: String(f.id), label: f.nome }))}
-                                onSelect={(v) => setFornecedorSel(Number(v))}
+                                disabled={!fornecedores.length || loadingCalc}
+                                items={[
+                                    ...(!isEdit && !temNegociacao ? [{ value: "auto", label: "Menor custo ao calcular" }] : []),
+                                    ...madeireiras.map(f => ({ value: String(f.id), label: f.nome })),
+                                ]}
+                                onSelect={v => {
+                                    setComparacao(null)
+                                    setAutomatico(v === "auto")
+                                    if (v !== "auto") setFornecedorSel(Number(v))
+                                }}
                                 showEmptyOption={false}
                             />
                         </div>
@@ -2435,8 +2487,21 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             )}
                         </Button>
                     </div>
-
-
+                    {!isEdit && temNegociacao && (
+                        <p className="text-sm text-muted-foreground">
+                            Há preços negociados. O recálculo mantém a madeireira e os preços das peças com a mesma medida e função.
+                        </p>
+                    )}
+                    {automatico && (
+                        <p role="status" className="text-sm text-muted-foreground">
+                            {comparacao && fornecedorSelObj
+                                ? `No último cálculo, ${fornecedorSelObj.nome} ${comparacao.completas === 1
+                                    ? "foi a única com preço para todas as peças"
+                                    : `teve o menor custo entre ${comparacao.completas} madeireiras com a lista completa`}. Madeira sem frete por ${formatBR(comparacao.total)}.`
+                                : "Ao calcular, vamos escolher a madeireira de menor custo com preço para todas as peças, sem frete."}
+                            {" "}Para fixar uma madeireira, selecione o nome dela.
+                        </p>
+                    )}
 
                     {/* Tabelas por categoria */}
                     {(
@@ -2459,7 +2524,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                         buttonText="+ Adicionar"
                                         placeholder="Buscar item..."
                                         widthClass="w-40 sm:w-52"
-                                        disabled={cat === "madeiras" && !fornecedorSel}
+                                        disabled={loadingCalc || (cat === "madeiras" && !fornecedorSel)}
                                         showEmptyOption
                                         emptyLabel="(linha vazia)"
                                         items={(cat === "madeiras" ? catalogoMadeiras : catalogo[cat]).map(o => ({
@@ -2786,10 +2851,10 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                                                             </Button>
                                                         ) : (
                                                             <>
-                                                                <Button size="icon" variant="ghost" onClick={() => startEdit(cat, m)} aria-label={`Editar ${rotulo}`}>
+                                                                <Button size="icon" variant="ghost" disabled={loadingCalc} onClick={() => startEdit(cat, m)} aria-label={`Editar ${rotulo}`}>
                                                                     <Edit className="h-4 w-4" />
                                                                 </Button>
-                                                                <Button size="icon" variant="ghost" onClick={() => removeItem(cat, m.id)} aria-label={`Excluir ${rotulo}`}>
+                                                                <Button size="icon" variant="ghost" disabled={loadingCalc} onClick={() => removeItem(cat, m.id)} aria-label={`Excluir ${rotulo}`}>
                                                                     <Trash className="h-4 w-4 text-red-500" />
                                                                 </Button>
                                                             </>
@@ -3027,7 +3092,7 @@ export default function OrcamentoPage(props: OrcamentoPageProps) {
                             <Button
                                 className="bg-bege text-marromEscuro hover:bg-marromEscuro/90 min-w-[140px]"
                                 onClick={onClickGerarAgora}
-                                disabled={loadingPDF}
+                                disabled={loadingPDF || loadingCalc}
                             >
                                 {loadingPDF ? "Gerando…" : "Gerar Proposta"}
                             </Button>

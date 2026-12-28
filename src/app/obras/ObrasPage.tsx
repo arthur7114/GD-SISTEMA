@@ -1,5 +1,6 @@
 "use client"
 
+import { canEditCalendar } from "@/lib/access/modules"
 import { useSession } from "next-auth/react"
 
 import { useMemo, useState, useEffect, useRef } from "react"
@@ -578,6 +579,7 @@ export default function ObrasPage({
   const [isDeleting, setIsDeleting] = useState(false)
 
   const { data: session } = useSession()
+  const canEditAgenda = canEditCalendar(session?.user)
   const roles = (session?.user as any)?.roles ?? []
   const canDelete = roles.includes("ADMIN") || roles.includes("DEV")
 
@@ -1230,7 +1232,7 @@ export default function ObrasPage({
 
       if (obraId) {
         // Validation check for Agenda
-        if (!agendaValid && agendaSegments.length > 0) {
+        if (canEditAgenda && !agendaValid && agendaSegments.length > 0) {
           toast.error(agendaError || "Corrija os erros na agenda antes de salvar.")
           const agendaEl = document.getElementById('agenda')
           agendaEl?.scrollIntoView({ behavior: 'smooth' })
@@ -1306,7 +1308,7 @@ export default function ObrasPage({
         const currentAgendaSerialized = serializeAgendaSegments(effectiveAgendaSegments as any)
         const agendaChanged = currentAgendaSerialized !== initialAgendaSerialized
 
-        if (agendaChanged) {
+        if (canEditAgenda && agendaChanged) {
           const resAgenda = await saveAgendaSegments(obraId, agendaSegments)
           if (!resAgenda.success) {
             toast.error(`Obra salva, mas erro na agenda: ${resAgenda.error}`)
@@ -1762,7 +1764,7 @@ export default function ObrasPage({
           obraId={obraId || 0}
           agenda={agendaInit}
           equipes={equipesList}
-          isEditing={isEditing}
+          isEditing={isEditing && canEditAgenda}
           obraStatus={vm.status}
           onChange={(segments) => {
             setAgendaSegments(segments)

@@ -21,7 +21,7 @@ import {
   operationalListTableRowClass,
 } from "@/components/ui/operational-list-styles"
 import { cn } from "@/lib/utils"
-import { getEffectiveModules, type ModuleGroup, type RoleModuleMap } from "@/lib/access/modules"
+import { ADMIN_ROLE_NAMES, CALENDAR_EDIT_KEY, getEffectiveModules, normalizeRoleList, type ModuleGroup, type RoleModuleMap } from "@/lib/access/modules"
 
 type CatalogItem = { key: string; label: string; group: ModuleGroup }
 type RoleItem = { id: number; name: string; label: string; isAdmin: boolean; moduleKeys: string[] }
@@ -54,6 +54,7 @@ export default function AccessMatrix({ catalog, initialRoles, initialUsers }: Pr
     for (const role of editableRoles) next[role.name] = new Set(role.moduleKeys)
     return next
   })
+  const [users, setUsers] = useState(initialUsers)
   const [busy, setBusy] = useState(false)
 
   const roleGrantsMap = useMemo<RoleModuleMap>(() => {
@@ -92,8 +93,8 @@ export default function AccessMatrix({ catalog, initialRoles, initialUsers }: Pr
       <div className="flex items-start gap-2 rounded-2xl border border-[#e8e1d6] bg-[#fbf9f4] px-4 py-3 text-sm text-[#6f6556]">
         <Info className="mt-0.5 size-4 shrink-0 text-[#8a7d69]" />
         <p>
-          As alterações passam a valer para cada usuário no próximo login. ADMIN e DEV têm acesso
-          total e não aparecem aqui.
+          Os módulos e controles visíveis são atualizados no próximo login. A permissão para salvar
+          a agenda é verificada a cada alteração.
         </p>
       </div>
 
@@ -114,7 +115,14 @@ export default function AccessMatrix({ catalog, initialRoles, initialUsers }: Pr
         </TabsContent>
 
         <TabsContent value="usuario">
-          <UserOverrides modules={modules} users={initialUsers} roleGrantsMap={roleGrantsMap} />
+          <UserOverrides
+            modules={modules}
+            users={users}
+            roleGrantsMap={roleGrantsMap}
+            onSaved={(id, overrides) => setUsers((current) =>
+              current.map((user) => user.id === id ? { ...user, overrides } : user)
+            )}
+          />
         </TabsContent>
       </Tabs>
     </div>
@@ -162,6 +170,7 @@ function RoleMatrix({
                 <TableCell key={role.id} className="px-4 text-center">
                   <div className="flex items-center justify-center">
                     <Switch
+                      aria-label={`${role.label} — ${module.label}`}
                       checked={roleGrants[role.name]?.has(module.key) ?? false}
                       onCheckedChange={(value) => onToggle(role.name, module.key, !!value)}
                       disabled={busy}
@@ -181,7 +190,9 @@ function UserOverrides({
   modules,
   users,
   roleGrantsMap,
+  onSaved,
 }: {
+  onSaved: (id: number, overrides: Override[]) => void
   modules: CatalogItem[]
   users: UserItem[]
   roleGrantsMap: RoleModuleMap
@@ -198,6 +209,9 @@ function UserOverrides({
   }, [q, users])
 
   const selected = useMemo(() => users.find((u) => u.id === selectedId) ?? null, [users, selectedId])
+
+  const roles = normalizeRoleList(selected?.roles)
+  const acceptsOverrides = roles.length > 0 && !ADMIN_ROLE_NAMES.some((role) => roles.includes(role))
 
   // Acesso herdado dos papéis (sem overrides), para mostrar a base.
   const inherited = useMemo(() => {
@@ -234,6 +248,7 @@ function UserOverrides({
         body: JSON.stringify({ overrides }),
       })
       if (!response.ok) throw new Error()
+      onSaved(selected.id, overrides)
       toast.success("Exceções salvas.")
     } catch {
       toast.error("Falha ao salvar as exceções.")
@@ -243,11 +258,12 @@ function UserOverrides({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-      <section className={cn(operationalListShellClass, "flex flex-col gap-3 p-3")}>
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <section className={cn(operationalListShellClass, "flex min-w-0 flex-col gap-3 p-3")}>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#8a7d69]" />
           <Input
+            aria-label="Buscar usuário"
             placeholder="Buscar usuário"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -258,6 +274,7 @@ function UserOverrides({
           {filtered.map((user) => (
             <button
               key={user.id}
+              disabled={saving}
               onClick={() => selectUser(user)}
               className={cn(
                 "w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-[#f4efe4]",
@@ -274,7 +291,7 @@ function UserOverrides({
         </div>
       </section>
 
-      <section className={cn(operationalListShellClass, "p-4")}>
+      <section className={cn(operationalListShellClass, "min-w-0 p-4")}>
         {!selected ? (
           <div className="flex h-full min-h-[200px] items-center justify-center text-sm text-[#7b705f]">
             Selecione um usuário para ajustar exceções.
@@ -283,7 +300,7 @@ function UserOverrides({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-semibold text-[#2c201b]">{selected.name || selected.email}</p>
+                <p className="break-all font-semibold text-[#2c201b]">{selected.name || selected.email}</p>
                 <p className="text-xs text-[#7b705f]">
                   Papéis: {selected.roles.length ? selected.roles.join(", ") : "—"}
                 </p>
@@ -297,6 +314,34 @@ function UserOverrides({
                 Salvar exceções
               </Button>
             </div>
+
+            {acceptsOverrides && (
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-border p-4">
+                <div>
+                  <label htmlFor="calendar-edit" className="text-sm font-medium text-foreground">
+                    Permitir edição individual do calendário
+                  </label>
+                  <p id="calendar-edit-help" className="text-sm text-muted-foreground">
+                    {!effective.has("calendario")
+                      ? "Permita o acesso ao módulo Calendário para habilitar a edição."
+                      : roles.includes("GERENTE")
+                        ? "Já pode editar como gerente. A permissão individual mantém a edição se o papel mudar e o acesso ao calendário continuar."
+                        : "Permite criar, alterar e excluir períodos de obras sem liberar outros módulos."}
+                  </p>
+                </div>
+                <Switch
+                  id="calendar-edit"
+                  aria-describedby="calendar-edit-help"
+                  className="border-primary data-[state=checked]:bg-primary focus-visible:ring-ring"
+                  checked={choices[CALENDAR_EDIT_KEY] === "ALLOW"}
+                  disabled={saving || (!effective.has("calendario") && choices[CALENDAR_EDIT_KEY] !== "ALLOW")}
+                  onCheckedChange={(enabled) => setChoices((prev) => ({
+                    ...prev,
+                    [CALENDAR_EDIT_KEY]: enabled ? "ALLOW" : "INHERIT",
+                  }))}
+                />
+              </div>
+            )}
 
             <div className="overflow-x-auto rounded-xl border border-[#ece6db]">
               <Table className="w-full">
@@ -321,12 +366,13 @@ function UserOverrides({
                         </TableCell>
                         <TableCell className="px-4">
                           <Select
+                            disabled={saving}
                             value={choice}
                             onValueChange={(value) =>
                               setChoices((s) => ({ ...s, [module.key]: value as OverrideChoice }))
                             }
                           >
-                            <SelectTrigger className={cn(operationalListControlClass, "h-9 w-full")}>
+                            <SelectTrigger aria-label={`Exceção para ${module.label}`} className={cn(operationalListControlClass, "h-9 w-full")}>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

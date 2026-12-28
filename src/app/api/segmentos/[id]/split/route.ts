@@ -1,8 +1,7 @@
 // src/app/api/segmentos/[id]/split/route.ts
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { requireCalendarEditor } from "@/lib/access/calendar.server"
 import { fromDateOnlyDb, parseDateOnlyInput, subtractDaysFromDateOnly } from "@/lib/date-only"
 
 export const dynamic = "force-dynamic"
@@ -16,18 +15,8 @@ type Params = Promise<{ id: string }>
  */
 export async function POST(req: Request, { params }: { params: Params }) {
     try {
-        const session = await getServerSession(authOptions)
-        if (!session?.user) {
-            return NextResponse.json({ error: "Nao autenticado" }, { status: 401 })
-        }
-
-        const userRoles = (session.user as any)?.roles || []
-        const canEdit = userRoles.some((r: string) =>
-            ["ADMIN", "GERENTE"].includes(r.toUpperCase())
-        )
-        if (!canEdit) {
-            return NextResponse.json({ error: "Sem permissao" }, { status: 403 })
-        }
+        const permission = await requireCalendarEditor()
+        if (!permission.ok) return permission.response
 
         const { id: idStr } = await params
         const id = Number(idStr)
@@ -68,13 +57,15 @@ export async function POST(req: Request, { params }: { params: Params }) {
         const result = await prisma.$transaction(async (tx) => {
             const first = await tx.obraAgendaSegmento.update({
                 where: { id },
-                data: { fim: firstSegmentEnd },
+                data: { fim: firstSegmentEnd, updated_by: permission.userId },
                 include: { equipe: { select: { id: true, nome: true, cor: true } } },
             })
 
             const second = await tx.obraAgendaSegmento.create({
                 data: {
                     obra_id: existing.obra_id,
+                    created_by: permission.userId,
+                    updated_by: permission.userId,
                     equipe_id: existing.equipe_id,
                     inicio: splitDateObj,
                     fim: existing.fim,

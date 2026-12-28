@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 
 import {
     calcularContador,
+    calcularCentenas,
     indiceMes,
     mesDoIndice,
     mesesFaltando,
@@ -203,3 +204,14 @@ assert.equal(rotuloMesCurto("2030-12"), "dez/30")
 assert.deepEqual(situacaoRecorde(calcularContador(meses("2026-07", 2, 100_000), "2026-08"), "2026-08"), { tipo: "sem-recorde" })
 
 console.log("contador-milhao: ok")
+
+const centenas = calcularCentenas([
+    { mes: "2026-11", obras: 210 }, { mes: "2026-06", obras: 20 },
+    { mes: "2026-09", obras: 105 }, { mes: "2027-01", obras: 99 },
+], "2026-07", "2026-12")
+assert.deepEqual(centenas.marcos.map(m => m.meses), [3, 2, 1])
+assert.equal(centenas.recorde?.numero, 3)
+assert.deepEqual(centenas.proximo, { meta: 400, falta: 85, mesesAteAgora: 1 })
+assert.equal(situacaoRecorde(centenas, "2026-12").tipo, "empatar")
+assert.equal(calcularCentenas([], "2026-07", "2026-07").recorde, null)
+assert.equal(calcularCentenas([{ mes: "2026-07", obras: 100 }], "2026-07", "2026-07").proximo.falta, 100)

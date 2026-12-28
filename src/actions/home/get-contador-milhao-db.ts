@@ -6,6 +6,7 @@ import { EXCLUDED_FINANCIAL_GROUP_NAMES } from "@/lib/financial/fixed-category-t
 import { prisma } from "@/lib/prisma"
 import {
   calcularContador,
+  calcularCentenas,
   mesesFaltando,
   montarSerie,
   type ContadorMilhaoDTO,
@@ -107,7 +108,8 @@ export async function getContadorMilhaoDB(): Promise<ContadorMilhaoDTO> {
   const serie = completo ? montarSerie(HISTORICO_FATURAMENTO, sistema, INICIO_CADASTRO_COMPLETO) : sistema
   const mesAtual = getTodayDateOnly().slice(0, 7)
 
-  const somar = (campo: "lucro" | "receita_finalizadas" | "obras_finalizadas" | "obras") =>
+  const centenas = calcularCentenas(linhas, INICIO_CADASTRO_COMPLETO, mesAtual)
+  const somar = (campo: "lucro" | "receita_finalizadas" | "obras_finalizadas") =>
     Math.round(linhas.reduce((soma, linha) => soma + Number(linha[campo]) * 100, 0)) / 100
 
   return {
@@ -115,7 +117,8 @@ export async function getContadorMilhaoDB(): Promise<ContadorMilhaoDTO> {
     mesAtual,
     completo,
     historicoFaltando,
-    obrasNoSistema: somar("obras"),
+    obrasNoSistema: centenas.total,
+    centenas,
     lucroFinalizadas: {
       total: somar("lucro"),
       receita: somar("receita_finalizadas"),

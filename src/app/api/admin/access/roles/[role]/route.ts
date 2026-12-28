@@ -3,14 +3,11 @@
 // (têm acesso total por bypass no resolver).
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { canManageAccess } from "@/lib/access/manage.server"
 import { ADMIN_ROLE_NAMES, isKnownModuleKey } from "@/lib/access/modules"
 
 export async function PUT(req: Request, context: any) {
-  const session = await getServerSession(authOptions)
-  const can = session?.user?.roles?.some((r: string) => r === "ADMIN" || r === "DEV")
-  if (!can) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 })
+  if (!(await canManageAccess())) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 })
 
   const { role } = await context.params
   const roleName = String(role || "").toUpperCase()
@@ -25,8 +22,11 @@ export async function PUT(req: Request, context: any) {
   let moduleKeys: string[] = []
   try {
     const body = await req.json()
-    const raw: unknown[] = Array.isArray((body as any)?.moduleKeys) ? (body as any).moduleKeys : []
-    moduleKeys = [...new Set(raw.map((k) => String(k)))].filter(isKnownModuleKey)
+    // Descartar chaves inválidas poderia deixar a lista vazia, liberando todos os módulos.
+    if (!Array.isArray(body?.moduleKeys) || !body.moduleKeys.every(isKnownModuleKey)) {
+      return NextResponse.json({ error: "Lista de módulos inválida." }, { status: 400 })
+    }
+    moduleKeys = [...new Set<string>(body.moduleKeys)]
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
   }
