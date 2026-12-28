@@ -7,7 +7,7 @@ import type {
     BankOption,
     CategoryOption,
     CentroCustoOption,
-    FinancialSummary,
+    PayableSummary,
     PaginatedResponse,
     PayableListItem,
     SupplierOption,
@@ -70,7 +70,7 @@ export default async function ContasPagarPage({ searchParams }: PageProps) {
 
     const [listData, summary, banks, categories, centrosCusto, suppliers] = await Promise.all([
         ssrJSON<PaginatedResponse<PayableListItem>>(`/api/financeiro/payables?${initialQuery}`),
-        ssrJSON<FinancialSummary>(`/api/financeiro/payables/summary?${initialQuery}`),
+        ssrJSON<PayableSummary>(`/api/financeiro/payables/summary?${initialQuery}`),
         ssrJSON<BankOption[]>("/api/financeiro/bancos"),
         ssrJSON<CategoryOption[]>("/api/financeiro/categories?format=flat"),
         ssrJSON<CentroCustoOption[]>("/api/financeiro/centros-custo"),

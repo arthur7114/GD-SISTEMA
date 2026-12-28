@@ -1,3 +1,4 @@
+import { payableTotals } from "@/lib/financial/payable-totals"
 import { prisma } from "@/lib/prisma"
 import { StatusFinanceiro, Prisma } from "@prisma/client"
 
@@ -184,12 +185,15 @@ export async function getPayablesSummary(filters: Omit<GetPayablesOptions, "page
         })
     )
 
-    const [filterAggregate, filterCount, totalByDate, totalPending, overdue, dueToday, dueNext7, ...statusCountValues] = await prisma.$transaction([
-        prisma.contaPagar.aggregate({
-            where: filterWhere,
-            _sum: { valor_total: true, valor_pago: true },
-        }),
-        prisma.contaPagar.count({ where: filterWhere }),
+    const filteredByStatus = prisma.contaPagar.groupBy({
+        by: ["status"],
+        where: filterWhere,
+        _count: true,
+        _sum: { valor_total: true, valor_pago: true },
+    })
+
+    const [groups, totalByDate, totalPending, overdue, dueToday, dueNext7, ...statusCountValues] = await prisma.$transaction([
+        filteredByStatus,
         prisma.contaPagar.count({ where: countBaseWhere }),
         prisma.contaPagar.aggregate({
             where: baseWhere,
@@ -222,9 +226,16 @@ export async function getPayablesSummary(filters: Omit<GetPayablesOptions, "page
         { todos: totalByDate } as Record<"todos" | StatusFinanceiro, number>
     )
 
+    const totals = payableTotals(groups.map(group => ({
+        status: group.status,
+        valor_total: Number(group._sum.valor_total ?? 0),
+        valor_pago: Number(group._sum.valor_pago ?? 0),
+    })))
+
     return {
-        filterCount,
-        filterOpenAmount: sumOpenAmount(filterAggregate._sum.valor_total, filterAggregate._sum.valor_pago),
+        filterCount: groups.reduce((sum, group) => sum + group._count, 0),
+        filterTotalAmount: totals.total,
+        filterOpenAmount: totals.open,
         statusCounts,
         totalAmount: sumOpenAmount(totalPending._sum.valor_total, totalPending._sum.valor_pago),
         totalPending: totalPending._count,

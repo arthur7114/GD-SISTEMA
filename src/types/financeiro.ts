@@ -85,6 +85,10 @@ export interface ReceivableListItem {
 
 // ── Summary ──
 
+export interface PayableSummary extends FinancialSummary {
+    filterTotalAmount: number
+}
+
 export interface FinancialSummary {
     filterCount: number
     filterOpenAmount: number
