@@ -59,7 +59,7 @@ where b.data_criacao >= '2026-01-01' and o.largura * o.comprimento between 35 an
 ```
 
 - O vídeo, a página e o texto do anúncio dizem o mesmo número. Mudou um, muda os três.
-- "Mais de 110 obras" vale para 2026 (conferido em 28/12/2026). **O vídeo 3 fala "este ano": em janeiro de 2027 a frase fica errada.** Trocar a voz para "em 2026" antes de rodar. Em vídeo novo, dizer o ano, nunca "este ano".
+- "Mais de 110 obras" vale para 2026 (conferido em 28/12/2026). O vídeo 3 falava "este ano", que ficaria errado em janeiro; a voz foi trocada para "em 2026". Em vídeo novo, dizer o ano, nunca "este ano".
 - Depoimento só vira anúncio com autorização da pessoa. A do vídeo 2 estava pendente em 28/12/2026.
 
 ## A referência que ele aprovou
