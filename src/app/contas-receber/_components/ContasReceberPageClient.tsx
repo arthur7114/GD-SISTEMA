@@ -23,7 +23,7 @@ import { ListSummaryBar } from "@/components/financeiro/ListSummaryBar"
 import { SortableHeader } from "@/components/financeiro/SortableHeader"
 import { StatusTabs } from "@/components/financeiro/StatusTabs"
 import { canPay, FINANCIAL_STATUS_OPTIONS, formatCurrency, formatDateBR, isIdSearchTerm, remaining } from "@/lib/financeiro-utils"
-import { toDateOnlyValue } from "@/lib/date-only"
+import { formatLocalDateRangePtBr, toDateOnlyValue } from "@/lib/date-only"
 import type {
     BankOption,
     CategoryOption,
@@ -322,9 +322,7 @@ export default function ContasReceberPageClient({
         }
 
         if (dateRange?.from) {
-            const rangeLabel = dateRange.to
-                ? `${formatDateBR(dateRange.from)} - ${formatDateBR(dateRange.to)}`
-                : formatDateBR(dateRange.from)
+            const rangeLabel = formatLocalDateRangePtBr(dateRange.from, dateRange.to)
             chips.push({ key: "period", label: `Período: ${rangeLabel}` })
         }
 
