@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # A ordem importa: o que muda pouco vem antes, para o servidor reaproveitar entre deploys.
-FROM node:20-bookworm-slim AS base
+FROM node:24-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update \

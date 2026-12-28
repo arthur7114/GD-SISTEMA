@@ -8,6 +8,18 @@ const nextConfig: NextConfig = {
   // Ligado só no Dockerfile: leva para a imagem apenas o que o servidor usa.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
 
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ],
+    }]
+  },
+
   // async redirects() {
   //   return [
   //     { source: "/Orcamento", destination: "/orcamento", permanent: true },
