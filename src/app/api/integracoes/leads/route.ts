@@ -13,6 +13,7 @@ import {
   tokenValido,
   variantesTelefone,
 } from "@/services/leads/leads-captura"
+import { operacional } from "@/services/leads/triagem.mjs"
 import { codigoDoPedido } from "@/services/leads/formulario"
 import { absorverLeadDaEvolution, comTravaDoTelefone, leadDaEvolutionSemConversa } from "@/services/leads/leads-repo"
 
@@ -80,6 +81,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "payload inválido", detalhes: parsed.error.issues }, { status: 400 })
   }
   const input = parsed.data
+
+  const ignorado = operacional({ telefone: input.telefone, nome: input.nome, mensagem: input.mensagem })
+  if (ignorado) return NextResponse.json({ ignorado })
 
   const telefone = normalizarTelefone(input.telefone)
   if (!telefone) return NextResponse.json({ error: "telefone inválido" }, { status: 422 })
