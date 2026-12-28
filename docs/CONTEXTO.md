@@ -240,3 +240,12 @@ Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhido
 - **Avisos ao Édson** — `scripts/n8n/avisos-edson.mjs` prepara telefone original e link da conversa em resumos e urgências para o 8877. Preserva grupos por frente, limite diário e janela de 90 minutos. Sem disparo.
 - **Calendário** — Em Configurações → Acessos → Por usuário, calendario_editar é uma exceção ALLOW de user_module_access. Exige acesso ao módulo Calendário. ADMIN e GERENTE com acesso mantêm edição. O servidor revalida em cada alteração e a interface reflete o acesso no próximo login. GET /api/obras/[id]/segmentos inclui tipo, status e obraStatus para carregar a agenda sem buscar o financeiro.
 - **Orçamento e Home** — A comparação considera todas as peças de madeira, sem frete, em orçamentos novos. A Home administrativa conta obras por abertura desde o cadastro completo em julho de 2026. Acréscimos não geram novas obras. O recorde é o menor tempo em meses de calendário para cada grupo de 100.
+
+### Revisão do 3078 após o primeiro turno de 28/12
+
+- A triagem do webhook ignora grupos e atualizações de entrega para fins de cadastro. Fornecedores e parceiros identificados por etiquetas, sinais de logística ou conversa de locação confirmada (#2040) ficam com a equipe. O endpoint de leads também filtra grupos e mensagens operacionais. Para outros parceiros use a etiqueta fornecedor, parceiro, interno ou operacional.
+- Falha pública de saída gera nota privada por mensagem (Redis por 24 h). Conferir a entrega e usar o reenvio manual do Chatwoot somente se necessário. Erros de cadastro e evento geram nota privada com a execução. Nenhum reenvio automático.
+- Lembretes e follow-ups releem a conversa depois da pausa e evitam insistir após recusa, adiamento, falta de dinheiro ou atendimento paralelo. O resumo revalida as pendências da equipe e de fechamento no Chatwoot, separando falhas de leitura. Orçamentos vêm do GD.
+- A página de orçamento pede o nome de preferência, inclusive composto. Na mensagem de pedido ele tem prioridade sobre o perfil. Não substitui dados legais. Gerador em scripts/n8n/revisao-3078.mjs.
+
+- Avisos para Édson e Arthur no 5576. As seções GD exibem telefone sem link do Chatwoot em urgências, resumos e orçamentos pendentes. A iGreen mantém o link.
