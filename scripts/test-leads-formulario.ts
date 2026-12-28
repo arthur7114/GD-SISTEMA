@@ -45,6 +45,8 @@ for (const [campo, valor] of Object.entries({
 })) {
   assert.equal(formularioSchema.safeParse({ ...pedido, [campo]: valor }).success, false, campo)
 }
+// Rastro comprido é cortado, não derruba o pedido.
+assert.equal(formularioSchema.parse({ ...pedido, fbclid: "x".repeat(5000) }).fbclid?.length, 500)
 // Campo que a página não manda não entra; qualificado vem daqui.
 const extra = dadosDoPedido(formularioSchema.parse({ ...pedido, cidade: "Sobral", qualificado: true, admin: 1 }))
 assert.equal(extra.qualificado, false)

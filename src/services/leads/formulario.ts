@@ -24,14 +24,13 @@ export function codigoDoPedido(mensagem: string | null | undefined): string | nu
   return CODIGO_NA_MENSAGEM.exec(String(mensagem ?? ""))?.[1] ?? null
 }
 
+// Rastro do anúncio é cortado, nunca recusado: não vale perder o pedido por ele.
 const rastro = (max: number) =>
   z
     .string()
-    .trim()
-    .max(2000)
     .optional()
     .nullable()
-    .transform((v) => (v ? v.slice(0, max) : undefined))
+    .transform((v) => v?.trim().slice(0, max) || undefined)
 
 const medida = z.number().min(0.5).max(50)
 
