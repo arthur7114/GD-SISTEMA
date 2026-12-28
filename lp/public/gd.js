@@ -24,11 +24,11 @@ const campos = {
   tipo: () => `<fieldset data-c="tipo"><legend>O que você quer cobrir?</legend>${opcoes('tipo', GD.tipos.map(t => [t, t]))}</fieldset>`,
   cidade: () => `<div data-c="cidade"><label class="t" for="cidade">Em qual cidade?</label><select id="cidade" name="cidade"><option value="">Escolha</option>${GD.cidades.map(c => `<option>${c}</option>`).join('')}</select></div>`,
   prazo: () => `<fieldset data-c="prazo"><legend>Quando você quer fazer?</legend>${opcoes('prazo', GD.prazos)}</fieldset>`,
-  contato: () => `<div class="dois"><div data-c="nome"><label class="t" for="nome">Seu nome</label><input type="text" id="nome" name="nome" autocomplete="name" maxlength="80"></div><div data-c="fone"><label class="t" for="fone">Seu WhatsApp</label><input type="tel" id="fone" name="fone" autocomplete="tel-national" inputmode="numeric" placeholder="(85) 99999-9999"></div></div>`,
+  contato: () => `<div class="dois"><div data-c="nome"><label class="t" for="nome">Como você gostaria de ser chamado?</label><input type="text" id="nome" name="nome" autocomplete="nickname" maxlength="80"></div><div data-c="fone"><label class="t" for="fone">Seu WhatsApp</label><input type="tel" id="fone" name="fone" autocomplete="tel-national" inputmode="numeric" placeholder="(85) 99999-9999"></div></div>`,
 };
 const erros = {
   tipo: 'Escolha uma opção.', cidade: 'Escolha a cidade da obra.',
-  outra: 'Escreva o nome da cidade.', prazo: 'Escolha um prazo.', nome: 'Escreva seu nome.', fone: 'Confira o celular com DDD, por exemplo (85) 99999-9999.',
+  outra: 'Escreva o nome da cidade.', prazo: 'Escolha um prazo.', nome: 'Diga como você gostaria de ser chamado.', fone: 'Confira o celular com DDD, por exemplo (85) 99999-9999.',
 };
 // Aceita número colado com +55 ou com 0 na frente. 55 também é DDD: só sai quando sobram dígitos.
 const digitos = v => { let d = v.replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d.replace(/^0+/, '').slice(0, 11); };
