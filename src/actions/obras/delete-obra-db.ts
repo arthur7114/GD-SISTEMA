@@ -1,5 +1,6 @@
 "use server"
 
+import { cancelarNoFunil } from "@/services/leads/lead-eventos-repo"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { getServerSession } from "next-auth"
@@ -27,7 +28,7 @@ export async function deleteObraDB(id: number) {
         await prisma.$transaction(async (tx) => {
             const obra = await tx.obras.findUnique({
                 where: { id },
-                select: { id: true, titulo: true, cliente_id: true, status: true, valor_obra: true },
+                select: { orcamento_id: true, id: true, titulo: true, cliente_id: true, status: true, valor_obra: true },
             })
             if (!obra) throw new Error("Obra não encontrada")
 
@@ -90,6 +91,7 @@ export async function deleteObraDB(id: number) {
 
             // O restante (pedidos, imagens, segmentos, documentos, OS, snapshot) cai por Cascade
             await tx.obras.delete({ where: { id } })
+            if (obra.orcamento_id) await cancelarNoFunil(tx, id, obra.orcamento_id, Number(session?.user?.id))
 
             await tx.auditLog.create({
                 data: {

@@ -1,7 +1,8 @@
-import { Prisma } from "@prisma/client"
+import { Prisma, LeadOrigem } from "@prisma/client"
 
+import { sugestaoPerda } from "./comercial"
 import prisma from "@/lib/prisma"
-import { variantesTelefone } from "@/services/leads/leads-captura"
+import { variantesTelefone, chaveTelefone } from "@/services/leads/leads-captura"
 import {
   chaveDoGd,
   JANELA_ORCAMENTO_DIAS,
@@ -49,7 +50,7 @@ export async function gravarEvento(tx: Tx, e: NovoEvento): Promise<boolean> {
   if (novo) {
     await tx.lead.update({
       where: { id: e.lead_id },
-      data: { status: novo, ...(novo === "PERDIDO" ? await dadosDaPerda(tx, e) : {}) },
+      data: { status: novo, ...(novo === "PERDIDO" ? await dadosDaPerda(tx, e) : { perdido_em: null, motivo_perda_id: null, motivo_perda_detalhe: null }) },
     })
   }
   return true
@@ -82,23 +83,47 @@ export async function registrarEventoDeIntegracao(e: EventoInput): Promise<Resul
     ? await prisma.lead.findUnique({ where: { id: e.lead_id }, select: { id: true } })
     : await prisma.lead.findUnique({ where: { chatwoot_conversation_id: e.conversation_id! }, select: { id: true } })
   if (!lead) return { ok: false, erro: "lead não encontrado" }
+  if (e.conversation_id && e.lead_id && !await prisma.lead.count({ where: { id: lead.id, chatwoot_conversation_id: e.conversation_id } })) {
+    return { ok: false, erro: "lead não encontrado" }
+  }
 
   if (e.orcamento_id) {
     const orc = await prisma.orcamento.findUnique({ where: { id: e.orcamento_id }, select: { lead_id: true } })
-    if (!orc || (orc.lead_id !== null && orc.lead_id !== lead.id)) return { ok: false, erro: "orçamento não é deste lead" }
+    if (!orc || orc.lead_id !== lead.id) return { ok: false, erro: "orçamento não é deste lead" }
   }
 
-  const gravado = await prisma.$transaction((tx) =>
-    gravarEvento(tx, {
-      lead_id: lead.id,
-      tipo: e.tipo,
-      origem: e.origem,
-      ocorrido_em: e.ocorrido_em ?? new Date(),
-      chave_externa: e.chave_externa,
-      orcamento_id: e.orcamento_id,
-      dados: e.dados,
-    })
-  )
+  const gravado = await prisma.$transaction(async tx => {
+    const lead_id = lead.id
+    await tx.$queryRaw`SELECT id FROM lead WHERE id = ${lead_id} FOR UPDATE`
+    const ocorrido_em = e.ocorrido_em ?? new Date()
+    const dados = { ...e.dados }
+    let tipo = e.tipo
+    let orcamento_id = e.orcamento_id
+    if (tipo === "PROPOSTA_ENVIADA") {
+      const local = new Date(+ocorrido_em - 10800000)
+      const opcoes = await tx.orcamento.findMany({
+        where: { lead_id, excluido: false, status: "ABERTO", ...(orcamento_id ? { id: orcamento_id } : {
+          data_criacao: { lte: local, gte: new Date(+local - 14 * 86400000) },
+        }) }, take: 2, select: { id: true },
+      })
+      if (opcoes.length === 1 && (orcamento_id || dados.pdf_confirmado === true)) {
+        orcamento_id = opcoes[0].id
+        dados.revisao = 1 + await tx.lead_evento.count({ where: { lead_id, orcamento_id, tipo } })
+      } else {
+        tipo = "PROPOSTA_PENDENTE"
+        orcamento_id = undefined
+      }
+    }
+    const ok = await gravarEvento(tx, { lead_id, tipo, origem: e.origem, ocorrido_em,
+      chave_externa: e.chave_externa, orcamento_id, dados })
+    if (ok && tipo === "FOLLOWUP_PULADO" && dados.decisao === "pular") {
+      const motivo = sugestaoPerda(dados.razao)
+      if (motivo) await gravarEvento(tx, { lead_id, tipo: "SUGESTAO_PERDA", origem: "gd",
+        ocorrido_em, dados: { motivo, detalhe: dados.razao },
+        chave_externa: `sugestao:${lead_id}:${+ocorrido_em}` })
+    }
+    return ok
+  })
   return { ok: true, lead_id: lead.id, gravado }
 }
 
@@ -111,7 +136,7 @@ function horaSpParaUtc(d: Date | null): Date {
 }
 
 /**
- * Lead do orçamento: o mais recente do mesmo cliente ou do mesmo telefone,
+ * Lead do orçamento: apenas um candidato do mesmo cliente ou do mesmo telefone,
  * aberto nos 180 dias antes do orçamento (com 1 dia de folga para depois).
  */
 async function leadDoOrcamento(tx: Tx, orcamento: { cliente_id: number; criado_em: Date }) {
@@ -122,14 +147,16 @@ async function leadDoOrcamento(tx: Tx, orcamento: { cliente_id: number; criado_e
   const telefones = variantesTelefone(cliente?.telefone_e164)
   const desde = new Date(orcamento.criado_em.getTime() - JANELA_ORCAMENTO_DIAS * 24 * 60 * 60 * 1000)
 
-  return tx.lead.findFirst({
+  const candidatos = await tx.lead.findMany({
     where: {
       OR: [{ cliente_id: orcamento.cliente_id }, ...(telefones.length ? [{ telefone: { in: telefones } }] : [])],
       primeiro_contato_em: { gte: desde, lte: new Date(orcamento.criado_em.getTime() + 24 * 60 * 60 * 1000) },
     },
-    orderBy: { primeiro_contato_em: "desc" },
+    take: 2,
     select: { id: true, cliente_id: true },
   })
+  const [unico] = candidatos
+  return candidatos.length === 1 && (!unico.cliente_id || unico.cliente_id === orcamento.cliente_id) ? unico : null
 }
 
 /**
@@ -137,7 +164,11 @@ async function leadDoOrcamento(tx: Tx, orcamento: { cliente_id: number; criado_e
  * orçamento foi salvo: se falhar, o orçamento continua salvo.
  */
 export async function ligarOrcamentoAoLead(orcamentoId: number): Promise<number | null> {
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(tx => vincular(tx, orcamentoId))
+}
+
+async function vincular(tx: Tx, orcamentoId: number): Promise<number | null> {
+    await tx.$queryRaw`SELECT id FROM orcamento WHERE id = ${orcamentoId} FOR UPDATE`
     const orc = await tx.orcamento.findUnique({
       where: { id: orcamentoId },
       select: { cliente_id: true, lead_id: true, data_criacao: true },
@@ -163,30 +194,55 @@ export async function ligarOrcamentoAoLead(orcamentoId: number): Promise<number 
       orcamento_id: orcamentoId,
     })
     return leadId
-  })
 }
 
-/** Obra lançada: orçamento vira GANHO e o lead recebe OBRA_FECHADA. */
-export async function registrarObraFechada(obraId: number, orcamentoId: number): Promise<number | null> {
-  await prisma.orcamento.updateMany({
-    where: { id: orcamentoId, status: { not: "GANHO" } },
-    data: { status: "GANHO" },
-  })
-
-  const leadId = await ligarOrcamentoAoLead(orcamentoId)
-  if (!leadId) return null
-
-  await prisma.$transaction((tx) =>
-    gravarEvento(tx, {
-      lead_id: leadId,
-      tipo: "OBRA_FECHADA",
-      origem: "gd",
-      ocorrido_em: new Date(),
-      chave_externa: chaveDoGd.obraFechada(obraId),
-      orcamento_id: orcamentoId,
-    })
-  )
+/** O fechamento e o histórico são parte da mesma transação que cria a obra. */
+export async function fecharNoFunil(tx: Tx, obraId: number, orcamentoId: number, origem?: string, usuario_id?: number) {
+  const o = await tx.orcamento.findUniqueOrThrow({ where: { id: orcamentoId },
+    select: { lead_id: true, cliente_id: true, data_criacao: true, cliente: { select: { telefone_e164: true, nome: true } } } })
+  let leadId = o.lead_id
+  if (!leadId) {
+    if (!origem || !Object.values(LeadOrigem).some(v => v === origem && v !== "NAO_INFORMADA")) {
+      throw new OrigemInvalida("Informe a origem comercial da obra.")
+    }
+    const telefone = chaveTelefone(o.cliente.telefone_e164)
+    if (!telefone) throw new OrigemInvalida("Confira o telefone do cliente antes de lançar a obra.")
+    const criado = horaSpParaUtc(o.data_criacao)
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${"lead:" + telefone}))::text`
+    const candidato = await leadDoOrcamento(tx, { cliente_id: o.cliente_id, criado_em: criado })
+    if (candidato) {
+      leadId = candidato.id
+      await tx.lead.updateMany({ where: { id: leadId, origem: "NAO_INFORMADA", meta_ad_id: null }, data: { origem: origem as LeadOrigem } })
+    } else {
+      const outros = await tx.lead.count({ where: { telefone: { in: variantesTelefone(telefone) }, primeiro_contato_em: { gte: new Date(criado.getTime() - JANELA_ORCAMENTO_DIAS * 86400000) } } })
+      if (outros) throw new OrigemInvalida("Há outro atendimento nesse telefone. Confira o vínculo no Comercial.")
+      leadId = (await tx.lead.create({ data: { telefone, nome: o.cliente.nome, cliente_id: o.cliente_id, origem: origem as LeadOrigem, primeiro_contato_em: criado } })).id
+    }
+    await tx.orcamento.update({ where: { id: orcamentoId, lead_id: null }, data: { lead_id: leadId } })
+  }
+  await vincular(tx, orcamentoId)
+  await tx.orcamento.update({ where: { id: orcamentoId }, data: { status: "GANHO", perdido_em: null, motivo_perda_id: null, motivo_perda_detalhe: null } })
+  await gravarEvento(tx, { lead_id: leadId, tipo: "OBRA_FECHADA", origem: "gd", ocorrido_em: new Date(),
+    chave_externa: chaveDoGd.obraFechada(obraId), orcamento_id: orcamentoId, dados: { obra_id: obraId, usuario_id } })
   return leadId
+}
+
+export class OrigemInvalida extends Error {}
+
+export async function registrarObraFechada(obraId: number, orcamentoId: number) {
+  return prisma.$transaction(tx => fecharNoFunil(tx, obraId, orcamentoId))
+}
+
+export async function cancelarNoFunil(tx: Tx, obraId: number, orcamentoId: number, usuario_id: number) {
+  const o = await tx.orcamento.update({ where: { id: orcamentoId },
+    data: { status: "ABERTO", lancado_obra: false, lancado_obra_em: null }, select: { lead_id: true } })
+  if (!o.lead_id) return
+  const lead_id = o.lead_id
+  await tx.$queryRaw`SELECT id FROM lead WHERE id = ${lead_id} FOR UPDATE`
+  await gravarEvento(tx, { lead_id, orcamento_id: orcamentoId, tipo: "OBRA_CANCELADA", origem: "gd",
+    ocorrido_em: new Date(), chave_externa: `gd:obra:${obraId}:cancelada`, dados: { obra_id: obraId, usuario_id } })
+  const ativa = await tx.orcamento.count({ where: { lead_id, obra: { isNot: null } } })
+  await tx.lead.update({ where: { id: lead_id }, data: { status: ativa ? "GANHO" : "ORCAMENTO" } })
 }
 
 /** Para chamar depois de salvar: registra o erro e nunca derruba quem chamou. */

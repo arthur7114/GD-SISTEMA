@@ -1,4 +1,5 @@
 // Compartilhada pelo endpoint do GD e pelo nó de entrada do 3078.
+/** @param {{ telefone?: unknown, nome?: unknown, mensagem?: unknown, etiquetas?: string[] }} entrada */
 export function operacional({ telefone, nome, mensagem, etiquetas = [] }) {
   const normal = valor => String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
   if (/@(g\.us|broadcast|newsletter)$/i.test(String(telefone))) return 'grupo'

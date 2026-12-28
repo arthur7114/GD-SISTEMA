@@ -93,6 +93,15 @@ export function proximoFollowup(status: string, eventos: EventoLinha[], agora: D
     return null
   }
 
+  // Uma importação, intervenção ou nova versão do orçamento nunca inicia cobrança.
+  const interrupcao = ultimo(eventos, (e) => [
+    "RECUPERADO", "REATIVADO", "PERDIDO", "VISITA_AGENDADA", "AGUARDANDO_FECHAMENTO",
+    "OBRA_CANCELADA", "PROPOSTA_PENDENTE", "ORCAMENTO_CRIADO", "CONTRATO_ASSINADO",
+    "ENTRADA_RECEBIDA", "CONTRATO_ENVIADO", "PROXIMA_ACAO",
+  ].includes(e.tipo))
+  if (interrupcao && interrupcao.ocorrido_em >= desde) return null
+  if (!proposta && status === "ORCAMENTO") return null
+
   const regra = REGRAS[motivo]
   if (agora.getTime() - desde.getTime() > regra.maxDias * 24 * H) return null
 

@@ -55,9 +55,12 @@ assert.equal(proximoFollowup("EM_ATENDIMENTO", [ev("IA_PAUSADA", 20)], agora), n
 assert.equal(proximoFollowup("ORCAMENTO", [ev("IA_PAUSADA", 200), ev("PROPOSTA_ENVIADA", 50)], agora)?.motivo, "fechamento")
 // Vez da equipe: dados coletados e sem orçamento.
 assert.equal(proximoFollowup("EM_ATENDIMENTO", [ev("DADOS_COLETADOS", 30), ev("IA_PAUSADA", 30, { motivo: "dados_coletados" })], agora), null)
-// Com orçamento depois dos dados (mandado à mão, sem a macro): volta a ser do cliente.
+// Orçamento criado não comprova envio.
 f = proximoFollowup("ORCAMENTO", [ev("DADOS_COLETADOS", 80), ev("IA_PAUSADA", 80), ev("ORCAMENTO_CRIADO", 60)], agora)
-assert.equal(f?.motivo, "equipe")
+assert.equal(f, null)
+for (const tipo of ["RECUPERADO", "REATIVADO", "VISITA_AGENDADA", "ORCAMENTO_CRIADO", "PROPOSTA_PENDENTE"]) {
+  assert.equal(proximoFollowup("ORCAMENTO", [ev("PROPOSTA_ENVIADA", 80), ev(tipo, 60)], agora), null)
+}
 // Pausa com mais de 15 dias: nada. Sem proposta nem pausa: nada (é o follow-up das medidas).
 assert.equal(proximoFollowup("EM_ATENDIMENTO", [ev("IA_PAUSADA", 24 * 16)], agora), null)
 assert.equal(proximoFollowup("NOVO", [ev("CONVERSA_ABERTA", 100)], agora), null)

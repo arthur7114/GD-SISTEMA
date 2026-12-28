@@ -4,7 +4,25 @@ import { z } from "zod"
 // linha na hora em que acontece; o status do lead é só o resumo.
 // Desenho em docs/arquitetura/README.md.
 
+const internos = [
+  "VISITA_AGENDADA",
+  "AGUARDANDO_CLIENTE",
+  "AGUARDANDO_FECHAMENTO",
+  "REATIVADO",
+  "OBRA_CANCELADA",
+  "ATENDIMENTO_INICIADO",
+  "PROXIMA_ACAO",
+  "ORIGEM_CORRIGIDA",
+  "CONTRATO_ENVIADO",
+  "CONTRATO_ASSINADO",
+  "ENTRADA_RECEBIDA",
+  "SUGESTAO_PERDA",
+  "RECUPERADO",
+] as const
+
 export const TIPOS_EVENTO = [
+  ...internos,
+  "PROPOSTA_PENDENTE",
   "CONVERSA_ABERTA",
   "ANUNCIO_CLICADO",
   "FORMULARIO_ENVIADO",
@@ -36,7 +54,7 @@ export const ORIGENS_EVENTO = [
 export type OrigemEvento = (typeof ORIGENS_EVENTO)[number]
 
 /** Tipos que só o próprio GD grava; a API de integração recusa. */
-export const TIPOS_SO_DO_GD: readonly TipoEvento[] = ["ORCAMENTO_CRIADO", "OBRA_FECHADA", "FORMULARIO_ENVIADO"]
+export const TIPOS_SO_DO_GD: readonly TipoEvento[] = [...internos, "PERDIDO", "ORCAMENTO_CRIADO", "OBRA_FECHADA", "FORMULARIO_ENVIADO"]
 
 type StatusLead = "NOVO" | "EM_ATENDIMENTO" | "ORCAMENTO" | "GANHO" | "PERDIDO"
 

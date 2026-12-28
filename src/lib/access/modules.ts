@@ -21,7 +21,7 @@ export const ADMIN_ROLE_NAMES = ["ADMIN", "DEV"] as const
 
 export const MODULE_CATALOG: ModuleDefinition[] = [
   { key: "home", label: "Home", pathRoots: ["/"], group: "operacional" },
-  { key: "orcamento", label: "Orçamentos", pathRoots: ["/orcamento"], group: "operacional" },
+  { key: "orcamento", label: "Orçamentos", pathRoots: ["/orcamento", "/comercial"], group: "operacional" },
   { key: "clientes", label: "Clientes", pathRoots: ["/clientes"], group: "operacional" },
   { key: "obras", label: "Obras", pathRoots: ["/obras"], group: "operacional" },
   { key: "calendario", label: "Calendário", pathRoots: ["/calendario"], group: "operacional" },

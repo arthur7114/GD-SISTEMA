@@ -9,7 +9,7 @@ import { syncObraReceivables } from "@/actions/financeiro/receivables/sync-obra-
 import { syncObraPayables } from "@/actions/financeiro/payables/sync-obra-payables"
 import { notifyContaPagarCriadaById, notifyContaReceberCriadaById } from "@/lib/email/notifications"
 import { syncFixedFinancialCategoryTaxonomy } from "@/actions/financeiro/categories/sync-fixed-taxonomy"
-import { registrarObraFechada, semDerrubar } from "@/services/leads/lead-eventos-repo"
+import { fecharNoFunil, OrigemInvalida } from "@/services/leads/lead-eventos-repo"
 
 export type ObraCreateErrorCode =
   | "PAYLOAD_INVALIDO"
@@ -98,6 +98,7 @@ export type PedidoCompraInput = {
 }
 
 export type CriarObraInput = {
+  origemComercial?: string
   orcamentoId: number
   titulo?: string | null
   endereco_obra: string
@@ -429,6 +430,12 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
         data: { lancado_obra: true, lancado_obra_em: new Date(), updatedBy: { connect: { id: input.actorUserId } } },
       })
 
+      try {
+        await fecharNoFunil(tx, obra.id, input.orcamentoId, input.origemComercial, input.actorUserId)
+      } catch (erro) {
+        if (erro instanceof OrigemInvalida) throw new ObraCreateError("PAYLOAD_INVALIDO", erro.message, "validate")
+        throw erro
+      }
       createdReceivableIds = await syncObraReceivables(tx, obra.id, input.actorUserId)
       createdPayableIds = await syncObraPayables(tx, obra.id, input.actorUserId)
 
@@ -446,9 +453,6 @@ export async function criarObraComHeadPedidoCompra(input: CriarObraInput): Promi
   // Notifica as contas auto-geradas após o commit (fire-and-forget).
   for (const id of createdReceivableIds) await notifyContaReceberCriadaById(id)
   for (const id of createdPayableIds) await notifyContaPagarCriadaById(id)
-
-  // Orçamento vira GANHO e o lead recebe OBRA_FECHADA; falha aqui não desfaz a obra.
-  await semDerrubar(`obra ${result.obraId}`, () => registrarObraFechada(result.obraId, result.orcamentoId))
 
   return result
 }
