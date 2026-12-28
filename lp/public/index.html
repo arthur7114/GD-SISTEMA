@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coberta de madeira na medida da sua casa | Grand Design</title>
+<meta name="description" content="Coloque a largura e o comprimento e veja a faixa de preço da sua coberta de madeira em Fortaleza e região.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript><link rel="stylesheet" href="base.css">
+<style>
+.hero{position:relative;background:var(--ink);color:#fff}
+.fotos{display:grid;grid-template-columns:1.1fr 1.5fr 1fr;gap:6px;height:min(86svh,760px)}
+.fotos img{width:100%;height:100%;object-fit:cover}
+.hero .logo{position:absolute;top:16px;left:max(16px,calc(50% - 580px));background:#fff;border-radius:12px;padding:8px 12px}.logo img{height:58px;width:auto}
+.hero .tx{position:absolute;inset:auto 0 0;padding-block:160px 40px;background:linear-gradient(transparent,rgba(30,20,16,.55) 34%,rgba(30,20,16,.92))}
+.hero h1{max-width:18ch}.hero h1 span,.hero p span{display:inline-block}.hero p{margin-block:14px 22px;max-width:44ch}
+.med{background:var(--creme)}
+.med .w{display:grid;grid-template-columns:1.35fr 1fr;gap:clamp(20px,4vw,56px);align-items:center;padding-block:clamp(36px,5vw,72px)}
+#cob{width:100%;aspect-ratio:1/.86;display:block}
+.num{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;padding-block:16px;border-bottom:1px solid #e2d5b8}
+.num label{font-weight:600}
+.pm{display:flex;align-items:center;gap:6px}
+.pm button{width:52px;height:52px;border-radius:50%;border:1px solid var(--campo);background:#fff;color:var(--ink);font:500 var(--t-titulo)/1 var(--letra);cursor:pointer}
+.pm button:hover{background:var(--areia)}.pm button:disabled{opacity:.35;cursor:default}
+.pm output{min-width:3.6em;text-align:center;font-size:var(--t-titulo);line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.preco{margin-top:22px}.preco b{display:block;font-size:var(--t-preco);line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.preco .cabe{font-weight:600;margin-bottom:6px}.preco .peq{margin-top:8px}.preco .bt{margin-top:18px;width:100%}
+.proc{background:var(--ink);color:var(--creme)}
+.proc .w{display:grid;grid-template-columns:minmax(0,440px) 1fr;gap:clamp(24px,6vw,88px);align-items:center;justify-content:center}
+.proc video{width:100%;aspect-ratio:4/5;border-radius:16px;display:block;background:var(--creme)}
+.et{display:grid;margin-top:26px}
+.et button{display:grid;gap:2px;text-align:left;border:0;border-left:3px solid #8a776b;background:none;color:#cdbfae;padding:12px 0 12px 20px;min-height:64px;font:400 var(--t-texto)/1.45 var(--letra);cursor:pointer;transition:color .2s,border-color .2s}
+.et span{text-wrap:pretty}.et strong{font-size:var(--t-pergunta);line-height:1.25;font-weight:600}.et button[aria-current]{color:#fff;border-color:var(--areia)}
+.cap{display:flex;align-items:end;justify-content:space-between;gap:20px}
+.set{display:flex;gap:8px}.set button{width:48px;height:48px;border-radius:50%;border:1px solid var(--campo);background:#fff;color:var(--ink);display:grid;place-items:center;cursor:pointer}.set svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gal{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-top:28px;padding-inline:max(20px,calc(50% - 580px));scroll-padding-inline:max(20px,calc(50% - 580px))}
+.gal::-webkit-scrollbar{display:none}
+.gal figure{position:relative;flex:none;margin:0;height:min(66svh,520px);scroll-snap-align:start;border-radius:14px;overflow:hidden;background:var(--creme)}
+.gal img{height:100%;width:auto;max-width:none;object-fit:cover}
+.gal figure>button{position:absolute;left:12px;bottom:12px;min-height:46px;padding:10px 16px;border:0;border-radius:8px;background:rgba(255,255,255,.95);color:var(--ink);font:600 var(--t-texto)/1.2 var(--letra);cursor:pointer}
+.gal figure>button:hover{background:var(--areia)}
+.ped{background:var(--creme)}
+.ped h2{text-align:center}
+.cx{width:min(560px,100%);margin:28px auto 0;background:#fff;border:1px solid #e2d5b8;border-radius:18px;overflow:hidden}
+.cx .res{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-bottom:1px solid var(--linha);line-height:1.35}
+.cx .res b{display:block;font-weight:600;text-wrap:balance}.cx .res button,.cx .pt button{border:0;background:none;color:var(--ink);font:600 var(--t-texto)/1.2 var(--letra);min-height:44px;padding:0 8px;margin-right:-8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;flex:none}
+.cx form{display:block;padding:24px}
+.cx .pt{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:6px;color:var(--muda);font-size:var(--t-apoio);font-weight:500}
+.cx fieldset+fieldset,.cx [data-c]+[data-c]{margin-top:22px}
+.p0 .q{font-size:var(--t-pergunta);line-height:1.25;letter-spacing:-.01em;font-weight:600}.p0 .num{gap:4px 8px}.p0 .pm{gap:2px}.p0 .pm button{width:46px;height:46px}.p0 .pm output{min-width:2.8em}.p0 .num:last-of-type{border-bottom:0}.p0 .vale{margin-top:10px;font-weight:600}
+.gr{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gr label{position:relative;display:block;cursor:pointer}
+.gr input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.gr span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;padding:10px;border:1px solid var(--campo);border-radius:12px;background:#fff;font-weight:500;text-wrap:balance;line-height:1.25;height:100%}
+.gr .ft span{display:block;padding:0 8px 12px;overflow:hidden}.gr .ft img{width:calc(100% + 16px);max-width:none;margin:0 -8px 10px;aspect-ratio:7/4.6;object-fit:cover}
+.gr .todo{grid-column:1/-1}
+.gr input:hover+span{border-color:var(--ink)}
+.gr input:checked+span{border-color:var(--oliva);box-shadow:inset 0 0 0 2px var(--oliva);background:var(--creme)}
+.gr input:focus-visible+span{outline:3px solid #b9822b;outline-offset:2px}
+.cx .bt{width:100%;margin-top:24px}.cx .peq{margin-top:12px;text-align:center}.cx .peq a{color:inherit;display:inline-block;padding-block:10px}
+.cx .fim{padding:28px 24px;gap:14px}.cx .fim .bt{margin-top:4px}.cx .fim h2{text-align:left}
+.vd{position:relative}
+.som{position:absolute;right:14px;top:14px;display:flex;align-items:center;gap:8px;min-height:46px;padding:10px 16px 10px 13px;border:0;border-radius:23px;background:rgba(44,32,27,.92);color:#fff;font:600 var(--t-texto)/1.2 var(--letra);cursor:pointer}
+.som:hover{background:#000}.som svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.deps{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(16px,2.4vw,32px);margin-top:28px}
+.deps figure{margin:0}
+.dv{position:relative;display:block;width:100%;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--ink);aspect-ratio:1}
+.dv video{width:100%;height:100%;object-fit:cover;display:block}
+.dv button{position:absolute;inset:0;width:100%;border:0;background:none;cursor:pointer;display:grid;place-items:end start;padding:14px}.dv button:focus-visible{outline-offset:-7px;outline-color:var(--areia)}.dv button:focus-visible span{outline:3px solid #b9822b;outline-offset:2px}
+.dv button span{display:flex;align-items:center;gap:8px;min-height:46px;padding:10px 18px 10px 14px;border-radius:23px;background:rgba(255,255,255,.96);color:var(--ink);font:600 var(--t-texto)/1.2 var(--letra)}
+.dv button:hover span{background:var(--areia)}
+.dv svg{width:16px;height:16px;fill:currentColor}
+.dv .lg{position:absolute;inset:auto 10px 12px;text-align:center;pointer-events:none;line-height:1.3;font-weight:600;color:#fff}.dv .lg i{font-style:normal;background:rgba(30,20,16,.86);padding:3px 8px;border-radius:5px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.deps blockquote{margin:16px 0 0;font-weight:500;text-wrap:pretty}
+.deps figcaption{margin-top:8px;color:var(--muda)}.deps figcaption b{color:var(--ink);font-weight:600}
+.prova .w{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,72px);align-items:center}
+.fixo{position:fixed;inset:auto 0 0;z-index:5;display:none;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-top:1px solid var(--linha);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+.fixo b{text-wrap:balance;font-size:var(--t-apoio);line-height:1.4;font-weight:600;font-variant-numeric:tabular-nums}.fixo .bt{min-height:48px;padding:10px 18px;flex:none}
+@media(max-width:820px){
+.fotos{grid-template-columns:1fr;height:min(84svh,680px)}.fotos img:nth-child(n+2){display:none}
+.hero .tx{padding-block:140px 28px}.med .w,.proc .w,.prova .w{grid-template-columns:1fr}
+.med .w{gap:0;padding-block:12px 32px}#cob{aspect-ratio:1/.78}.num{padding-block:7px}.med .pm{gap:4px}.med .pm button{width:48px;height:48px}.preco{margin-top:12px}.preco .cabe{margin-bottom:2px}.preco .peq{margin-top:6px}.preco .bt{margin-top:14px}
+.cx form{padding:16px 18px 22px}.cx .res{padding:12px 18px}.deps{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px;gap:14px}.deps::-webkit-scrollbar{display:none}.deps figure{flex:0 0 82%;scroll-snap-align:start}.set{display:none}.gal{padding-inline:16px;scroll-padding-inline:16px;gap:10px}.gal figure{height:430px;max-width:84vw}.gal img{width:100%}
+.fixo.on{display:flex}.rod{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}}
+</style></head><body>
+<main>
+<section class="hero" id="topo"><div class="fotos"><img src="img/quintal.webp" alt="Coberta de madeira com telha cerâmica sobre um quintal com mesa e balanço" width="1080" height="1440" fetchpriority="high"><img src="img/coberta.webp" alt="Coberta de madeira na frente de uma casa" width="1201" height="901" loading="lazy"><img src="img/caramanchao.webp" alt="Caramanchão com cobertura translúcida sobre um jardim" width="1100" height="1467" loading="lazy"></div>
+<div class="logo"><img src="img/logo.webp" alt="Grand Design" width="57" height="58"></div>
+<div class="tx"><div class="w"><h1><span>Coberta de madeira</span> na medida da sua casa</h1><p>Coloque a largura e o comprimento e veja a faixa de preço na hora. <span>Fortaleza e região.</span></p><a class="bt claro" href="#medida">Ver o preço da minha coberta</a></div></div></section>
+
+<section class="med" id="medida"><div class="w"><canvas id="cob" role="img" aria-label="Desenho da coberta na medida escolhida"></canvas>
+<div><h2>Qual o tamanho do espaço?</h2><p style="margin:8px 0 6px;color:var(--muda)">Sem trena? Um passo largo dá 1 metro.</p>
+<div class="num"><label id="rl">Largura</label><div class="pm" role="group" aria-labelledby="rl"><button type="button" data-m="l" data-d="-0.5" aria-label="Diminuir a largura">−</button><output id="ol" aria-live="polite"></output><button type="button" data-m="l" data-d="0.5" aria-label="Aumentar a largura">+</button></div></div>
+<div class="num"><label id="rc">Comprimento</label><div class="pm" role="group" aria-labelledby="rc"><button type="button" data-m="c" data-d="-0.5" aria-label="Diminuir o comprimento">−</button><output id="oc" aria-live="polite"></output><button type="button" data-m="c" data-d="0.5" aria-label="Aumentar o comprimento">+</button></div></div>
+<div class="preco"><p class="cabe" id="cabe"></p><b id="valor" aria-live="polite"></b><p class="peq" id="nota"></p><a class="bt" id="quero" href="#pedido">Quero o valor da minha coberta</a></div></div></div></section>
+
+<section class="proc sec"><div class="w"><div class="vd"><video id="v" src="video/processo-web.mp4" data-poster="video/capa.webp" muted loop playsinline preload="none" aria-label="Vídeo: da medida até a coberta pronta"></video><button type="button" class="som" id="som"></button></div>
+<div><h2>Da medida até a sombra pronta</h2><div class="et" id="et"></div></div></div></section>
+
+<section class="sec" style="padding-bottom:clamp(40px,6vw,72px)"><div class="w cap"><h2>Obras feitas pela Grand Design</h2><div class="set"><button type="button" id="ant" aria-label="Fotos anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button><button type="button" id="pro" aria-label="Próximas fotos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div></div><div class="gal" id="gal" role="group" tabindex="0" aria-label="Fotos de obras"></div></section>
+
+<section class="sec" id="clientes" style="padding-top:0"><div class="w"><h2>Depoimentos de clientes</h2><div class="deps" id="deps"></div></div></section>
+
+<section class="ped sec" id="pedido"><div class="w"><h2>Peça o seu orçamento</h2><div class="cx"><div class="res" id="res"><span><b id="rm"></b><span id="rp"></span></span><button type="button" id="muda">Mudar</button></div>
+<form id="f" novalidate><div class="pt"><span id="np" aria-live="polite"></span><button type="button" id="volta" hidden>Voltar</button></div>
+<div class="p0" data-p="0"><p class="q" id="q0">Qual o tamanho do espaço?</p>
+<div class="num"><label id="rl2">Largura</label><div class="pm" role="group" aria-labelledby="rl2"><button type="button" data-m="l" data-d="-0.5" aria-label="Diminuir a largura">−</button><output data-v="l"></output><button type="button" data-m="l" data-d="0.5" aria-label="Aumentar a largura">+</button></div></div>
+<div class="num"><label id="rc2">Comprimento</label><div class="pm" role="group" aria-labelledby="rc2"><button type="button" data-m="c" data-d="-0.5" aria-label="Diminuir o comprimento">−</button><output data-v="c"></output><button type="button" data-m="c" data-d="0.5" aria-label="Aumentar o comprimento">+</button></div></div>
+<p class="vale" id="vale" aria-live="polite"></p></div>
+<div class="p1" data-p="1"><fieldset data-c="tipo"><legend>O que você quer cobrir?</legend><div class="gr" id="gt"></div></fieldset></div>
+<div class="p2" data-p="2" hidden><div data-campo="cidade"></div><div data-c="outra" id="co" hidden><label class="t" for="outra">Qual cidade?</label><input type="text" id="outra" name="outra" autocomplete="address-level2" maxlength="60"></div><fieldset data-c="prazo"><legend>Quando você quer fazer?</legend><div class="gr" id="gz"></div></fieldset></div>
+<div class="p3" data-p="3" hidden><div hidden><input type="text" name="empresa" tabindex="-1" autocomplete="off" aria-hidden="true"></div><div data-c="nome"><label class="t" for="nome">Seu nome</label><input type="text" id="nome" name="nome" autocomplete="name" maxlength="80"></div><div data-c="fone"><label class="t" for="fone">Seu WhatsApp</label><input type="tel" id="fone" name="fone" autocomplete="tel-national" inputmode="numeric" placeholder="(85) 99999-9999"></div></div>
+<button class="bt" type="submit" id="segue"></button><p class="peq" id="aviso" hidden>Ao pedir, você aceita que a Grand Design fale com você no WhatsApp. <a href="privacidade.html" target="_blank">Como usamos seus dados</a></p></form></div></div></section>
+
+<section class="prova sec"><div class="w"><div><h2>Mais de 110 obras entregues em 2026</h2><p style="margin-top:14px;color:var(--muda)">Clientes que fecharam obra em 2026, nas seis cidades com mais pedidos fechados.</p></div><div data-b="cidades"></div></div></section>
+<div data-b="duvidas"></div>
+</main><div data-b="rodape"></div>
+<div class="fixo" id="fixo"><b id="fx"></b><a class="bt" id="fa" href="#pedido">Pedir orçamento</a></div>
+<script src="gd.js"></script><script src="coberta.js"></script>
+<script>{
+// Medida
+let salvo = {}; try { salvo = JSON.parse(sessionStorage.gd || '{}'); } catch {}   // medida, tipo, cidade e prazo; nome e WhatsApp não ficam guardados
+const lims = { l: [2, 8], c: [2, 10] }, alvo = { l: 4, c: 6, ...salvo.alvo }, vis = { ...alvo };
+let escolheu = !!salvo.escolheu;   // a pessoa mexeu na medida ou confirmou que é essa
+const parado = matchMedia('(prefers-reduced-motion:reduce)').matches; let montagem = parado ? 9 : 0, rodando = false, antes = 0;
+const pinta = (cv, o) => { const d = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d); if (!W) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); desenhaCoberta(g, W, H, o); };
+const vagas = (l, c) => c >= 4.5 ? Math.min(3, Math.floor(l / 2.5)) : 0;
+const quadro = agora => {
+  const dt = Math.min(.05, (agora - antes) / 1000 || .016); antes = agora; let falta = montagem < 4;
+  montagem += dt;
+  for (const k of ['l', 'c']) { const d = alvo[k] - vis[k]; if (Math.abs(d) > .01) { vis[k] += parado ? d : d * Math.min(1, dt * 9); falta = true; } else vis[k] = alvo[k]; }
+  const m = montagem; pinta($('#cob'), { l: vis.l, c: vis.c, rotulo: alvo, letra: 12 * Math.min(2, devicePixelRatio || 1), carros: vagas(alvo.l, alvo.c), rede: vagas(alvo.l, alvo.c) || alvo.c < 3 ? 0 : (m - 3) / .8, cotas: m / .8, pilares: (m - .4) / .8, vigas: (m - 1) / .9, ripas: (m - 1.6) / .9, telhas: (m - 2.2) / 1.3 });
+  if (falta) requestAnimationFrame(quadro); else rodando = false;
+};
+const anima = () => { if (!rodando) { rodando = true; antes = performance.now(); requestAnimationFrame(quadro); } };
+const resumoTipo = () => { const t = $('[name=tipo]:checked')?.value; return t && t !== 'Ainda não sei' ? t + ', ' : ''; };
+const guarda = () => { const d = Object.fromEntries(new FormData($('#f') || undefined)); try { sessionStorage.gd = JSON.stringify({ alvo, escolheu, passo, tipo: d.tipo, cidade: d.cidade, outra: d.outra, prazo: d.prazo }); } catch {} };
+let passo = 0;
+const atualiza = () => {
+  const { l, c } = alvo, fx = faixa(l * c), n = vagas(l, c), preco = fx ? deAte(fx) : 'Valor sob medida', limite = l === lims.l[1] || c === lims.c[1];
+  $('#ol').textContent = metros(l); $('#oc').textContent = metros(c); document.querySelectorAll('[data-v]').forEach(o => { o.textContent = metros(alvo[o.dataset.v]); });
+  document.querySelectorAll('[data-m]').forEach(b => { const v = alvo[b.dataset.m] + +b.dataset.d, [a, z] = lims[b.dataset.m]; b.disabled = v < a || v > z; });
+  $('#cabe').textContent = n ? `Cobre ${n} carro${n > 1 ? 's' : ''}` : 'Varanda, corredor ou área de serviço';
+  $('#valor').textContent = preco; $('#vale').textContent = preco;
+  $('#fx').textContent = escolheu ? preco : 'Coloque a medida e veja o preço'; $('#fa').textContent = escolheu ? 'Pedir orçamento' : 'Ver o preço'; $('#fa').href = escolheu ? '#pedido' : '#medida';
+  $('#nota').textContent = limite ? 'Seu espaço é maior que isso? Peça o orçamento e conte no WhatsApp.' : fx ? 'Pelo menos metade das obras de tamanho parecido em 2026 ficou nessa faixa. Telha, apoio e distância mudam o valor.' : 'Nesse tamanho, cada projeto tem um valor. Peça o orçamento.';
+  $('#rm').textContent = `${resumoTipo()}${metros(l)} por ${metros(c)}`; $('#rp').textContent = preco;
+  guarda(); anima();
+};
+document.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { alvo[b.dataset.m] += +b.dataset.d; if (b.closest('#medida')) confirma(); atualiza(); }; }); addEventListener('resize', anima); document.fonts?.ready.then(anima);
+new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { o.disconnect(); if (!parado) { montagem = 0; anima(); } } }, { threshold: .7 }).observe($('#cob'));
+
+// Processo: a lista acompanha o vídeo, e tocar numa etapa leva até ela
+const etapas = [[0, 'Você coloca a medida', 'Largura e comprimento, mesmo aproximados.'], [4.35, 'A gente manda o orçamento', 'No WhatsApp. De cada 10, cerca de 7 saem em até um dia.'], [7.8, 'A madeira é preparada', 'Corte, encaixe e a cor que você escolheu.'], [15.75, 'A equipe monta', 'Pilares, vigas e telhas, depois do contrato assinado.'], [19.45, 'Sua coberta fica pronta', 'Sombra para o carro, a rede e a família.']];
+const v = $('#v'), perto = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.poster = e.target.dataset.poster; perto.unobserve(e.target); } }), { rootMargin: '500px' }); perto.observe(v);
+$('#et').innerHTML = etapas.map(([, t, d], i) => `<button type="button" data-i="${i}"><strong>${t}</strong><span>${d}</span></button>`).join('');
+const marca = () => { const n = etapas.findLastIndex(e => v.currentTime >= e[0] - .05); document.querySelectorAll('#et button').forEach((b, i) => i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')); };
+v.ontimeupdate = marca; marca();
+$('#et').onclick = e => { const b = e.target.closest('button'); if (b) { v.currentTime = etapas[b.dataset.i][0] + .05; v.play().catch(() => {}); } };
+// Som: começa mudo; ao ligar, volta ao início para ouvir a narração inteira
+const som = $('#som'), icone = m => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>${m ? '<path d="m16 9 5 6m0-6-5 6"/>' : '<path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'}</svg>`;
+const rotuloSom = () => { som.innerHTML = icone(v.muted) + (v.muted ? 'Ouvir' : 'Tirar o som'); v.loop = v.muted; };
+som.onclick = () => { v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; calaDepoimentos(); } v.play().catch(() => {}); };
+v.onvolumechange = rotuloSom; rotuloSom();
+v.onended = () => { v.muted = true; v.currentTime = 0; v.play().catch(() => {}); };
+if (parado) v.controls = true; else new IntersectionObserver(e => { e[0].isIntersecting ? v.play().catch(() => { v.controls = true; }) : v.pause(); }, { threshold: .3 }).observe(v);
+
+// Galeria
+const obras = [['garagem', 'Garagem', 'Coberta de madeira sobre carros'], ['quintal', 'Quintal ou varanda', 'Coberta de telha cerâmica sobre um quintal'], ['caramanchao', 'Caramanchão', 'Caramanchão com cobertura translúcida'], ['coberta', 'Garagem', 'Coberta com telha clara na frente de uma casa'], ['pergolado', 'Pergolado', 'Pergolado de madeira'], ['obra1', 'Quintal ou varanda', 'Coberta grande com rede na varanda'], ['vigas', 'Pergolado', 'Vigas de um pergolado contra o céu'], ['varanda', 'Quintal ou varanda', 'Coberta de telha cerâmica em um quintal murado'], ['estrutura', 'Garagem', 'Coberta de estacionamento vista de baixo'], ['obra2', 'Garagem', 'Coberta de garagem com telha cerâmica']];
+const gal = $('#gal'); gal.innerHTML = obras.map(([i, t, a]) => `<figure><img src="img/${i}.webp" alt="${a}" loading="lazy"><button type="button" data-t="${t}">Quero uma assim</button></figure>`).join('');
+gal.onclick = e => { const t = e.target.dataset.t; if (!t) return; const r = [...document.querySelectorAll('[name=tipo]')].find(x => x.value === t); if (r && $('#f')) { r.checked = true; atualiza(); if (passo < 2) vaiPara(escolheu ? 2 : 0); } $('#pedido').scrollIntoView(); };
+const anda = d => gal.scrollBy({ left: d * gal.clientWidth * .7, behavior: 'smooth' }); $('#ant').onclick = () => anda(-1); $('#pro').onclick = () => anda(1);
+
+// Barra fixa no celular: some no topo, na medida e no formulário
+const vendo = new Set(); const io = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? vendo.add(e.target.id) : vendo.delete(e.target.id)); $('#fixo').classList.toggle('on', !vendo.size); }); ['#topo', '#medida', '#pedido'].forEach(i => io.observe($(i)));
+
+// Depoimentos: um toca por vez, com legenda
+const deps = [
+  ['suzana', 'Suzana', 'Itaitinga', 'Eu recomendaria a Grand Design de olhos fechados.', [[0, 2.35, 'E eu estou extremamente satisfeita com o trabalho entregue.'], [2.35, 5, 'Sim, eu recomendaria a Grand Design de olhos fechados, tá?'], [5, 8.2, 'É uma empresa extremamente confiável,'], [8.2, 11.8, 'profissional, time educado e competente.']]],
+  ['judicael', 'Judicael', 'Horizonte', 'É a primeira coisa que as pessoas veem quando chegam à nossa casa. Todo mundo se admira.', [[0, 4.7, 'Hoje é a primeira coisa que as pessoas veem quando chegam à nossa casa.'], [4.9, 6.5, 'Todo mundo se admira.'], [7.1, 9, 'E nós não apenas vamos indicar'], [9, 12.6, 'como já temos indicado a Grand Design para alguns amigos.']]],
+];
+$('#deps').innerHTML = deps.map(([i, n, cid, q]) => `<figure><div class="dv"><video src="depo/${i}.mp4" data-poster="depo/${i}.webp" playsinline preload="none" aria-label="Depoimento de ${n}"></video><p class="lg" aria-hidden="true"></p><button type="button" aria-label="Assistir ao depoimento de ${n}"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg>Assistir</span></button></div><blockquote>“${q}”</blockquote><figcaption><b>${n}</b>, ${cid}</figcaption></figure>`).join('');
+document.querySelectorAll('#deps video').forEach(d => perto.observe(d));
+const calaDepoimentos = menos => document.querySelectorAll('#deps video').forEach(d => { if (d !== menos) d.pause(); });
+document.querySelectorAll('#deps .dv').forEach((c, i) => {
+  const d = $('video', c), b = $('button', c), lg = $('.lg', c), rot = $('span', b);
+  b.onclick = () => { if (d.paused) { calaDepoimentos(d); v.muted = true; d.play().catch(() => {}); } else d.pause(); };
+  d.onplay = () => { rot.style.visibility = 'hidden'; b.setAttribute('aria-label', 'Pausar o depoimento de ' + deps[i][1]); };
+  d.onpause = () => { rot.style.visibility = ''; lg.innerHTML = ''; b.setAttribute('aria-label', 'Assistir ao depoimento de ' + deps[i][1]); };
+  d.onended = () => { d.load(); };
+  d.ontimeupdate = () => { const f = deps[i][4].find(x => d.currentTime >= x[0] && d.currentTime < x[1]); lg.innerHTML = f && !d.paused ? `<i>${f[2]}</i>` : ''; };
+});
+
+// Formulário: três passos curtos
+const f = $('#f'), item = (nome, val, txt, foto) => `<label class="${foto ? 'ft' : nome === 'tipo' ? 'todo' : ''}"><input type="radio" name="${nome}" value="${val}"><span>${foto ? `<img src="img/t-${foto}.webp" alt="" width="420" height="300" loading="lazy">` : ''}${txt}</span></label>`;
+const fotos = { 'Garagem': 'garagem', 'Quintal ou varanda': 'quintal', 'Pergolado': 'pergolado', 'Caramanchão': 'caramanchao' };
+$('#gt').innerHTML = GD.tipos.map(t => item('tipo', t, t, fotos[t])).join('');
+$('#gz').innerHTML = GD.prazos.map(([k, t]) => item('prazo', k, t)).join('');
+const pede = { 1: ['tipo'], 2: ['cidade', 'prazo'], 3: ['nome', 'fone'] }; pede[0] = []; pede[2] = ['cidade', 'outra', 'prazo'];
+let rota = escolheu ? [1, 2, 3] : [0, 1, 2, 3], volta = null;   // volta: passo para onde a pessoa retorna depois de mudar a medida
+const vaiPara = (n, historico = 'pushState') => {
+  if (!$('#f')) return; passo = n; if (historico) history[historico]({ passo: n }, '');
+  $('#res').hidden = n === 0; document.querySelectorAll('[data-p]').forEach(p => { p.hidden = +p.dataset.p !== n; });
+  $('#np').textContent = volta !== null ? 'Mudar a medida' : `Passo ${rota.indexOf(n) + 1} de ${rota.length}`; $('#volta').hidden = volta === null && n === rota[0]; $('#aviso').hidden = n !== 3;
+  $('#segue').textContent = n === 3 ? 'Pedir meu orçamento' : 'Continuar'; guarda();
+  if ($('.cx').getBoundingClientRect().top < 0) $('.cx').scrollIntoView();
+};
+// Ver a medida e tocar no botão já vale como escolha: o formulário começa no que falta
+const confirma = () => { if (escolheu) return; escolheu = true; if (passo === 0) { rota = [1, 2, 3]; vaiPara($('[name=tipo]:checked') ? 2 : 1, 'replaceState'); } atualiza(); };
+$('#quero').addEventListener('click', confirma);
+$('#muda').onclick = () => { volta = passo; vaiPara(0); };
+$('#volta').onclick = () => { if (volta !== null) { const n = volta; volta = null; vaiPara(n, 'replaceState'); } else vaiPara(rota[rota.indexOf(passo) - 1], 'replaceState'); };
+addEventListener('popstate', e => { volta = null; const n = e.state?.passo ?? rota[0]; vaiPara(rota.includes(n) ? n : rota[0], null); });
+document.addEventListener('pedido-feito', () => { $('#muda').hidden = true; try { sessionStorage.removeItem('gd'); } catch {} });
+for (const n of ['tipo', 'prazo']) { const r = [...document.querySelectorAll(`[name=${n}]`)].find(x => x.value === salvo[n]); if (r) r.checked = true; }
+if (salvo.cidade) $('#cidade').value = salvo.cidade; if (salvo.outra) $('#outra').value = salvo.outra;
+const outraCidade = () => { $('#co').hidden = $('#cidade').value !== 'Outra cidade'; }; outraCidade();
+f.addEventListener('change', e => { if (e.target.id === 'cidade') { outraCidade(); if (!$('#co').hidden) $('#outra').focus(); } atualiza(); });
+vaiPara(rota.includes(salvo.passo) ? salvo.passo : rota[0], 'replaceState'); atualiza();
+$('#gt').onclick = e => { if (e.target.name === 'tipo' && e.detail) setTimeout(() => vaiPara(2), 220); };   // toque avança; teclado usa Continuar
+f.onsubmit = e => {
+  e.preventDefault(); if (!confere(f, pede[passo])) return;
+  if (passo === 0) { escolheu = true; atualiza(); if (volta !== null) { const n = volta; volta = null; vaiPara(n); return; } }
+  if (passo < 3) { vaiPara(passo === 0 && $('[name=tipo]:checked') ? 2 : passo + 1); if (passo === 3) $('#nome').focus({ preventScroll: true }); return; }
+  envia(f, monta(f, 'visual', { largura: alvo.l, comprimento: alvo.c, faixa: faixa(alvo.l * alvo.c) }));
+};
+}</script></body></html>
