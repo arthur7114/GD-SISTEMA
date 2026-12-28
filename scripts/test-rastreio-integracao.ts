@@ -63,6 +63,7 @@ async function main() {
 
   // Conversa: primeira mensagem respondida em 2 h; etapa 1 sem resposta; etapa 2 leva ao orçamento.
   const t0 = Date.now() - 400 * H
+  await prisma.lead_evento.updateMany({ where: { lead_id, tipo: "FORMULARIO_ENVIADO" }, data: { ocorrido_em: new Date(t0 - H / 10) } })
   const grava = (tipo: string, horas: number, dados = {}, origem = "followup") =>
     chama(eventos.POST, { lead_id, tipo, origem, ocorrido_em: new Date(t0 + horas * H).toISOString(), dados }, "token-do-n8n")
   await grava("LEMBRETE_ENVIADO", 0, { motivo: "primeira_mensagem", etapa: 1 }, "lp")
@@ -113,6 +114,26 @@ async function main() {
   await prisma.lead.update({ where: { id: lead_id }, data: { chatwoot_conversation_id: 1 } })
   const [etapa] = await etapasDesde(new Date(Date.now() - H))
   assert.deepEqual([etapa.canal, etapa.ad_id, etapa.anuncio, etapa.pedido], ["pagina", AD, "LP | Duas casas", "L2AR"])
+
+  // Veio do anúncio do WhatsApp, já tinha orçamento, e depois pediu na página por outro anúncio.
+  const AD_ZAP = "120210000000000009"
+  const antigo = await prisma.lead.create({
+    data: { telefone: "5585999990002", origem: "ANUNCIO", meta_ad_id: AD_ZAP, anuncio_titulo: "Peça seu orçamento", chatwoot_conversation_id: 2 },
+  })
+  await prisma.lead_evento.create({ data: { lead_id: antigo.id, tipo: "ORCAMENTO_CRIADO", origem: "gd", ocorrido_em: new Date(Date.now() - 48 * H) } })
+  const segundo = await chama(
+    formulario.POST,
+    { event_id: "gd-rastreio-2", codigo: "M3BS", nome: "Bia", whatsapp: "5585999990002", tipo: "Pergolado", cidade: "Fortaleza", prazo: "mes", largura: 3, comprimento: 4, ...rastro },
+    "token-da-pagina",
+  )
+  assert.equal(segundo.corpo.lead_id, antigo.id)
+  const linhaDele = (await le("funil_lead")).find((l) => l.lead_id === antigo.id)!
+  assert.deepEqual([linhaDele.canal, linhaDele.ad_id, linhaDele.criativo, linhaDele.orcamento_em], ["pagina", AD, "LP | Duas casas", null])
+  const porAnuncio = Object.fromEntries((await le("criativo")).map((c) => [String(c.ad_id), c]))
+  assert.equal(porAnuncio[AD_ZAP], undefined)
+  assert.deepEqual([Number(porAnuncio[AD].pedidos_pagina), Number(porAnuncio[AD].orcados)], [2, 1])
+  const noChat = (await etapasDesde(new Date(Date.now() - H))).find((e) => e.lead_id === antigo.id)!
+  assert.deepEqual([noChat.canal, noChat.ad_id, noChat.anuncio], ["pagina", AD, "LP | Duas casas"])
 
   console.log("rastreio: ok")
   await prisma.$disconnect()

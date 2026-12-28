@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma"
+import { anuncioDoPedido } from "@/services/leads/formulario"
 import { etapaDoFunil, ETAPAS_FUNIL, NOME_ETAPA, TIPOS_DO_FUNIL, type EtapaFunil } from "@/services/leads/funil"
 
 export type EtapaDaConversa = {
@@ -40,7 +41,15 @@ export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaCon
     orderBy: { id: "asc" },
     take: limite,
   })
-  const ads = [...new Set(leads.flatMap((l) => l.meta_ad_id ?? []))]
+  // Quem pediu na página conta para o anúncio do pedido, como em dados.funil_lead.
+  const origens = new Map(
+    leads.map((l) => {
+      const e = l.eventos.find((x) => x.tipo === "FORMULARIO_ENVIADO")
+      const pedido = e && ((e.dados ?? {}) as { codigo?: string; utm_content?: string; ad_id?: string })
+      return [l.id, { pedido, ad_id: pedido ? anuncioDoPedido({ ad_id: pedido.ad_id }) : l.meta_ad_id }]
+    }),
+  )
+  const ads = [...new Set([...origens.values()].flatMap((o) => o.ad_id ?? []))]
   const nomes = new Map(
     (
       await prisma.meta_gasto_dia.findMany({
@@ -54,10 +63,7 @@ export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaCon
 
   return leads.map((l) => {
     const etapa = etapaDoFunil(l.status, l.eventos)
-    const pedido = l.eventos.find((e) => e.tipo === "FORMULARIO_ENVIADO")?.dados as
-      | { codigo?: string; utm_content?: string }
-      | null
-      | undefined
+    const { pedido, ad_id } = origens.get(l.id)!
     return {
       conversation_id: l.chatwoot_conversation_id!,
       lead_id: l.id,
@@ -65,8 +71,8 @@ export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaCon
       coluna: NOME_ETAPA[etapa],
       ordem: ETAPAS_FUNIL.indexOf(etapa),
       canal: pedido ? ("pagina" as const) : l.meta_ad_id || l.origem === "ANUNCIO" ? ("anuncio" as const) : ("outro" as const),
-      ad_id: l.meta_ad_id,
-      anuncio: (l.meta_ad_id && nomes.get(l.meta_ad_id)) || pedido?.utm_content || l.anuncio_titulo,
+      ad_id,
+      anuncio: (ad_id && nomes.get(ad_id)) || (pedido ? pedido.utm_content ?? null : l.anuncio_titulo),
       pedido: pedido?.codigo ?? null,
     }
   })

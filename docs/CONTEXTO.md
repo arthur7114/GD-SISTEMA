@@ -128,6 +128,7 @@ Views no schema `dados` do banco do GD, só leitura. Nenhuma guarda dado: tudo s
 | Qual criativo funciona melhor? | `dados.criativo`: gasto, visitas, leads, orçados, obras e o custo de cada um, por anúncio |
 
 - Os passos da visita são anônimos: um número sorteado por aba. Ele só se liga à pessoa quando ela faz o pedido (`dados.visita_id` do `FORMULARIO_ENVIADO`). Catálogo em `src/services/leads/pagina.ts`.
+- Quem já tinha clicado num anúncio do WhatsApp e depois pede na página conta para o anúncio do pedido, com os orçamentos e obras de depois dele. `lead.meta_ad_id` continua com o primeiro anúncio.
 - Orçamento e obra contam para o último follow-up antes deles. Isso mostra o que veio depois, não prova a causa.
 - `GET /api/integracoes/leads/funil` também devolve canal, anúncio e código do pedido, para o Chatwoot mostrar na conversa.
 

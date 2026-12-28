@@ -42,7 +42,9 @@ CREATE INDEX "meta_gasto_dia_ad_id_idx" ON "meta_gasto_dia"("ad_id");
 -- apague a view e crie de novo na mesma migração.
 CREATE SCHEMA IF NOT EXISTS dados;
 
--- Um lead por linha, com a hora em que chegou a cada etapa.
+-- Um lead por linha, com a hora em que chegou a cada etapa. Quem pediu na página
+-- conta para o anúncio do pedido, mesmo se antes tinha clicado em outro, e só com
+-- os dados, o orçamento e a obra que vieram depois do pedido.
 CREATE VIEW dados.funil_lead AS
 SELECT
   l.id AS lead_id,
@@ -52,8 +54,8 @@ SELECT
     WHEN l.meta_ad_id IS NOT NULL OR l.origem = 'ANUNCIO' THEN 'anuncio_whatsapp'
     ELSE lower(l.origem::text)
   END AS canal,
-  l.meta_ad_id AS ad_id,
-  coalesce(m.ad_nome, f.dados->>'utm_content', l.anuncio_titulo) AS criativo,
+  a.ad_id,
+  coalesce(m.ad_nome, f.dados->>'utm_content', CASE WHEN f.lead_id IS NULL THEN l.anuncio_titulo END) AS criativo,
   m.campanha_nome AS campanha,
   f.dados->>'utm_term' AS posicionamento,
   f.dados->>'visita_id' AS visita_id,
@@ -65,21 +67,8 @@ SELECT
   l.perdido_em,
   mp.nome AS motivo_perda,
   mp.grupo::text AS grupo_perda,
-  o.valor_obras
+  CASE WHEN e.obra_em IS NOT NULL THEN o.valor_obras END AS valor_obras
 FROM public.lead l
-LEFT JOIN LATERAL (
-  SELECT
-    min(ocorrido_em) FILTER (WHERE tipo = 'CONVERSA_ABERTA') AS conversa_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'CLIENTE_RESPONDEU') AS respondeu_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'DADOS_COLETADOS') AS dados_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'IA_PAUSADA') AS equipe_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'ORCAMENTO_CRIADO') AS orcamento_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'PROPOSTA_ENVIADA') AS proposta_em,
-    min(ocorrido_em) FILTER (WHERE tipo = 'OBRA_FECHADA') AS obra_em,
-    count(*) FILTER (WHERE tipo = 'CLIENTE_RESPONDEU') AS respostas,
-    count(*) FILTER (WHERE tipo = 'LEMBRETE_ENVIADO') AS lembretes
-  FROM public.lead_evento WHERE lead_id = l.id
-) e ON true
 -- Primeiro pedido na página: é ele que diz de onde a pessoa veio.
 LEFT JOIN LATERAL (
   SELECT lead_id, dados, ocorrido_em AS pedido_em
@@ -87,9 +76,26 @@ LEFT JOIN LATERAL (
   WHERE lead_id = l.id AND tipo = 'FORMULARIO_ENVIADO'
   ORDER BY ocorrido_em LIMIT 1
 ) f ON true
+CROSS JOIN LATERAL (
+  SELECT CASE WHEN f.lead_id IS NULL THEN l.meta_ad_id
+    WHEN f.dados->>'ad_id' ~ '^[0-9]{5,40}$' THEN f.dados->>'ad_id' END AS ad_id
+) a
+LEFT JOIN LATERAL (
+  SELECT
+    min(ocorrido_em) FILTER (WHERE tipo = 'CONVERSA_ABERTA') AS conversa_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'CLIENTE_RESPONDEU') AS respondeu_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'DADOS_COLETADOS' AND ocorrido_em >= coalesce(f.pedido_em, '-infinity')) AS dados_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'IA_PAUSADA') AS equipe_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'ORCAMENTO_CRIADO' AND ocorrido_em >= coalesce(f.pedido_em, '-infinity')) AS orcamento_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'PROPOSTA_ENVIADA' AND ocorrido_em >= coalesce(f.pedido_em, '-infinity')) AS proposta_em,
+    min(ocorrido_em) FILTER (WHERE tipo = 'OBRA_FECHADA' AND ocorrido_em >= coalesce(f.pedido_em, '-infinity')) AS obra_em,
+    count(*) FILTER (WHERE tipo = 'CLIENTE_RESPONDEU') AS respostas,
+    count(*) FILTER (WHERE tipo = 'LEMBRETE_ENVIADO') AS lembretes
+  FROM public.lead_evento WHERE lead_id = l.id
+) e ON true
 LEFT JOIN LATERAL (
   SELECT ad_nome, campanha_nome FROM public.meta_gasto_dia
-  WHERE ad_id = l.meta_ad_id ORDER BY dia DESC LIMIT 1
+  WHERE ad_id = a.ad_id ORDER BY dia DESC LIMIT 1
 ) m ON true
 LEFT JOIN LATERAL (
   SELECT sum(ob.valor_obra) AS valor_obras
