@@ -231,3 +231,5 @@ Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhido
 - Falha pública de saída gera nota privada por mensagem (Redis por 24 h). Conferir a entrega e usar o reenvio manual do Chatwoot somente se necessário. Erros de cadastro e evento geram nota privada com a execução. Nenhum reenvio automático.
 - Lembretes e follow-ups releem a conversa depois da pausa e evitam insistir após recusa, adiamento, falta de dinheiro ou atendimento paralelo. O resumo revalida as pendências da equipe e de fechamento no Chatwoot, separando falhas de leitura. Orçamentos vêm do GD.
 - A página de orçamento pede o nome de preferência, inclusive composto. Na mensagem de pedido ele tem prioridade sobre o perfil. Não substitui dados legais. Gerador em scripts/n8n/revisao-3078.mjs.
+
+- Avisos para Édson e Arthur no 5576. As seções GD exibem telefone sem link do Chatwoot em urgências, resumos e orçamentos pendentes. A iGreen mantém o link.
