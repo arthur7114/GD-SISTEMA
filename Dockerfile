@@ -25,7 +25,11 @@ ENV NEXT_PUBLIC_ENDPOINT_GERAR_PDF=$NEXT_PUBLIC_ENDPOINT_GERAR_PDF \
 RUN test -n "$NEXT_PUBLIC_ENDPOINT_GERAR_PDF" && test -n "$NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO" \
   || { echo "Faltam NEXT_PUBLIC_ENDPOINT_GERAR_PDF ou NEXT_PUBLIC_ENDPOINT_LOGS_ORCAMENTO no build"; exit 1; }
 COPY . .
-RUN --mount=type=cache,id=gd-next,target=/app/.next/cache npm run build
+# Valores falsos: o Next carrega cada rota ao montar, e algumas bibliotecas exigem a variável preenchida.
+RUN --mount=type=cache,id=gd-next,target=/app/.next/cache \
+  DATABASE_URL=postgresql://build:build@127.0.0.1:1/build AUTH_SECRET=build RESEND_API_KEY=re_build \
+  S3_ENDPOINT=http://127.0.0.1:1 S3_BUCKET=build S3_REGION=us-east-1 S3_ACCESS_KEY_ID=build S3_SECRET_ACCESS_KEY=build \
+  npm run build
 
 FROM base AS runner
 # TZ: o servidor standalone não executa o next.config.ts, que é quem define o fuso no `next start`.
