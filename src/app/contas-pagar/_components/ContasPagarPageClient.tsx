@@ -23,6 +23,7 @@ import BulkDeleteDialog from "@/components/financeiro/BulkDeleteDialog"
 import { ListSummaryBar } from "@/components/financeiro/ListSummaryBar"
 import { SortableHeader } from "@/components/financeiro/SortableHeader"
 import { StatusTabs } from "@/components/financeiro/StatusTabs"
+import { canSumPayable, payableSelection } from "@/lib/financial/payable-totals"
 import { canPay, FINANCIAL_STATUS_OPTIONS, formatCurrency, formatDateBR, isIdSearchTerm, remaining } from "@/lib/financeiro-utils"
 import { toDateOnlyValue } from "@/lib/date-only"
 import { formatPedidoId } from "@/lib/pedido-compra-utils"
@@ -30,7 +31,7 @@ import type {
     BankOption,
     CategoryOption,
     CentroCustoOption,
-    FinancialSummary,
+    PayableSummary,
     PaginatedResponse,
     PayableListItem,
     SupplierOption,
@@ -97,7 +98,7 @@ function isFinancialStatus(value: string): value is Exclude<FinancialStatusFilte
 
 interface Props {
     initialData: PaginatedResponse<PayableListItem>
-    initialSummary: FinancialSummary
+    initialSummary: PayableSummary
     banks: BankOption[]
     categories: CategoryOption[]
     centrosCusto: CentroCustoOption[]
@@ -300,13 +301,13 @@ export default function ContasPagarPageClient({
         setSelectedIds((current) => checked ? Array.from(new Set([...current, id])) : current.filter((itemId) => itemId !== id))
     }
 
-    const payableRows = useMemo(() => data.filter((item) => canPay(item.status)), [data])
-    const allSelected = payableRows.length > 0 && payableRows.every((item) => selectedIds.includes(item.id))
-    const selectedItems = useMemo(() => data.filter((item) => selectedIds.includes(item.id) && canPay(item.status)), [data, selectedIds])
-    const selectedTotal = useMemo(
-        () => selectedItems.reduce((total, item) => total + remaining(item.valor_total, item.valor_pago), 0),
-        [selectedItems]
+    const { selectable, selected, bulkIds, total, open } = useMemo(
+        () => payableSelection(data, selectedIds),
+        [data, selectedIds]
     )
+    const allSelected = selectable.length > 0 && selected.length === selectable.length
+    const hasCanceled = (statusFilter === "todos" || statusFilter === "CANCELADO") && summary.statusCounts.CANCELADO > 0
+
     const hasAdvancedFilters = categoriaId !== "all" || centroCustoId !== "all"
     const hasActiveFilters = hasAdvancedFilters || Boolean(search.trim()) || (statusFilter !== "todos" && statusFilter !== "EM_ABERTO") || Boolean(dateRange?.from)
     const advancedFilterCount = [
@@ -529,10 +530,10 @@ export default function ContasPagarPageClient({
 
                 <ListSummaryBar
                     countLabel={`${meta.total} conta${meta.total === 1 ? "" : "s"} na listagem atual`}
-                    totalLabel={`Total do filtro: ${formatCurrency(summary.filterOpenAmount ?? 0)}`}
-                    selectedCountLabel={selectedItems.length > 0 ? `${selectedItems.length} selecionada${selectedItems.length === 1 ? "" : "s"}` : undefined}
-                    selectedTotalLabel={selectedItems.length > 0 ? `Total selecionado: ${formatCurrency(selectedTotal)}` : undefined}
-                    actions={selectedItems.length > 0 ? (
+                    totalLabel={`Total do filtro${hasCanceled ? " sem canceladas" : ""}: ${formatCurrency(summary.filterTotalAmount)} · Em aberto: ${formatCurrency(summary.filterOpenAmount)}`}
+                    selectedCountLabel={selected.length > 0 ? `${selected.length} selecionada${selected.length === 1 ? "" : "s"}` : undefined}
+                    selectedTotalLabel={selected.length > 0 ? `Total selecionado: ${formatCurrency(total)} · Em aberto: ${formatCurrency(open)}` : undefined}
+                    actions={bulkIds.length > 0 ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button type="button" variant="outline" className={cn("gap-2", operationalListMutedButtonClass)}>
@@ -555,6 +556,8 @@ export default function ContasPagarPageClient({
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
+                    ) : selected.length > 0 ? (
+                        <span className="text-xs text-muted-foreground">Seleção com contas pagas apenas para consulta.</span>
                     ) : undefined}
                 />
 
@@ -565,9 +568,10 @@ export default function ContasPagarPageClient({
                                 <tr className={operationalListTableHeadRowClass}>
                                     <th className={cn(operationalListTableHeadCellClass, "w-12")}>
                                         <Checkbox
-                                            checked={allSelected}
-                                            onCheckedChange={(checked) => setSelectedIds(checked ? payableRows.map((item) => item.id) : [])}
-                                            aria-label="Selecionar contas"
+                                            checked={allSelected ? true : selected.length > 0 ? "indeterminate" : false}
+                                            disabled={!selectable.length}
+                                            onCheckedChange={(checked) => setSelectedIds(checked ? selectable.map((item) => item.id) : [])}
+                                            aria-label="Selecionar todas as contas da página, exceto canceladas"
                                         />
                                     </th>
                                     <th className={cn(operationalListTableHeadCellClass, "w-16")}>ID</th>
@@ -611,7 +615,7 @@ export default function ContasPagarPageClient({
                                         const saldo = remaining(item.valor_total, item.valor_pago)
                                         const isSelected = selectedIds.includes(item.id)
                                         const isHighlighted = highlightedId === item.id
-                                        const isSelectable = canPay(item.status)
+                                        const isSelectable = canSumPayable(item.status)
                                         return (
                                             <tr
                                                 key={item.id}
@@ -624,6 +628,7 @@ export default function ContasPagarPageClient({
                                             >
                                                 <td className="px-3 py-3.5" onClick={(event) => event.stopPropagation()}>
                                                     <Checkbox
+                                                        aria-label={`Selecionar conta #${item.id}`}
                                                         checked={isSelected}
                                                         disabled={!isSelectable}
                                                         onCheckedChange={(checked) => toggleRowSelection(item.id, checked === true)}
@@ -736,8 +741,8 @@ export default function ContasPagarPageClient({
                 open={bulkOpen}
                 onOpenChange={setBulkOpen}
                 banks={banks}
-                selectedIds={selectedItems.map((item) => item.id)}
-                selectedTotal={selectedTotal}
+                selectedIds={bulkIds}
+                selectedTotal={open}
                 onSuccess={() => handleMutationSuccess()}
             />
 
@@ -745,8 +750,8 @@ export default function ContasPagarPageClient({
                 open={bulkRescheduleOpen}
                 onOpenChange={setBulkRescheduleOpen}
                 endpoint="/api/financeiro/payables/bulk-reschedule"
-                selectedIds={selectedItems.map((item) => item.id)}
-                selectedCount={selectedItems.length}
+                selectedIds={bulkIds}
+                selectedCount={bulkIds.length}
                 title="Alterar vencimento em lote"
                 description="Atualize a data de vencimento das contas selecionadas em uma única operação."
                 dateLabel="Novo vencimento"
@@ -759,8 +764,8 @@ export default function ContasPagarPageClient({
                 open={bulkDeleteOpen}
                 onOpenChange={setBulkDeleteOpen}
                 endpoint="/api/financeiro/payables/bulk-delete"
-                selectedIds={selectedItems.map((item) => item.id)}
-                selectedCount={selectedItems.length}
+                selectedIds={bulkIds}
+                selectedCount={bulkIds.length}
                 title="Excluir contas selecionadas"
                 description="Use essa ação apenas para lançamentos abertos sem baixa parcial nem vínculo operacional."
                 confirmLabel="Excluir contas"
