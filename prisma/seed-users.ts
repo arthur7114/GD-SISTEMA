@@ -56,33 +56,23 @@ async function main() {
         console.log(`  -> Access seeded for ${roleName}: ${moduleKeys.join(", ")}`)
     }
 
-    // 2. Admin User
-    const adminEmail = "vriosdantas@gmail.com"
-    const adminPassword = "Admin123!" // Temporary password
-    const passwordHash = await bcrypt.hash(adminPassword, 10)
-
-    let user = await prisma.user.findUnique({ where: { email: adminEmail } })
-    if (!user) {
-        console.log(`  -> Creating Admin User: ${adminEmail}`)
-        user = await prisma.user.create({
+    // Criação opcional. Nunca alterar senha, perfil ou estado de uma conta existente.
+    const email = process.env.GD_BOOTSTRAP_EMAIL?.trim().toLowerCase()
+    const password = process.env.GD_BOOTSTRAP_PASSWORD
+    if (email && !await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+        if (!password || password.trim().length < 16 || Buffer.byteLength(password) > 72) {
+            throw new Error("Defina GD_BOOTSTRAP_PASSWORD com pelo menos 16 caracteres e até 72 bytes.")
+        }
+        await prisma.user.create({
             data: {
-                name: "VICTOR RIOS DANTAS",
-                email: adminEmail,
-                password_hash: passwordHash,
+                name: process.env.GD_BOOTSTRAP_NAME?.trim() || "Administrador",
+                email,
+                password_hash: await bcrypt.hash(password, 10),
                 is_active: true,
-            }
+                roles: { create: { role_id: roleMap.ADMIN } },
+            },
         })
-
-        // Assign ADMIN role
-        await prisma.userRole.create({
-            data: {
-                user_id: user.id,
-                role_id: roleMap["ADMIN"]
-            }
-        })
-        console.log(`✅ Admin user created and role assigned.`)
-    } else {
-        console.log(`  -> Admin user already exists: ${adminEmail}`)
+        console.log("Administrador criado.")
     }
 
     console.log("✅ Security seed completed.")
