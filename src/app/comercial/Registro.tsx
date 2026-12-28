@@ -1,4 +1,5 @@
 "use client"
+import {CamposComerciais, type Identificacao} from "./CamposComerciais"
 
 import { useState } from "react"
 import { toast } from "sonner"
@@ -23,6 +24,7 @@ export default function Registro({ lead, versao, acoes, orcamentos, motivos, can
   const [historico, revisar] = useState(pendencias[0]?.id || "")
   const [salvando, marcar] = useState(false)
   const [erro, avisar] = useState("")
+  const [comercial,setComercial]=useState<Identificacao>({})
   if (!tipo) return null
   const opcoes = tipo === "ORCAMENTO_CRIADO" ? candidatos : orcamentos.filter(o => o.aberto || tipo !== "PROPOSTA_ENVIADA")
   const visita = tipo === "VISITA_AGENDADA"
@@ -47,6 +49,8 @@ export default function Registro({ lead, versao, acoes, orcamentos, motivos, can
         </select>
       </label>
       <div key={tipo} className="space-y-3">
+        {(tipo==="ATENDIMENTO_INICIADO" || tipo==="ORCAMENTO_CRIADO" || (tipo==="PROPOSTA_ENVIADA" && !historico)) &&
+          <CamposComerciais oportunidade={lead} valor={comercial} alterar={setComercial}/>}
         {tipo === "PROPOSTA_ENVIADA" && pendencias.length > 0 &&
           <label className="block">Envio a confirmar
             <select name="historico" className={select} value={historico} onChange={e => revisar(e.target.value)}>

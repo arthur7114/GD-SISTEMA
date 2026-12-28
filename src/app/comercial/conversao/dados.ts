@@ -10,6 +10,7 @@ type Linha = {
   origem: string
   vendedor: string | null
   orcamentos: number
+  receita: number
   obras: number
   proposta: boolean
   eventos: { tipo: string; instante: number; dados: { motivo?: string } }[]
@@ -21,18 +22,29 @@ export async function carregar(inicio: string, fim: string) {
     [
       prisma.$queryRaw<Linha[]>`
       SELECT l.id, l.status::text, f.ad_id ad, l.origem::text,
-        coalesce(u.name, ev.atendente) vendedor, o.orcamentos, o.obras,
+        coalesce(o.responsavel, ev.confirmado, u.name, ev.atendente) vendedor, o.orcamentos, o.obras, o.receita,
         f.proposta_em IS NOT NULL proposta, coalesce(ev.eventos,'[]'::jsonb) eventos
       FROM lead l JOIN dados.funil_lead f ON f.lead_id=l.id
       CROSS JOIN LATERAL (
         SELECT count(distinct q.id)::int orcamentos, count(b.id)::int obras,
+          coalesce(sum(b.valor_obra)*100,0)::float8 receita,
+          (array_agg(v.nome ORDER BY (b.id IS NOT NULL) DESC,q.data_criacao DESC,q.id DESC)
+            FILTER (WHERE v.nome IS NOT NULL))[1] responsavel,
           (array_agg(q.created_by ORDER BY q.data_criacao,q.id) FILTER (WHERE q.created_by IS NOT NULL))[1] autor
         FROM orcamento q LEFT JOIN obras b ON b.orcamento_id=q.id
+        LEFT JOIN LATERAL (
+          SELECT e.dados->>'vendedor' nome FROM lead_evento e
+          WHERE e.orcamento_id=q.id AND e.lead_id=q.lead_id AND e.dados->>'vendedor_id' IS NOT NULL
+            AND (e.tipo='ORCAMENTO_CRIADO' OR (e.tipo='OBRA_FECHADA' AND e.dados->>'obra_id'=b.id::text))
+          ORDER BY (e.tipo='OBRA_FECHADA') DESC,e.id DESC LIMIT 1
+        ) v ON true
         WHERE q.lead_id=l.id AND NOT q.excluido
       ) o LEFT JOIN users u ON u.id=o.autor
       CROSS JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object('tipo',e.tipo,'instante',extract(epoch from e.ocorrido_em)*1000,
           'dados',jsonb_build_object('motivo',e.dados->>'motivo')) ORDER BY e.ocorrido_em,e.id) eventos,
+          (array_agg(nullif(e.dados->>'vendedor','') ORDER BY e.ocorrido_em DESC,e.id DESC)
+            FILTER (WHERE e.tipo IN ('ATENDIMENTO_INICIADO','PROPOSTA_ENVIADA') AND e.dados->>'vendedor_id' IS NOT NULL))[1] confirmado,
           (array_agg(nullif(e.dados->>'vendedor','') ORDER BY e.ocorrido_em,e.id)
             FILTER (WHERE e.tipo IN ('ATENDIMENTO_INICIADO','PROPOSTA_ENVIADA') AND e.dados->>'vendedor' IS NOT NULL))[1] atendente
         FROM lead_evento e WHERE e.lead_id=l.id AND e.tipo IN (${Prisma.join([...TIPOS_DO_FUNIL])})

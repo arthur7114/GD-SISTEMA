@@ -72,16 +72,18 @@ async function main() {
     { ok: false, erro: "orçamento não é deste lead" }
   )
 
+  const perfil=await prisma.role.upsert({where:{name:"VENDEDOR"},create:{name:"VENDEDOR",label:"Vendedor"},update:{}})
+  const vendedor=await prisma.user.create({data:{name:"Teste",email:"teste-comercial@example.invalid",password_hash:"!",roles:{create:{role_id:perfil.id}}}})
   // Obra lançada: orçamento GANHO, lead GANHO, OBRA_FECHADA uma vez só.
-  assert.equal(await registrarObraFechada(555, orc.id), lead.id)
-  assert.equal(await registrarObraFechada(555, orc.id), lead.id)
+  assert.equal(await registrarObraFechada(555, orc.id,"INDICACAO",vendedor.id,vendedor.id), lead.id)
+  assert.equal(await registrarObraFechada(555, orc.id,"INDICACAO",vendedor.id,vendedor.id), lead.id)
   assert.equal((await prisma.orcamento.findUniqueOrThrow({ where: { id: orc.id } })).status, "GANHO")
   assert.equal((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status, "GANHO")
 
   const eventos = await prisma.lead_evento.findMany({ where: { lead_id: lead.id }, orderBy: { id: "asc" } })
   assert.deepEqual(
     eventos.map((e) => e.tipo),
-    ["DADOS_COLETADOS", "ORCAMENTO_CRIADO", "LEMBRETE_ENVIADO", "OBRA_FECHADA"]
+    ["DADOS_COLETADOS", "ORCAMENTO_CRIADO", "LEMBRETE_ENVIADO", "ORIGEM_CORRIGIDA", "OBRA_FECHADA"]
   )
   assert.equal(eventos.find((e) => e.tipo === "ORCAMENTO_CRIADO")?.orcamento_id, orc.id)
 

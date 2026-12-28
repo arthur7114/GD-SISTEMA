@@ -3,6 +3,7 @@ import type { EtapaFunil } from "@/services/leads/funil"
 type Lead = {
   ad: string | null
   vendedor: string | null
+  receita: number
   obras: number
   orcamentos: number
   proposta: boolean
@@ -14,6 +15,7 @@ type Gasto = { dia: string; ad: string; nome: string; centavos: number }
 function resumo(lista: Lead[]) {
   return {
     leads: lista.length,
+    receita: lista.reduce((s, l) => s + l.receita, 0),
     orcados: lista.filter((l) => l.orcamentos > 0).length,
     orcamentos: lista.reduce((s, l) => s + l.orcamentos, 0),
     propostas: lista.filter((l) => l.proposta).length,
@@ -71,4 +73,10 @@ export function periodo(de?: string, ate?: string, hoje = new Date()) {
   if (!valido(inicio) || !valido(fim) || inicio > fim || fim > dia(agora)) return null
   const dias = 1 + (Date.parse(fim) - Date.parse(inicio)) / 86400000
   return dias <= 366 ? { inicio, fim, dias } : null
+}
+
+export function roas(receita: number, gasto: number | null) {
+  return gasto && gasto > 0
+    ? (receita / gasto).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "×"
+    : "—"
 }

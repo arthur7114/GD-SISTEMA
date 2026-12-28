@@ -1,4 +1,5 @@
 "use client"
+import { CamposComerciais, type Identificacao } from "@/app/comercial/CamposComerciais"
 
 import { canEditCalendar } from "@/lib/access/modules"
 import { useSession } from "next-auth/react"
@@ -111,7 +112,6 @@ type PedidoCompraDTO = {
 type Props = {
   mode: "new" | "view"
   obraId?: number
-  pedirOrigem?: boolean
   orcamentoId?: number
   ordemServicoId?: number | null
   initial: Partial<ObraInfosVM> & { imagens?: ImgItem[] }
@@ -556,7 +556,6 @@ export default function ObrasPage({
   mode,
   obraId,
   orcamentoId,
-  pedirOrigem,
   ordemServicoId,
   initial,
   tiposObraOptions,
@@ -575,7 +574,7 @@ export default function ObrasPage({
 }: Props) {
   const router = useRouter()
   const [isEditing, setIsEditing] = useState(mode === "new")
-  const [origemComercial, setOrigemComercial] = useState("")
+  const [comercial, setComercial] = useState<Identificacao>({})
   const [saving, setSaving] = useState(false)
   const [gerandoContrato, setGerandoContrato] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
@@ -1161,9 +1160,9 @@ export default function ObrasPage({
   async function onSave() {
     try {
       setSaving(true)
-      if (pedirOrigem && !origemComercial) {
-        document.getElementById("origemComercial")?.focus()
-        toast.error("Selecione como o cliente chegou à GD.")
+      if (mode === "new" && (!comercial.vendedorId || !comercial.origemComercial)) {
+        document.getElementById(comercial.vendedorId ? "origemComercial" : "vendedorId")?.focus()
+        toast.error("Confirme o vendedor e a origem do cliente.")
         return
       }
       if (!validateAndFocus()) return
@@ -1180,7 +1179,7 @@ export default function ObrasPage({
 
         const payload: CreateObraPayload = {
           orcamentoId: Number(orcamentoId),
-          origemComercial: origemComercial || undefined,
+          ...comercial,
           titulo: vm.titulo?.trim() || undefined,
           endereco_obra: composeEnderecoObra({
             logradouro: vm.endereco.logradouro,
@@ -1669,20 +1668,9 @@ export default function ObrasPage({
         </div>
       }
     >
-      {pedirOrigem && (
-        <div className="mb-4 grid gap-2 rounded-xl border bg-background p-4">
-          <Label htmlFor="origemComercial">Como o cliente chegou à GD?</Label>
-          <select required id="origemComercial" value={origemComercial} onChange={e => setOrigemComercial(e.target.value)}
-            className="h-11 w-full rounded-md border bg-background px-3 text-sm">
-            <option value="">Selecione a origem</option>
-            <option value="ANUNCIO">Anúncio</option>
-            <option value="INDICACAO">Indicação</option>
-            <option value="ORGANICO">Busca ou rede social sem anúncio</option>
-            <option value="CLIENTE_ANTIGO">Cliente antigo</option>
-            <option value="OUTRO">Outra origem</option>
-          </select>
-        </div>
-      )}
+      {mode === "new" && <div className="mb-4 rounded-xl border bg-background p-4">
+        <CamposComerciais orcamento={orcamentoId} valor={comercial} alterar={setComercial} />
+      </div>}
       <ClienteModal
         open={clienteModalOpen}
         mode="edit"

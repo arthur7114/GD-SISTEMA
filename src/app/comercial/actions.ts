@@ -5,12 +5,13 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { variantesTelefone, chaveTelefone } from "@/services/leads/leads-captura"
 import { chaveDoGd, JANELA_ORCAMENTO_DIAS } from "@/services/leads/lead-eventos"
-import { gravarEvento } from "@/services/leads/lead-eventos-repo"
+import { gravarEvento, vendedorAtivo } from "@/services/leads/lead-eventos-repo"
 import { vendedorAtual } from "./access"
 import { porOrcamento, rotulos, type Acao } from "./model"
 
 const id = z.coerce.number().int().positive().max(2147483647)
 const entrada = z.object({
+  vendedorId: id.optional(),
   lead: id,
   versao: z.string().regex(/^\d{1,20}$/),
   tipo: z.custom<Acao>(v => typeof v === "string" && Object.hasOwn(rotulos, v)),
@@ -51,6 +52,15 @@ export async function salvar(form: FormData) {
       })
       if (String(l.eventos[0]?.id ?? 0) !== versao) throw new Invalido(recarregue)
       const dados: Record<string, unknown> = { usuario_id: autor.id, vendedor: autor.nome, detalhe, manual: true }
+      if (tipo === "ATENDIMENTO_INICIADO" || tipo === "ORCAMENTO_CRIADO" || (tipo === "PROPOSTA_ENVIADA" && !historico)) {
+        if (!parsed.data.vendedorId || !origem) throw new Invalido("Informe vendedor e origem.")
+        const vendedor = await vendedorAtivo(tx, parsed.data.vendedorId)
+        if (!vendedor) throw new Invalido("Escolha um vendedor ativo.")
+        const conhecida = l.meta_ad_id ? "ANUNCIO" : l.origem
+        if (conhecida !== "NAO_INFORMADA" && conhecida !== origem) throw new Invalido(recarregue)
+        if (l.origem === "NAO_INFORMADA") await tx.lead.update({where:{id:lead_id},data:{origem}})
+        Object.assign(dados,{vendedor_id:vendedor.id,vendedor:vendedor.name,origem})
+      }
       let chave = `gd:manual:${lead_id}:${versao}:${tipo}`
       let ocorrido_em = new Date()
       if (tipo === "ORIGEM_CORRIGIDA") {
@@ -131,6 +141,7 @@ export async function salvar(form: FormData) {
 }
 
 const nova = z.object({
+  vendedorId: id,
   orcamento: id,
   cliente: id,
   confirmar: z.literal("sim"),
@@ -147,6 +158,8 @@ export async function cadastrarOportunidade(form: FormData) {
   try {
     const leadId = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM orcamento WHERE id = ${orcamento} FOR UPDATE`
+      const vendedor = await vendedorAtivo(tx, parsed.data.vendedorId)
+      if (!vendedor) throw new Invalido("Escolha um vendedor ativo.")
       await tx.$queryRaw`SELECT id FROM cliente WHERE id = ${cliente} FOR UPDATE`
       const o = await tx.orcamento.findFirst({
         where: { id: orcamento, cliente_id: cliente, excluido: false, status: "ABERTO", lead_id: null,
@@ -174,7 +187,7 @@ export async function cadastrarOportunidade(form: FormData) {
       const ok = await gravarEvento(tx, {
         lead_id: lead.id, tipo: "ORCAMENTO_CRIADO", origem: "gd", orcamento_id: orcamento, ocorrido_em: criado,
         chave_externa: chaveDoGd.orcamentoCriado(orcamento),
-        dados: { manual: true, usuario_id: autor.id, vendedor: autor.nome, origem, detalhe },
+        dados: { manual: true, usuario_id: autor.id, vendedor_id:vendedor.id, vendedor:vendedor.name, origem, detalhe },
       })
       if (!ok) throw new Invalido("Existe um registro anterior para este orçamento. Revise o histórico.")
       return lead.id

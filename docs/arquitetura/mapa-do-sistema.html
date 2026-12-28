@@ -106,7 +106,7 @@ const N=[
 ['wa3078',30,184,124,80,'wa','···3078','Funil de anúncios','gd-zapwoot · caixa 11','Número dos anúncios. Toda conversa cai na caixa 11 do Chatwoot, onde a IA Edson atende. Cada mensagem também vai ao fluxo de registro de anúncio.'],
 ['wa5576',30,278,124,84,'wa','···5576','Prospecção e alertas','gdcomercial · caixa 12','Número da prospecção fria de condomínios (caixa 12, IA da prospecção) e remetente dos avisos internos ao Arthur.'],
 ['condo',22,392,140,52,'p','ti-building','Condomínios','abordagem fria','Síndicos e administradoras abordados pela prospecção. A GD se apresenta como GD Multisserviços. Não vira lead no GD; a fila fica numa tabela do n8n.'],
-['rel',22,470,140,56,'c','ti-report-analytics','Conversão e custos','anúncio e vendedor','/comercial/conversao para gestores com acesso a Orçamentos. Cruza meta_gasto_dia com o funil por entrada do lead, vendedor e etapa. Lista as obras pela data de abertura.'],
+['rel',22,470,140,56,'c','ti-report-analytics','Conversão e custos','anúncio e vendedor','/comercial/conversao para gestores com acesso a Orçamentos. O n8n atualiza as duas contas às 6h10. ROAS por anúncio usa o faturamento contratado de obras existentes. Vendedor e origem obrigatórios ao registrar atendimento, orçamento e obra.'],
 ['gd',186,84,262,250,'gd'],
 ['db',186,354,262,130,'db'],
 ['cw',186,504,262,64,'c','ti-messages','Chatwoot','caixas 11 e 12 · onde a equipe atende','zap.grandesignce.com.br. Caixa 11: funil com a IA Edson. Caixa 12: prospecção. Etiquetas que mudam o fluxo: ia_offline, sem_interesse, nao_contatar. A etiqueta site marca quem pediu na página, e o campo Veio de separa página, anúncio e direto (fluxo uyTCjUs7WuaO4RHX, a cada 10 min). A macro "proposta" dispara o pós-orçamento.'],

@@ -7,7 +7,7 @@ import { vendedorAtual } from "../access"
 import { origens } from "../model"
 import { prisma } from "@/lib/prisma"
 import { carregar } from "./dados"
-import { metricas, periodo, type Resumo } from "./metricas"
+import { metricas, periodo, roas, type Resumo } from "./metricas"
 
 export const dynamic = "force-dynamic"
 const real = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -154,11 +154,15 @@ export default async function Conversao({
           <h2 className="text-lg font-semibold">Investimento em anúncios</h2>
           {corte && (
             <p className="text-sm text-muted-foreground">
-              Último dia importado da Meta em {data(corte)}. Atualização manual.
+              Último dia importado da Meta em {data(corte)}. Atualização diária às 6h10, no horário de
+              Fortaleza.
             </p>
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             {[
+              ["Faturamento contratado", custo(total.receita)],
+              ["Atribuído aos anúncios", custo(pago.receita)],
+              ["ROAS atribuído", roas(pago.receita, investimento)],
               ["Gasto da Meta", custo(gastos.length ? gasto : null)],
               ["Custo por orçamento", custo(investimento, pago.orcamentos)],
               ["Custo por obra fechada", custo(investimento, pago.obras)],
@@ -169,10 +173,15 @@ export default async function Conversao({
               </div>
             ))}
           </div>
+          <p className="text-sm text-muted-foreground">
+            O faturamento soma o valor contratado das obras existentes, independentemente do recebimento. O
+            ROAS divide o valor atribuído aos anúncios pelo gasto da Meta. Cada 1× equivale a R$ 1 contratado
+            por real investido.
+          </p>
           {!completo && (
             <p role="status" className="font-semibold text-sm">
-              Gasto parcial. Há dados em {dias} de {p.dias} dias. Custos unitários ocultos até completar o
-              período.
+              Gasto parcial. Há dados em {dias} de {p.dias} dias. ROAS e custos unitários ocultos até
+              completar o período.
             </p>
           )}
           <p className="text-sm text-muted-foreground">
@@ -195,6 +204,8 @@ export default async function Conversao({
                 <tr>
                   <th>Anúncio</th>
                   <th>Gasto</th>
+                  <th>Faturamento</th>
+                  <th>ROAS</th>
                   <th>Por orçamento</th>
                   <th>Por obra</th>
                   {cabecalho}
@@ -213,6 +224,8 @@ export default async function Conversao({
                       </span>
                     </th>
                     <td>{custo(a.gasto)}</td>
+                    <td>{custo(a.receita)}</td>
+                    <td className="font-semibold">{roas(a.receita, completo ? a.gasto : null)}</td>
                     <td>{custo(completo ? a.gasto : null, a.orcamentos)}</td>
                     <td>{custo(completo ? a.gasto : null, a.obras)}</td>
                     <Valores r={a} />
@@ -221,6 +234,8 @@ export default async function Conversao({
                 ))}
                 <tr>
                   <th scope="row">Sem ID de anúncio</th>
+                  <td>—</td>
+                  <td>{custo(semAd.receita)}</td>
                   <td colSpan={3}>—</td>
                   <Valores r={semAd} />
                   <td>{semAd.orcamentos}</td>
@@ -232,8 +247,9 @@ export default async function Conversao({
         <section className={painel}>
           <h2 className="text-lg font-semibold">Por vendedor</h2>
           <p className="text-sm text-muted-foreground">
-            Usamos o autor do primeiro orçamento identificado. Na falta dele, usamos quem registrou o
-            atendimento ou a proposta. Uma conta compartilhada reúne as vendas da equipe.
+            O vendedor do fechamento tem prioridade. Depois usamos o vendedor do orçamento mais recente ou do
+            atendimento confirmado. Em registros antigos, usamos o autor do primeiro orçamento ou o atendente
+            identificado. Contas compartilhadas podem agrupar vendas.
           </p>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Resultados por vendedor">
             <table className={tabela}>

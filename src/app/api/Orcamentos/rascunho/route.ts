@@ -1,3 +1,4 @@
+import { OrigemInvalida } from "@/services/leads/lead-eventos-repo"
 // src/app/api/Orcamentos/rascunho/route.ts
 import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
@@ -112,6 +113,8 @@ export async function POST(req: Request) {
       totais,
       telhaValores,
       clienteId,
+      vendedorId: body.vendedorId,
+      origemComercial: body.origemComercial,
       actorUserId,
       fornecedorId, // mantém compat com a camada DB
       observacoes,  // <<< novo campo opcional
@@ -121,6 +124,7 @@ export async function POST(req: Request) {
     res.headers.set("X-Request-Id", requestId)
     return res
   } catch (err: any) {
+    if (err instanceof OrigemInvalida) return NextResponse.json({error: err.message, message: err.message, code:"COMERCIAL_INVALIDO", requestId}, {status:400})
     const { status, body } = mapErrorToHttp(err, requestId)
     console.error("[POST /api/orcamentos/rascunho] erro", { ...body, stack: err?.stack })
     const res = NextResponse.json<ApiErrorShape>(body, { status })
