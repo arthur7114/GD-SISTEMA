@@ -1,9 +1,20 @@
 ---
 name: gd-video-reels
-description: Faz anúncio em vídeo (Reels/Stories 9:16) da Grand Design no formato aprovado pelo Arthur — bruto real de obra e coberta, voz do ElevenLabs, legenda editorial animada palavra por palavra e desenhos de traço que entram junto da fala. Use quando ele pedir criativo, vídeo, Reels, anúncio em vídeo, legenda estilizada, roteiro para voz ou "faz um vídeo novo" para a GD. Só GD; nada de Dataqore/Escale aqui.
+description: Faz anúncio em vídeo (9:16 e 4:5) da Grand Design nos dois formatos aprovados pelo Arthur — Reels com bruto real de obra, que leva ao WhatsApp, e motion 3D ou depoimento, que leva à página de simulação. Guarda também o que ele já reprovou. Use quando ele pedir criativo, vídeo, Reels, anúncio em vídeo, motion 3D ou 2.5D, depoimento, legenda estilizada, roteiro para voz ou "faz um vídeo novo" para a GD. Só GD; nada de Dataqore/Escale aqui.
 ---
 
-# Reels da Grand Design
+# Vídeos da Grand Design
+
+Dois formatos aprovados. Escolha pelo destino do anúncio:
+
+| O anúncio leva para | Formato | Leia |
+|---|---|---|
+| WhatsApp | Reels com bruto real e desenhos, 19 a 22 s | este arquivo |
+| Página de simulação | Motion 3D ou depoimento, 35 a 46 s | [motion-3d.md](motion-3d.md) |
+
+Nos dois casos, leia antes [aprendizados.md](aprendizados.md): o que ele reprovou, o roteiro que funcionou e a conferência de números.
+
+# Formato 1: Reels
 
 Formato aprovado em 26/11/2026 depois de seis rodadas reprovadas (v1–v6).
 Referência que o Arthur escolheu: https://www.instagram.com/reels/DVt4qzexMiZ/ (madeireiraneves).
@@ -34,10 +45,12 @@ Os dois aprovados estão em `modelos/v8_2026-11.py` (v8 A e B): comece por ele.
 
 ## Regras do Arthur
 
+Valem para os dois formatos, menos onde diz "só no Reels".
+
 - Nada cafona: sem flash, tremida, whoosh de trailer, emoji, transição chamativa. Efeito sonoro só discreto e ligado a um desenho (ele pediu em 26/11/2026).
 - Capricho e criatividade: desenhar o que a frase evoca ("lugar preferido da família" → a família debaixo da coberta), dinâmico e suave.
 - Legenda sempre do texto do roteiro, com a pontuação certa (pergunta termina em "?"). Nunca do whisper.
-- Não prometer "manda foto do espaço que a gente mostra como fica", nem simulação, nem preço pela foto.
+- Não prometer "manda foto do espaço que a gente mostra como fica", nem preço pela foto. Só no Reels: também não falar em simulação nem em preço.
 - Ninguém sem EPI ou em situação de risco. Número de casa borrado.
 - Mídia nova a cada rodada. Música nova quando ele pedir.
 - Não usar Magnific nem serviço pago sem ok. Download de arquivo novo pede ok.
@@ -58,3 +71,5 @@ Os dois aprovados estão em `modelos/v8_2026-11.py` (v8 A e B): comece por ele.
 | `roteiro-e-voz.md` | como escrever a copy e o texto do ElevenLabs |
 | `midia-e-meta.md` | de onde vêm os brutos e como subir no Meta |
 | `gotchas.md` | o que já quebrou e como contornar |
+| `motion-3d.md` | segundo formato: 3D ou depoimento para a página de simulação; motor, comandos e como criar outro |
+| `aprendizados.md` | o que foi aprovado e reprovado, e a regra que ficou |

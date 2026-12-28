@@ -8,6 +8,11 @@
 - Para ler ou mudar fluxos do n8n, use a API, não o navegador: `N8N_API_URL` e `N8N_API_KEY` estão no `.env`. Nunca mostre a chave.
 - Use as credenciais cadastradas no n8n. Senhas, tokens e URLs de gatilho ficam fora dos arquivos versionados. Migração, publicação de fluxo e escrita em produção exigem autorização explícita.
 
+## Vídeos, campanhas e página de anúncio
+
+- Vídeo ou criativo: use a skill [gd-video-reels](.claude/skills/gd-video-reels/SKILL.md). O que já foi aprovado e reprovado está em [aprendizados.md](.claude/skills/gd-video-reels/aprendizados.md).
+- A página de simulação fica em [lp/](lp/README.md), com servidor próprio. Campanhas, custos e mídia bruta ficam fora do git, em `~/Documents/Dev/Tráfego/GD/` (`Campanhas/`, `Criativos/`). Este repositório é público: não traga gasto, custo por conversa nem dado de cliente para cá.
+
 ## Alterações no código
 
 - Siga os padrões do módulo e reutilize componentes, queries e validações existentes. Confira os pontos de entrada e os consumidores afetados pela mudança.
