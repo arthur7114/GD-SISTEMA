@@ -70,8 +70,8 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 |---|---|---|
 | Enviar ao cliente (subfluxo) | chamado pelos outros | envia pelo Chatwoot e grava o evento |
 | Avaliação diária da IA | 1 vez por dia | nota as conversas encerradas e grava `AVALIACAO_IA` |
-| Origem e etapa na conversa (rascunho pronto em 28/12/2026) | a cada 10 min | lê `/leads/funil` e grava canal, anúncio, código do pedido e etapa nos atributos da conversa do Chatwoot |
-| Primeira mensagem da página (rascunho pronto em 28/12/2026) | a cada 3 min, 8h às 20h | chama quem pediu na página e não abriu conversa; grava `LEMBRETE_ENVIADO` com motivo `primeira_mensagem` |
+| Origem e etapa na conversa `uyTCjUs7WuaO4RHX` (ligado em 28/12/2026) | a cada 10 min | lê `/leads/funil` e grava canal, anúncio, código do pedido e etapa nos atributos da conversa do Chatwoot (só caixa 11). Quem pediu na página ganha a etiqueta `site`, sem mexer nas outras |
+| Primeira mensagem da página `PnTmChV3D0eAVUOn` (ligado em 28/12/2026) | a cada 3 min, 8h às 20h | chama quem pediu na página há mais de 5 min e nunca conversou no 3078: áudio do Edson, ficha e confirmação das medidas. Se o áudio falhar, sai um cumprimento em texto. Quem já tem conversa vai para `gd_deve_resposta`. Põe a pessoa na fila do follow-up das medidas e grava `LEMBRETE_ENVIADO` com motivo `primeira_mensagem` |
 
 ### Comercial · 28/12/2026
 
