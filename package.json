@@ -16,6 +16,7 @@
     "test:payable-status": "tsx scripts/test-payable-status.ts && tsx scripts/test-payable-totals.ts",
     "test:leads-formulario": "tsx scripts/test-leads-formulario.ts",
     "test:leads-formulario-integracao": "tsx scripts/test-leads-formulario-integracao.ts",
+    "test:rastreio-integracao": "tsx scripts/test-rastreio-integracao.ts",
     "test:retirada-calculo": "tsx scripts/test-retirada-calculo.ts",
     "test:retirada-integracao": "tsx scripts/test-retirada-integracao.ts",
     "test:orcamento-save-errors": "tsx scripts/test-orcamento-save-errors.ts",

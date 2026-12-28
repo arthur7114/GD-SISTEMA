@@ -69,4 +69,6 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 |---|---|---|
 | Enviar ao cliente (subfluxo) | chamado pelos outros | envia pelo Chatwoot e grava o evento |
 | Avaliação diária da IA | 1 vez por dia | nota as conversas encerradas e grava `AVALIACAO_IA` |
-| Gasto Meta diário | 1 vez por dia | carrega gasto por anúncio em `meta_gasto_dia` |
+| Gasto do Meta por anúncio (rascunho pronto em 28/12/2026) | todo dia, 6h10 | lê 7 dias no Meta e manda para `POST /api/integracoes/meta/gasto`; falta a credencial do Meta |
+| Origem e etapa na conversa (rascunho pronto em 28/12/2026) | a cada 10 min | lê `/leads/funil` e grava canal, anúncio, código do pedido e etapa nos atributos da conversa do Chatwoot |
+| Primeira mensagem da página (rascunho pronto em 28/12/2026) | a cada 3 min, 8h às 20h | chama quem pediu na página e não abriu conversa; grava `LEMBRETE_ENVIADO` com motivo `primeira_mensagem` |

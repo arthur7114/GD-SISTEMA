@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 
 import {
   anuncioDoPedido,
@@ -9,6 +10,7 @@ import {
   veioDeAnuncio,
 } from "../src/services/leads/formulario"
 import { loteSchema } from "../src/services/leads/lead-eventos"
+import { passoSchema, PASSOS_DA_PAGINA } from "../src/services/leads/pagina"
 
 const pedido = {
   event_id: "gd-1798400000000-abc123",
@@ -29,6 +31,14 @@ assert.equal(ok.nome, "Ana Souza")
 assert.equal(ok.whatsapp, "5585999998888")
 assert.equal(dadosDoPedido(ok).m2, 26)
 assert.equal(dadosDoPedido(ok).qualificado, true)
+
+// Os passos que a página manda são os que o GD conhece, e o pedido leva a visita.
+assert.equal(formularioSchema.parse({ ...pedido, visita_id: "9fe2f026a23fa32ef34c31ae" }).visita_id, "9fe2f026a23fa32ef34c31ae")
+const pagina = ["gd.js", "index.html", "obrigado.html"].map((f) => readFileSync(`lp/public/${f}`, "utf8")).join("\n")
+const mandados = new Set([...pagina.matchAll(/registra\('([A-Z_]+)'/g)].map((m) => m[1]))
+assert.deepEqual([...mandados].sort(), [...PASSOS_DA_PAGINA].sort())
+assert.equal(passoSchema.safeParse({ visita_id: "9fe2f026a23fa32ef34c31ae", tipo: "VISITA" }).success, true)
+assert.equal(passoSchema.safeParse({ visita_id: "9fe2f026a23fa32ef34c31ae", tipo: "OUTRO" }).success, false)
 
 // Recusas.
 for (const [campo, valor] of Object.entries({
