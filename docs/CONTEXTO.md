@@ -109,7 +109,7 @@ Código da linha do tempo: catálogo em `src/services/leads/lead-eventos.ts`, gr
 | `LEMBRETE_ENVIADO` | follow-ups | `dados.motivo`: `medidas`, `fechamento` ou `equipe` |
 | `FOLLOWUP_PULADO` | follow-ups | `dados.decisao`: `pular` ou `esperar` |
 | `OBRA_FECHADA` | GD, ao lançar obra | status vira `GANHO` |
-| `PERDIDO` | quem marcar a perda (API de eventos) | status vira `PERDIDO`; `dados.motivo` = nome do motivo, `dados.detalhe` = texto livre |
+| `PERDIDO` | equipe no Comercial | status vira `PERDIDO`; `dados.motivo` = nome do motivo, `dados.detalhe` = texto livre |
 | `AVALIACAO_IA` | ainda sem emissor | previsto no desenho |
 
 `chave_externa` torna o envio idempotente: o mesmo evento mandado duas vezes grava uma linha. `ORCAMENTO_CRIADO`, `OBRA_FECHADA` e `FORMULARIO_ENVIADO` só o GD grava.
@@ -138,14 +138,28 @@ A etapa sai da linha do tempo; o kanban do Chatwoot só espelha. Regra em `src/s
 
 | Etapa (coluna) | Quando o lead está nela |
 |---|---|
-| Lead / medidas | nada abaixo aconteceu |
-| Aguardando orçamento | `DADOS_COLETADOS` ou `IA_PAUSADA` |
-| Proposta recebida | `ORCAMENTO_CRIADO` ou `PROPOSTA_ENVIADA` |
-| Negociação | `CLIENTE_RESPONDEU` depois da primeira proposta |
-| Fechado | `OBRA_FECHADA` ou status `GANHO` |
-| Perdido | status `PERDIDO` |
+| Novo lead | primeiro cadastro |
+| Em atendimento | início manual ou passagem à equipe |
+| Aguardando cliente | equipe aguarda dados ou há lembrete de medidas |
+| Aguardando orçamento | dados coletados |
+| Orçamento pronto | orçamento criado |
+| Proposta enviada | envio registrado |
+| Negociação | resposta posterior ao envio |
+| Visita técnica | agendamento |
+| Aguardando fechamento | intenção de fechar ou contrato |
+| Fechado | obra vigente |
+| Perdido | perda confirmada |
 
-O fluxo do n8n só avança o card. Visita técnica e Visita Edson são colunas manuais entre Negociação e Fechado: a automação não tira o card de lá. Card em Perdido volta quando chega orçamento novo ou obra.
+A coluna extra Visita Edson é manual. O n8n preserva visitas, bloqueios e atendimentos fora da caixa 11. A próxima ação pode ser do cliente, da equipe ou de Edson.
+
+### Comercial · 28/12/2026
+
+Em Orçamentos → Comercial (/comercial), ADMIN, DEV e vendedores ou gerentes ativos com acesso a orçamento acompanham filas e histórico. Sem vínculo, localizar a oportunidade pelo cliente/telefone ou cadastrar com origem confirmada. Na abertura da obra sem vínculo, informar origem. A baixa financeira não muda no Comercial. O histórico distingue contrato enviado, assinatura, status da entrada e obra. Acréscimos não criam venda.
+
+- A captura independente do 3078 no n8n usa GET/POST /api/integracoes/leads/espelho para auditoria diária e recuperação de mensagens recentes. Eventos por chave idempotente, sem disparo. O n8n consulta GET /api/integracoes/leads/followups?conversa=… antes da releitura final.
+- Eventos manuais do GD em lead_evento — ATENDIMENTO_INICIADO, AGUARDANDO_CLIENTE, VISITA_AGENDADA, AGUARDANDO_FECHAMENTO, PROXIMA_ACAO, CONTRATO_ENVIADO, CONTRATO_ASSINADO, ORIGEM_CORRIGIDA, PERDIDO com motivo, REATIVADO e RECUPERADO. ENTRADA_RECEBIDA reservado. SUGESTAO_PERDA usa justificativas explícitas da IA em FOLLOWUP_PULADO, sem mudar status.
+- A macro de proposta informa mensagem, remetente e data do PDF. O sistema associa ao único orçamento aberto recente. PROPOSTA_PENDENTE vai para conferência manual. Conferir também propostas antigas sem ID. RECUPERADO impede retomada de cobranças históricas.
+- Criação e exclusão de obra atualizam orçamento e lead na mesma transação. OBRA_CANCELADA preserva o fato anterior. As views dados.funil_lead e dados.followup conferem a obra existente pelo ID. Histórico reconstruído sem origem comprovada fica NAO_INFORMADA, com o primeiro orçamento como referência quando não há conversa.
 
 ## Motivos de perda
 

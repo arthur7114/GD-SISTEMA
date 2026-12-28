@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
 
     const result = await criarObraComHeadPedidoCompra({
       orcamentoId: Number(body.orcamentoId),
+      origemComercial: body.origemComercial,
       titulo: body.titulo ? String(body.titulo) : null,
       endereco_obra: String(body.endereco_obra),
       maps_url: String(body.maps_url),

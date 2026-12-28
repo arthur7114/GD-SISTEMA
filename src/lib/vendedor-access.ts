@@ -1,6 +1,6 @@
 const ADMIN_ROLES = new Set(["ADMIN", "DEV"])
 const VENDEDOR_ROLE = "VENDEDOR"
-const VENDEDOR_ALLOWED_PAGE_ROOTS = ["/", "/orcamento", "/obras"] as const
+const VENDEDOR_ALLOWED_PAGE_ROOTS = ["/", "/orcamento", "/comercial", "/obras"] as const
 
 export function normalizeRoleList(roles: unknown): string[] {
   if (!Array.isArray(roles)) {

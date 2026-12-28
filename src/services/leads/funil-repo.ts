@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma"
 import { anuncioDoPedido } from "@/services/leads/formulario"
-import { etapaDoFunil, ETAPAS_FUNIL, NOME_ETAPA, TIPOS_DO_FUNIL, type EtapaFunil } from "@/services/leads/funil"
+import { etapaDoFunil, proximaAcao, ETAPAS_FUNIL, NOME_ETAPA, TIPOS_DO_FUNIL, type EtapaFunil } from "@/services/leads/funil"
 
 export type EtapaDaConversa = {
   conversation_id: number
@@ -8,6 +8,10 @@ export type EtapaDaConversa = {
   etapa: EtapaFunil
   coluna: string
   ordem: number
+  responsavel: string
+  proximo: string
+  reativado: boolean
+  obra_cancelada: boolean
   /** De onde o lead veio, para os atributos da conversa no Chatwoot. */
   canal: "pagina" | "anuncio" | "outro"
   ad_id: string | null
@@ -19,7 +23,7 @@ export type EtapaDaConversa = {
  * Etapa de cada lead com conversa no Chatwoot que mudou desde `desde`
  * (evento novo ou lead alterado). O n8n move o card com isso.
  */
-export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaConversa[]> {
+export async function etapasDesde(desde: Date, limite = 2500): Promise<EtapaDaConversa[]> {
   const leads = await prisma.lead.findMany({
     where: {
       chatwoot_conversation_id: { not: null },
@@ -34,8 +38,8 @@ export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaCon
       chatwoot_conversation_id: true,
       eventos: {
         where: { tipo: { in: [...TIPOS_DO_FUNIL, "FORMULARIO_ENVIADO"] } },
-        select: { tipo: true, ocorrido_em: true, dados: true },
-        orderBy: { ocorrido_em: "asc" },
+        select: { tipo: true, ocorrido_em: true, dados: true, orcamento_id: true },
+        orderBy: [{ ocorrido_em: "asc" }, { id: "asc" }],
       },
     },
     orderBy: { id: "asc" },
@@ -68,6 +72,9 @@ export async function etapasDesde(desde: Date, limite = 500): Promise<EtapaDaCon
       conversation_id: l.chatwoot_conversation_id!,
       lead_id: l.id,
       etapa,
+      ...proximaAcao(l.status, l.eventos),
+      reativado: l.eventos.some((e) => e.tipo === "REATIVADO"),
+      obra_cancelada: l.eventos.some((e) => e.tipo === "OBRA_CANCELADA"),
       coluna: NOME_ETAPA[etapa],
       ordem: ETAPAS_FUNIL.indexOf(etapa),
       canal: pedido ? ("pagina" as const) : l.meta_ad_id || l.origem === "ANUNCIO" ? ("anuncio" as const) : ("outro" as const),

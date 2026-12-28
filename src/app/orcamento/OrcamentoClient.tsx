@@ -52,7 +52,7 @@ const MARROM = "#8B5E3C"
 
 type StatusExcluido = "ativos" | "excluidos" | "todos"
 
-export default function HomeClient({ initial }: { initial: InitialData }) {
+export default function HomeClient({ initial, comercial }: { initial: InitialData; comercial?: boolean }) {
   const router = useRouter()
 
   const [nome, setNome] = useState("")
@@ -613,11 +613,12 @@ export default function HomeClient({ initial }: { initial: InitialData }) {
         <Card ultraCompact>
           <CardHeader className="pb-0 pt-4 px-4 sm:px-6">
             {/* Título */}
-            <div className="flex items-baseline gap-3 mb-4">
+            <div className="flex flex-wrap items-baseline gap-3 mb-4">
               <CardTitle className="text-xl font-bold text-marromEscuro tracking-tight">Orçamentos</CardTitle>
               <span className="text-xs text-marromClaro font-medium">
                 {total} resultado{total !== 1 ? "s" : ""}
               </span>
+              {comercial && <Button asChild variant="outline" size="sm"><Link href="/comercial">Fila comercial</Link></Button>}
             </div>
 
             {/* Barra de busca + filtros */}

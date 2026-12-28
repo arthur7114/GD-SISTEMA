@@ -72,3 +72,10 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 | Gasto do Meta por anúncio (rascunho pronto em 28/12/2026) | todo dia, 6h10 | lê 7 dias no Meta e manda para `POST /api/integracoes/meta/gasto`; falta a credencial do Meta |
 | Origem e etapa na conversa (rascunho pronto em 28/12/2026) | a cada 10 min | lê `/leads/funil` e grava canal, anúncio, código do pedido e etapa nos atributos da conversa do Chatwoot |
 | Primeira mensagem da página (rascunho pronto em 28/12/2026) | a cada 3 min, 8h às 20h | chama quem pediu na página e não abriu conversa; grava `LEMBRETE_ENVIADO` com motivo `primeira_mensagem` |
+
+### Comercial · 28/12/2026
+
+- U63dyF7fDnNu9u0O — captura independente do 3078. Lê caixa 11 e usa POST /api/integracoes/leads/espelho a cada três minutos. O GET audita vínculos e orçamentos às 7h17. Sem envio.
+- OSWN89RUbKTa5RRC — onze etapas do GD, mais Visita Edson manual. Preserva visitas e separa orçamento pronto de envio.
+- pEaf96N9ii0eoIDM — o PDF recente da equipe identifica o envio. A macro sozinha gera pendência para revisão.
+- ytJLKEhIvprbHTj5 e K878l6lnEK2T1CQv — após esperar, consultam a permissão comercial em /api/integracoes/leads/followups?conversa=… e releem as mensagens. Sem autorização positiva, não enviam.
