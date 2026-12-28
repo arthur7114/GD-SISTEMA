@@ -28,7 +28,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 
 | Peça | Onde | Observação |
 |---|---|---|
-| Conta do Meta Ads | `439936412696278` | gasto se lê no nível da conta |
+| Conta do Meta Ads | `439936412696278` | validar por conta e por dia. Incluir campanhas GD da Conta 01 no histórico de novembro |
 | Métrica que vale | conversas iniciadas (`messaging_conversation_started_7d`) | "Meta leads" não serve: mistura formulário, Messenger e chat |
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
@@ -264,3 +264,9 @@ Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhido
 - A página de orçamento pede o nome de preferência, inclusive composto. Na mensagem de pedido ele tem prioridade sobre o perfil. Não substitui dados legais. Gerador em scripts/n8n/revisao-3078.mjs.
 
 - Avisos para Édson e Arthur no 5576. As seções GD exibem telefone sem link do Chatwoot em urgências, resumos e orçamentos pendentes. A iGreen mantém o link.
+
+### Comercial · Conversão e custos
+
+Em /comercial/conversao, ADMIN, DEV e GERENTE ativos com acesso a Orçamentos comparam os leads pela data de entrada em Fortaleza e acompanham os resultados acumulados até hoje. A lista de obras usa a data de abertura e pode incluir contatos anteriores. O anúncio segue dados.funil_lead. Preservar a categoria de cliente antigo se o clique de entrada tiver comprovação. Atribuir o vendedor pelo primeiro orçamento com autor e, na ausência dele, pelo primeiro atendimento ou proposta com vendedor identificado. Contas compartilhadas não permitem identificar pessoas individualmente.
+
+Os custos dividem o gasto total do intervalo pelos orçamentos não excluídos (incluindo versões) e obras existentes dos leads com ID e gasto correspondente. A taxa de venda conta leads únicos. Sem linha de gasto em algum dia, ocultar custos unitários. A carga de meta_gasto_dia segue manual, por anúncio e dia, conciliada com os totais das contas GD. Preservar métricas não incluídas na carga. Não versionar gastos nem dados individuais.
