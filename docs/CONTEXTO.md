@@ -32,7 +32,7 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Métrica que vale | conversas iniciadas (`messaging_conversation_started_7d`) | "Meta leads" não serve: mistura formulário, Messenger e chat |
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
-| Página de orçamento (**ainda fora do ar**) | pasta `lp/`, com servidor próprio e fora do build do sistema ([README](../lp/README.md)); o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. A primeira mensagem do n8n ainda não existe |
+| Página de orçamento (no ar desde 28/12/2026 em `orcamento.grandesignce.com.br`, serviço `ambient1/lp-orcamento`, sem anúncio ligado) | pasta `lp/`, com servidor próprio e fora do build do sistema ([README](../lp/README.md)); o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. A primeira mensagem do n8n ainda não existe |
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
 | Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligados em 16/11/2026 a pedido do Edson; seguem parados, confirmado em 03/12/2026) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 

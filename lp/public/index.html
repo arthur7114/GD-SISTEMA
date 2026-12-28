@@ -54,7 +54,6 @@
 .gr input:checked+span{border-color:var(--oliva);box-shadow:inset 0 0 0 2px var(--oliva);background:var(--creme)}
 .gr input:focus-visible+span{outline:3px solid #b9822b;outline-offset:2px}
 .cx .bt{width:100%;margin-top:24px}.cx .peq{margin-top:12px;text-align:center}.cx .peq a{color:inherit;display:inline-block;padding-block:10px}
-.cx .fim{padding:28px 24px;gap:14px}.cx .fim .bt{margin-top:4px}.cx .fim h2{text-align:left}
 .vd{position:relative}
 .som{position:absolute;right:14px;top:14px;display:flex;align-items:center;gap:8px;min-height:46px;padding:10px 16px 10px 13px;border:0;border-radius:23px;background:rgba(44,32,27,.92);color:#fff;font:600 var(--t-texto)/1.2 var(--letra);cursor:pointer}
 .som:hover{background:#000}.som svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -119,8 +118,6 @@ let salvo = {}; try { salvo = JSON.parse(sessionStorage.gd || '{}'); } catch {} 
 const lims = { l: [2, 8], c: [2, 10] }, alvo = { l: 4, c: 6, ...salvo.alvo }, vis = { ...alvo };
 let escolheu = !!salvo.escolheu;   // a pessoa mexeu na medida ou confirmou que é essa
 const parado = matchMedia('(prefers-reduced-motion:reduce)').matches; let montagem = parado ? 9 : 0, rodando = false, antes = 0;
-const pinta = (cv, o) => { const d = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d); if (!W) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); desenhaCoberta(g, W, H, o); };
-const vagas = (l, c) => c >= 4.5 ? Math.min(3, Math.floor(l / 2.5)) : 0;
 const quadro = agora => {
   const dt = Math.min(.05, (agora - antes) / 1000 || .016); antes = agora; let falta = montagem < 4;
   montagem += dt;
@@ -147,7 +144,7 @@ document.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { alvo[b.
 new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { o.disconnect(); if (!parado) { montagem = 0; anima(); } } }, { threshold: .7 }).observe($('#cob'));
 
 // Processo: a lista acompanha o vídeo, e tocar numa etapa leva até ela
-const etapas = [[0, 'Você coloca a medida', 'Largura e comprimento, mesmo aproximados.'], [4.35, 'A gente manda o orçamento', 'No WhatsApp. De cada 10, cerca de 7 saem em até um dia.'], [7.8, 'A madeira é preparada', 'Corte, encaixe e a cor que você escolheu.'], [15.75, 'A equipe monta', 'Pilares, vigas e telhas, depois do contrato assinado.'], [19.45, 'Sua coberta fica pronta', 'Sombra para o carro, a rede e a família.']];
+const etapas = [[0, 'Você coloca a medida', 'Largura e comprimento, mesmo aproximados.'], [4.35, 'A gente manda o orçamento', 'No WhatsApp, depois de ver uma foto do lugar.'], [7.8, 'A madeira é preparada', 'Corte, encaixe e a cor que você escolheu.'], [15.75, 'A equipe monta', 'Pilares, vigas e telhas, depois do contrato assinado.'], [19.45, 'Sua coberta fica pronta', 'Sombra para o carro, a rede e a família.']];
 const v = $('#v'), perto = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.poster = e.target.dataset.poster; perto.unobserve(e.target); } }), { rootMargin: '500px' }); perto.observe(v);
 $('#et').innerHTML = etapas.map(([, t, d], i) => `<button type="button" data-i="${i}"><strong>${t}</strong><span>${d}</span></button>`).join('');
 const marca = () => { const n = etapas.findLastIndex(e => v.currentTime >= e[0] - .05); document.querySelectorAll('#et button').forEach((b, i) => i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')); };
@@ -207,7 +204,6 @@ $('#quero').addEventListener('click', confirma);
 $('#muda').onclick = () => { volta = passo; vaiPara(0); };
 $('#volta').onclick = () => { if (volta !== null) { const n = volta; volta = null; vaiPara(n, 'replaceState'); } else vaiPara(rota[rota.indexOf(passo) - 1], 'replaceState'); };
 addEventListener('popstate', e => { volta = null; const n = e.state?.passo ?? rota[0]; vaiPara(rota.includes(n) ? n : rota[0], null); });
-document.addEventListener('pedido-feito', () => { $('#muda').hidden = true; try { sessionStorage.removeItem('gd'); } catch {} });
 for (const n of ['tipo', 'prazo']) { const r = [...document.querySelectorAll(`[name=${n}]`)].find(x => x.value === salvo[n]); if (r) r.checked = true; }
 if (salvo.cidade) $('#cidade').value = salvo.cidade; if (salvo.outra) $('#outra').value = salvo.outra;
 const outraCidade = () => { $('#co').hidden = $('#cidade').value !== 'Outra cidade'; }; outraCidade();
