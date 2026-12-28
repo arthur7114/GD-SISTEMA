@@ -11,7 +11,7 @@
 ## Vídeos, campanhas e página de anúncio
 
 - Vídeo ou criativo: use a skill [gd-video-reels](.claude/skills/gd-video-reels/SKILL.md). O que já foi aprovado e reprovado está em [aprendizados.md](.claude/skills/gd-video-reels/aprendizados.md).
-- Campanhas, custos, mídia e a página de simulação ficam fora do git, em `~/Documents/Dev/Tráfego/GD/` (`Campanhas/`, `Criativos/`, `LP/`). Este repositório é público: não traga gasto, custo por conversa nem dado de cliente para cá.
+- A página de simulação fica em [lp/](lp/README.md), com servidor próprio. Campanhas, custos e mídia bruta ficam fora do git, em `~/Documents/Dev/Tráfego/GD/` (`Campanhas/`, `Criativos/`). Este repositório é público: não traga gasto, custo por conversa nem dado de cliente para cá.
 
 ## Alterações no código
 
