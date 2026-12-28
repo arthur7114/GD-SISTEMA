@@ -23,7 +23,7 @@
 ## Ritmo (o que ele reprovou)
 
 - v4–v6: cards demais, texto que não dá para ler, cortes rápidos, efeitos → "cafona", "não serve".
-- Depoimento de cliente (v6): reprovado.
+- Depoimento de cliente (v6): reprovado no Reels. No formato para a página, com outro roteiro, foi aprovado em 23/12/2026 (Casa de praia).
 - v7 com 7 desenhos de ~1 s: "rápido demais, não deu pra sentir, não ficou suave". Regra: desenho fica até o próximo, ≥ 2,5 s, traço de ~1 s, entrada e saída em fade, leve respiração (escala 1,2%/s).
 
 ## Render e checagem

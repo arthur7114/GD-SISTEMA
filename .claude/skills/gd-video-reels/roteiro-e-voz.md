@@ -1,4 +1,6 @@
-# Roteiro e voz
+# Roteiro e voz do Reels
+
+Vale só para o Reels que leva ao WhatsApp. Vídeo 3D ou depoimento usa outra voz, outra grafia da marca e outro fecho: [motion-3d.md](motion-3d.md).
 
 ## Estrutura da copy (~50 palavras, ~19 s de voz)
 
