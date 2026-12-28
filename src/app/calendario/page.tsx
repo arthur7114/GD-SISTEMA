@@ -1,4 +1,5 @@
 "use client"
+import { canEditCalendar } from "@/lib/access/modules"
 import { useSession } from "next-auth/react"
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react"
@@ -299,11 +300,7 @@ export default function CalendarioPage() {
 
   // Permissions logic
   const { data: session } = useSession()
-  const canEdit = useMemo(() => {
-    if (!session?.user) return false
-    const userRoles = (session.user as any)?.roles || []
-    return userRoles.some((r: string) => ["ADMIN", "GERENTE"].includes(r.toUpperCase()))
-  }, [session])
+  const canEdit = canEditCalendar(session?.user)
 
   // Initialize external draggable - stable initialization
   useEffect(() => {
@@ -768,51 +765,46 @@ export default function CalendarioPage() {
     )
   }
 
-  // Fetch agenda wrapper - uses API to avoid Prisma in browser
-  const fetchAgendaForEditor = async (idOfObra: number) => {
-    try {
-      setIsFetchingAgenda(true)
-
-      const res = await fetch(`/api/obras/${idOfObra}/detalhado?_t=${Date.now()}`)
-      if (!res.ok) {
-        throw new Error(`API error: ${res.status}`)
-      }
-      const json = await res.json()
-      const details = json.data
-
-      // Set status from details
-      setEditorObraStatus(details.status || "")
-
-      const mapped: AgendaSegmentInput[] = (details?.agenda || []).map((s: any) => ({
-        id: s.id,
-        start: s.start,
-        end: s.end,
-        tipo: s.tipo,
-        status: s.status,
-        equipeId: s.equipe?.id ?? null,
-        observacoes: s.observacoes
-      }))
-
-      setExistingAgenda(mapped)
-    } catch (err) {
-      toast.error("Não foi possível carregar a agenda desta obra. Feche e tente de novo.")
-      console.error(err)
-    } finally {
-      setIsFetchingAgenda(false)
-    }
-  }
-
-  // Effect to load agenda when obra is selected in modal
+  // A gravação substitui todos os períodos. Só habilite a edição após ler a obra atual.
   useEffect(() => {
-    if (!modalOpen || modalMode === "details") return
-    const id = Number(formObraId)
-    if (id > 0) {
-      fetchAgendaForEditor(id)
-    } else {
-      setExistingAgenda([])
-      setEditorObraStatus("") // clear status
+    setExistingAgenda([])
+    setEditorObraStatus("")
+    if (!canEdit || !modalOpen || modalMode === "details" || !(Number(formObraId) > 0)) {
+      setIsFetchingAgenda(false)
+      return
     }
-  }, [formObraId, modalOpen, modalMode])
+
+    const controller = new AbortController()
+    const { signal } = controller
+    setIsFetchingAgenda(true)
+    async function loadEditor() {
+      try {
+        const response = await fetch(`/api/obras/${formObraId}/segmentos`, { signal, cache: "no-store" })
+        if (!response.ok) throw new Error(`API error: ${response.status}`)
+        const { data, obraStatus } = await response.json()
+        if (signal.aborted) return
+        if (!Array.isArray(data)) throw new Error("Agenda inválida")
+        setExistingAgenda(data.map((s) => ({
+          id: s.id,
+          start: s.inicio,
+          end: s.fim,
+          tipo: s.tipo,
+          status: s.status,
+          equipeId: s.equipe_id,
+          observacoes: s.observacoes,
+        })))
+        setEditorObraStatus(obraStatus)
+      } catch {
+        if (signal.aborted) return
+        setModalOpen(false)
+        toast.error("Não foi possível carregar a agenda desta obra. Tente de novo.")
+      } finally {
+        if (!signal.aborted) setIsFetchingAgenda(false)
+      }
+    }
+    void loadEditor()
+    return () => controller.abort()
+  }, [canEdit, formObraId, modalOpen, modalMode])
 
   // No editor completo de um agendamento novo, o período escolhido entra como rascunho.
   const editorSegments = useMemo<AgendaSegmentInput[]>(() => {
@@ -945,10 +937,10 @@ export default function CalendarioPage() {
                 <div className="relative mt-2">
                   <Search aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                   <Input
+                    aria-label="Buscar obra ou cliente"
                     value={obrasBusca}
                     onChange={(e) => setObrasBusca(e.target.value)}
                     placeholder="Buscar obra ou cliente"
-                    aria-label="Buscar obra ou cliente"
                     className="h-8 pl-8 text-xs"
                   />
                 </div>
@@ -1268,7 +1260,7 @@ export default function CalendarioPage() {
           )}
 
           {/* Agendar uma obra: formulário rápido */}
-          {modalMode === "create" && !advancedMode && (
+          {canEdit && modalMode === "create" && !advancedMode && (
             <>
               <DialogHeader className="pr-8">
                 <DialogTitle>Agendar obra</DialogTitle>
@@ -1396,7 +1388,7 @@ export default function CalendarioPage() {
           )}
 
           {/* Editor completo de períodos */}
-          {showEditor && (
+          {canEdit && showEditor && (
             <>
               <DialogHeader>
                 <DialogTitle>

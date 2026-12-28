@@ -2,16 +2,13 @@
 // Define as exceções (overrides) de acesso de um usuário específico.
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
-import { isKnownModuleKey } from "@/lib/access/modules"
+import { canManageAccess } from "@/lib/access/manage.server"
+import { CALENDAR_EDIT_KEY, isKnownModuleKey } from "@/lib/access/modules"
 
 type OverrideInput = { moduleKey: string; effect: "ALLOW" | "DENY" }
 
 export async function PUT(req: Request, context: any) {
-  const session = await getServerSession(authOptions)
-  const can = session?.user?.roles?.some((r: string) => r === "ADMIN" || r === "DEV")
-  if (!can) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 })
+  if (!(await canManageAccess())) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 })
 
   const { id } = await context.params
   const userId = Number(id)
@@ -19,18 +16,24 @@ export async function PUT(req: Request, context: any) {
     return NextResponse.json({ error: "ID inválido" }, { status: 400 })
   }
 
-  let overrides: OverrideInput[] = []
+  const overrides: OverrideInput[] = []
   try {
     const body = await req.json()
-    const raw = Array.isArray((body as any)?.overrides) ? (body as any).overrides : []
+    if (!Array.isArray(body?.overrides)) {
+      return NextResponse.json({ error: "Lista de exceções inválida." }, { status: 400 })
+    }
     const seen = new Set<string>()
-    overrides = raw
-      .map((o: any) => ({ moduleKey: String(o?.moduleKey), effect: o?.effect === "DENY" ? "DENY" : "ALLOW" }))
-      .filter((o: OverrideInput) => {
-        if (!isKnownModuleKey(o.moduleKey) || seen.has(o.moduleKey)) return false
-        seen.add(o.moduleKey)
-        return true
-      }) as OverrideInput[]
+    for (const item of body.overrides) {
+      const { moduleKey, effect } = item ?? {}
+      const valid = moduleKey === CALENDAR_EDIT_KEY
+        ? effect === "ALLOW"
+        : isKnownModuleKey(moduleKey) && (effect === "ALLOW" || effect === "DENY")
+      if (!valid || seen.has(moduleKey)) {
+        return NextResponse.json({ error: "Exceção de acesso inválida." }, { status: 400 })
+      }
+      overrides.push({ moduleKey, effect })
+      seen.add(moduleKey)
+    }
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 })
   }

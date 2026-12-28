@@ -247,6 +247,44 @@ function Cabecalho({ contador }: { contador: ContadorMilhaoDTO }) {
   )
 }
 
+function ContadorObras({ contador }: { contador: ContadorMilhaoDTO }) {
+  const { total, proximo, marcos, recorde } = contador.centenas
+  const ritmo = situacaoRecorde(contador.centenas, contador.mesAtual)
+  const feitas = 100 - proximo.falta
+  return (
+    <section aria-label="Contador de obras" className="mt-7 border-t border-gd-linha pt-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h3 className="font-cond text-3xl font-bold tabular-nums">{total} {total === 1 ? "obra" : "obras"}</h3>
+          <p className="text-xs text-gd-creme-suave">Por data de abertura desde {rotuloMes(INICIO_CADASTRO_COMPLETO)}</p>
+        </div>
+        <p className="text-sm font-semibold">
+          {proximo.falta === 1 ? "Falta 1 obra" : `Faltam ${proximo.falta} obras`} para chegar a {proximo.meta}
+        </p>
+      </div>
+      <div role="progressbar" aria-label="Obras na centena atual" aria-valuenow={feitas}
+        aria-valuetext={`${feitas} de 100 obras`} className="my-3 h-2 overflow-hidden rounded-full bg-gd-creme/15">
+        <div className="h-full bg-gd-bronze" style={{ width: `${feitas}%` }} />
+      </div>
+      {recorde ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer">
+            Recorde de 100 obras em {meses(recorde.meses)} · {rotuloMes(recorde.mes)}
+            {ritmo.tipo === "bater" && ` · Para superar, chegue a ${proximo.meta} até ${rotuloMes(ritmo.ate)}`}
+            {ritmo.tipo === "empatar" && ` · Para empatar, chegue a ${proximo.meta} até ${rotuloMes(ritmo.ate)}`}
+            {ritmo.tipo === "segue" && ` · Centena atual em andamento há ${meses(proximo.mesesAteAgora)}`}
+          </summary>
+          <ol className="mt-2 space-y-1 text-gd-creme-suave">
+            {marcos.map(m => (
+              <li key={m.numero}>{m.numero * 100} obras · {rotuloMes(m.mes)} · {meses(m.meses)} nesta centena</li>
+            ))}
+          </ol>
+        </details>
+      ) : <p className="text-sm text-gd-creme-suave">As primeiras 100 obras vão definir o tempo a bater.</p>}
+    </section>
+  )
+}
+
 function RodapeLucro({ lucro }: { lucro: ContadorMilhaoDTO["lucroFinalizadas"] }) {
   const base = `abertas a partir de ${rotuloMes(lucro.desde)}`
   const margem = lucro.receita > 0 ? Math.round((lucro.total / lucro.receita) * 100) : null
@@ -335,6 +373,7 @@ export function ContadorMilhaoCard({ contador }: { contador: ContadorMilhaoDTO }
       ) : (
         <SemHistorico contador={contador} />
       )}
+      <ContadorObras contador={contador} />
       <RodapeLucro lucro={contador.lucroFinalizadas} />
       <ComoContamos />
     </article>

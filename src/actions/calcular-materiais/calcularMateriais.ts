@@ -2,11 +2,13 @@
    GRANDESIGN – calcularMateriais.ts (com dispatcher)
    ---------------------------------------------- */
 import {
+  getCatalogoMateriais,
   getMateriaisByDescricoes,
   getMateriaisByIds,
   getReceitasFixas,
   type MaterialRow,
 } from "./calcularMateriais-db"
+import { escolherMadeireira, type ComparacaoMadeira } from "@/lib/orcamento/escolher-madeireira"
 import { calculateLShapeArea } from "@/lib/l-shape-area"
 
 /* ================= Tipos ================= */
@@ -39,7 +41,18 @@ interface MadeiraRow extends BaseRow {
   tamanho: string
 }
 
+async function resolverMadeireira(escolha: number | readonly number[], linhas: MadeiraRow[]) {
+  if (typeof escolha === "number") return { fornecedorId: escolha, comparacao: null, precosMadeira: null }
+  const melhor = escolherMadeireira(linhas, escolha, await getCatalogoMateriais())
+  if (!melhor) {
+    throw new Error("Nenhuma madeireira tem preço para todas as peças. Selecione um fornecedor e complete os preços manualmente.")
+  }
+  const { precos, ...comparacao } = melhor
+  return { fornecedorId: melhor.fornecedorId, comparacao, precosMadeira: precos }
+}
+
 type Resultado = {
+  comparacao: ComparacaoMadeira | null
   madeira: MaterialCalculado[]
   materiais: MaterialCalculado[]
   telhas: MaterialCalculado[]
@@ -79,18 +92,14 @@ export async function calcularMateriais(
   tipoObra: string,
   largura?: number,
   comprimento?: number,
-  opts?: {
-    fornecedorId: number
+  opts?: ({ fornecedorId: number } | { madeireiras: readonly number[] }) & {
     corStain?: string | null
   } & Partial<CobertaLOpts>,
 ): Promise<Resultado> {
   const tipoNorm = (tipoObra ?? "").replace(/\u00A0/g, " ").trim()
-  const fornecedorId = opts?.fornecedorId
-  const corStain = opts?.corStain
-
-  if (typeof fornecedorId !== "number") {
-    throw new Error("fornecedorId obrigatório")
-  }
+  if (!opts) throw new Error("Informe a madeireira ou a lista para comparação.")
+  const escolha = "fornecedorId" in opts ? opts.fornecedorId : opts.madeireiras
+  const corStain = opts.corStain
 
   // Detecta Coberta em L (aceita "Coberta em L", "Coberta em L - Linha na Parede 15"
   // e também "Coberta em L com linha na parede")
@@ -126,7 +135,7 @@ export async function calcularMateriais(
       tipoBase,
       comLinhaNaParede,
       ...L,
-      fornecedorId,
+      escolha,
       corStain,
     })
 
@@ -136,7 +145,7 @@ export async function calcularMateriais(
       L.CMaior,
       L.LMenor,
       L.CMenor,
-      fornecedorId,
+      escolha,
       { comLinhaNaParede, corStain },
     )
   }
@@ -145,7 +154,7 @@ export async function calcularMateriais(
   if (!tipoObra || !largura || !comprimento) {
     throw new Error("Parâmetros obrigatórios: tipoObra, largura, comprimento")
   }
-  return calcularMateriaisNormal(tipoNorm, largura, comprimento, fornecedorId, corStain)
+  return calcularMateriaisNormal(tipoNorm, largura, comprimento, escolha, corStain)
 }
 
 /* ============================================================
@@ -155,7 +164,7 @@ async function calcularMateriaisNormal(
   tipoNorm: string,
   largura: number,
   comprimento: number,
-  fornecedorId: number,
+  escolha: number | readonly number[],
   corStain?: string | null,
 ): Promise<Resultado> {
   const madeiraRaw: MadeiraRow[] = []
@@ -414,6 +423,8 @@ async function calcularMateriaisNormal(
     })
   }
 
+  const { fornecedorId, comparacao, precosMadeira } = await resolverMadeireira(escolha, madeiraRaw)
+
   /* ------------------ Receitas fixas + Stain Variável ------------------ */
   try {
     const receitasFixas = await getReceitasFixas(tipoNorm)
@@ -531,7 +542,11 @@ async function calcularMateriaisNormal(
   })
 
   return {
-    madeira: madeiraAgrup.map(toCalc),
+    comparacao,
+    madeira: madeiraAgrup.map(r => ({
+      ...toCalc(r),
+      ...(precosMadeira && { preco_unitario: precosMadeira.get(r.descricao.trim()) ?? 0 }),
+    })),
     materiais: materiaisAgrup.map(toCalc),
     telhas: telhasPorFornecedor,
   }
@@ -546,7 +561,7 @@ export async function calcularMateriaisCobertaL(
   CMaior: number,
   LMenor: number,
   CMenor: number,
-  fornecedorId: number,
+  escolha: number | readonly number[],
   opts?: {
     comLinhaNaParede?: boolean
     corStain?: string | null
@@ -560,7 +575,7 @@ export async function calcularMateriaisCobertaL(
 
   console.log("[calcularMateriaisCobertaL] INICIO:", {
     tipoBase,
-    fornecedorId,
+    escolha,
     LMaior,
     CMaior,
     LMenor,
@@ -656,6 +671,8 @@ export async function calcularMateriaisCobertaL(
   if (opts?.corStain) {
     addMaterial(`Stain ${opts.corStain}`, 0.5)
   }
+
+  const { fornecedorId, comparacao, precosMadeira } = await resolverMadeireira(escolha, madeiraRaw)
 
   /* ---------- 8.2) Receitas fixas (L) ---------- */
   try {
@@ -774,7 +791,11 @@ export async function calcularMateriaisCobertaL(
   })
 
   return {
-    madeira: madeiraAgrupOrd.map(toCalcL),
+    comparacao,
+    madeira: madeiraAgrupOrd.map(r => ({
+      ...toCalcL(r),
+      ...(precosMadeira && { preco_unitario: precosMadeira.get(r.descricao.trim()) ?? 0 }),
+    })),
     materiais: materiaisAgrup.map(toCalcL),
     telhas: telhasPorFornecedorL,
   }

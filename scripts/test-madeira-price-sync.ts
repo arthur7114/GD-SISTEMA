@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { calcularMateriais } from "../src/actions/calcular-materiais/calcularMateriais"
+import { escolherMadeireira, manterPrecosNegociados } from "../src/lib/orcamento/escolher-madeireira"
 
 import {
     sincronizarPrecosMadeira,
@@ -124,4 +126,67 @@ const repetidos: MadeiraSincronizavel[] = [
 ]
 assert.deepEqual(sincronizarPrecosMadeira(repetidos, catalogo).ausentes, ["Ipê 5x6"])
 
-console.log("madeira price sync: ok")
+const corte = [
+    { descricao: "Linha", tamanho: "3,5", quantidade: 10 },
+    { descricao: "Linha", tamanho: "2,0", quantidade: 1 },
+    { descricao: "Ripa", tamanho: "1,0", quantidade: 1 },
+]
+const cotacao = (fornecedorId: number, descricao: string, preco_unitario: number, tipo = "madeira") =>
+    ({ fornecedorId, descricao, preco_unitario, tipo })
+const tabelas = [
+    cotacao(1, "Linha", 4), cotacao(1, "Ripa", 1),
+    cotacao(2, "Linha", 3), cotacao(2, "Ripa", 10),
+    cotacao(3, "Linha", 1), cotacao(3, "Ripa", 1, "geral"),
+    cotacao(4, "Linha", 1), cotacao(4, "Ripa", 0),
+    cotacao(5, "Linha", 1), cotacao(5, "Ripa", NaN),
+    cotacao(6, "Linha", 1), cotacao(6, "Ripa", 1),
+]
+const melhor = escolherMadeireira(corte, [1, 2, 3, 4, 5], tabelas)
+assert.equal(melhor?.fornecedorId, 2)
+assert.equal(melhor?.total, 121)
+assert.equal(melhor?.completas, 2)
+assert.equal(escolherMadeireira(corte, [3, 4, 5], tabelas), null)
+assert.equal(escolherMadeireira([], [1], tabelas), null)
+assert.equal(escolherMadeireira(corte, [7, 1], [
+    ...tabelas, cotacao(7, "Linha", 4), cotacao(7, "Ripa", 1),
+])?.fornecedorId, 7)
+
+const peca = { nome: "Linha", componente: "Terça", tamanho: "3,5", preco: 20 }
+const negociada = { ...peca, preco: 17, precoManual: true }
+const outra = { ...peca, tamanho: "4,0" }
+assert.deepEqual(manterPrecosNegociados([peca, outra], [{ ...negociada, tamanho: 3.5 }]), [negociada, outra])
+
+async function validarCalculos() {
+    const original = globalThis.fetch
+    try {
+        for (const tipo of ["Coluna 15", "Coberta em L"]) {
+            const dimensoes = { larguraMaior: 7, comprimentoMaior: 6, larguraMenor: 3, comprimentoMenor: 2 }
+            let consultas = 0
+            let precos: ReturnType<typeof cotacao>[] = []
+            globalThis.fetch = async url => {
+                if (url === "/api/materiais") consultas++
+                return Response.json(url === "/api/materiais" ? precos : [])
+            }
+            const manual = await calcularMateriais(tipo, 4, 5, { ...dimensoes, fornecedorId: 1 })
+            assert.equal(manual.comparacao, null)
+            assert.equal(consultas, 0)
+            const itens = new Set(manual.madeira.map(m => m.descricao))
+            precos = Array.from(itens).flatMap(nome => [cotacao(1, nome, 3), cotacao(2, nome, 2)])
+            const auto = await calcularMateriais(tipo, 4, 5, { ...dimensoes, madeireiras: [1, 2] })
+            assert.equal(consultas, 1)
+            assert.equal(auto.comparacao?.fornecedorId, 2)
+            assert.deepEqual(auto.madeira, manual.madeira.map(m => ({ ...m, preco_unitario: 2 })))
+            const total = auto.madeira.reduce((s, m) => s + Number(m.tamanho?.replace(",", ".")) * m.quantidade * m.preco_unitario, 0)
+            assert.equal(auto.comparacao?.total, total)
+            precos = []
+            await assert.rejects(calcularMateriais(tipo, 4, 5, { ...dimensoes, madeireiras: [1, 2] }), /Nenhuma madeireira/)
+        }
+    } finally {
+        globalThis.fetch = original
+    }
+}
+
+validarCalculos().then(() => console.log("madeira price sync: ok")).catch(err => {
+    console.error(err)
+    process.exitCode = 1
+})

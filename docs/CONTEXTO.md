@@ -216,3 +216,11 @@ Desde 10/12/2026, todos os fluxos ativos usam modelos pelo OpenRouter, escolhido
 4. Segredo só em credencial. Nada de senha, token ou endereço de gatilho em arquivo versionado.
 5. Mudança em produção (migração, publicar fluxo, escrita no banco) pede ok explícito.
 6. Mudou número, IA, fluxo do n8n, rota, tabela, evento ou quem usa o quê: atualize este arquivo e o [mapa do sistema](arquitetura/mapa-do-sistema.html) na mesma entrega.
+
+## Entrega de 28/12/2026
+
+- **3078** — O gerador de revisão em `scripts/n8n/atendimento-3078.mjs` consulta as versões ativas pela API e prepara alterações em memória. Etiqueta lead no Chatwoot preservando as outras. Pausa por atendimento humano com trava no Redis, novas tentativas de leitura de etiquetas, conferência antes dos anexos e após digitação. Abertura por serviço, áudios e imagem, pedido de foto, medidas, cidade/bairro e NF. Dois follow-ups recebem instrução de emoji.
+- **Horário em Fortaleza** — Antes das 7h e a partir das 18h em dias úteis. Sábado antes das 7h e a partir do meio-dia, domingo integral. Somente feriados nacionais o dia inteiro, incluindo Sexta-feira da Paixão conforme o calendário federal. Sem pontos facultativos ou feriados locais. Mantidas exceções de teste e continuidade de duas horas. Validar credencial do bot da caixa 11 e envio em homologação antes de publicar. O JSON sanitizado é só para revisão.
+- **Avisos ao Édson** — `scripts/n8n/avisos-edson.mjs` prepara telefone original e link da conversa em resumos e urgências para o 8877. Preserva grupos por frente, limite diário e janela de 90 minutos. Sem disparo.
+- **Calendário** — Em Configurações → Acessos → Por usuário, calendario_editar é uma exceção ALLOW de user_module_access. Exige acesso ao módulo Calendário. ADMIN e GERENTE com acesso mantêm edição. O servidor revalida em cada alteração e a interface reflete o acesso no próximo login. GET /api/obras/[id]/segmentos inclui tipo, status e obraStatus para carregar a agenda sem buscar o financeiro.
+- **Orçamento e Home** — A comparação considera todas as peças de madeira, sem frete, em orçamentos novos. A Home administrativa conta obras por abertura desde o cadastro completo em julho de 2026. Acréscimos não geram novas obras. O recorde é o menor tempo em meses de calendário para cada grupo de 100.

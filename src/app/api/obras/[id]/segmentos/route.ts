@@ -1,9 +1,8 @@
 // src/app/api/obras/[id]/segmentos/route.ts
 import { revalidatePath } from "next/cache"
 import { NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
 
-import { authOptions } from "@/lib/auth"
+import { requireCalendarEditor } from "@/lib/access/calendar.server"
 import { fromDateOnlyDb, parseDateOnlyInput } from "@/lib/date-only"
 import { prisma } from "@/lib/prisma"
 
@@ -21,21 +20,6 @@ type SaveAgendaSegmentInput = {
     observacoes?: string | null
 }
 
-async function requireEditUser() {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) {
-        return { ok: false as const, response: NextResponse.json({ error: "NÃ£o autenticado" }, { status: 401 }) }
-    }
-
-    const userRoles = (session.user as any)?.roles || []
-    const canEdit = userRoles.some((r: string) => ["ADMIN", "GERENTE"].includes(r.toUpperCase()))
-    if (!canEdit) {
-        return { ok: false as const, response: NextResponse.json({ error: "Sem permissÃ£o" }, { status: 403 }) }
-    }
-
-    return { ok: true as const, userId: Number((session.user as any)?.id) || null }
-}
-
 /**
  * POST /api/obras/:id/segmentos
  * Create a new segment for a obra
@@ -43,7 +27,7 @@ async function requireEditUser() {
  */
 export async function POST(req: Request, { params }: { params: Params }) {
     try {
-        const permission = await requireEditUser()
+        const permission = await requireCalendarEditor()
         if (!permission.ok) {
             return permission.response
         }
@@ -51,19 +35,19 @@ export async function POST(req: Request, { params }: { params: Params }) {
         const { id: idStr } = await params
         const obraId = Number(idStr)
         if (!Number.isFinite(obraId)) {
-            return NextResponse.json({ error: "ID de obra invÃ¡lido" }, { status: 400 })
+            return NextResponse.json({ error: "ID de obra inválido" }, { status: 400 })
         }
 
         const obra = await prisma.obras.findUnique({ where: { id: obraId } })
         if (!obra) {
-            return NextResponse.json({ error: "Obra nÃ£o encontrada" }, { status: 404 })
+            return NextResponse.json({ error: "Obra não encontrada" }, { status: 404 })
         }
 
         const body = await req.json()
         const { equipe_id, inicio, fim, observacoes } = body
 
         if (!inicio || !fim) {
-            return NextResponse.json({ error: "Datas inÃ­cio e fim sÃ£o obrigatÃ³rias" }, { status: 400 })
+            return NextResponse.json({ error: "Datas início e fim são obrigatórias" }, { status: 400 })
         }
 
         const inicioDate = parseDateOnlyInput(inicio)
@@ -73,7 +57,7 @@ export async function POST(req: Request, { params }: { params: Params }) {
         }
 
         if (inicioDate > fimDate) {
-            return NextResponse.json({ error: "Data fim deve ser maior ou igual Ã  data inÃ­cio" }, { status: 400 })
+            return NextResponse.json({ error: "Data fim deve ser maior ou igual à data início" }, { status: 400 })
         }
 
         let conflictWarning: string | null = null
@@ -142,18 +126,24 @@ export async function GET(_req: Request, { params }: { params: Params }) {
         const { id: idStr } = await params
         const obraId = Number(idStr)
         if (!Number.isFinite(obraId)) {
-            return NextResponse.json({ error: "ID de obra invÃ¡lido" }, { status: 400 })
+            return NextResponse.json({ error: "ID de obra inválido" }, { status: 400 })
         }
 
-        const segmentos = await prisma.obraAgendaSegmento.findMany({
-            where: { obra_id: obraId },
-            include: {
-                equipe: { select: { id: true, nome: true, cor: true } },
+        const obra = await prisma.obras.findUnique({
+            where: { id: obraId },
+            select: {
+                status: true,
+                segmentos: {
+                    include: { equipe: { select: { id: true, nome: true, cor: true } } },
+                    orderBy: { inicio: "asc" },
+                },
             },
-            orderBy: { inicio: "asc" },
         })
+        if (!obra) return NextResponse.json({ error: "Obra não encontrada" }, { status: 404 })
 
-        const formatted = segmentos.map((s) => ({
+        const formatted = obra.segmentos.map((s) => ({
+            tipo: s.tipo,
+            status: s.status,
             id: s.id,
             obra_id: s.obra_id,
             equipe_id: s.equipe_id,
@@ -163,7 +153,7 @@ export async function GET(_req: Request, { params }: { params: Params }) {
             equipe: s.equipe,
         }))
 
-        return NextResponse.json({ data: formatted })
+        return NextResponse.json({ data: formatted, obraStatus: obra.status })
     } catch (err) {
         console.error("Segmentos GET error:", err)
         return NextResponse.json({ error: "Falha ao listar segmentos" }, { status: 500 })
@@ -177,7 +167,7 @@ export async function GET(_req: Request, { params }: { params: Params }) {
  */
 export async function PUT(req: Request, { params }: { params: Params }) {
     try {
-        const permission = await requireEditUser()
+        const permission = await requireCalendarEditor()
         if (!permission.ok) {
             return permission.response
         }
@@ -185,7 +175,7 @@ export async function PUT(req: Request, { params }: { params: Params }) {
         const { id: idStr } = await params
         const obraId = Number(idStr)
         if (!Number.isFinite(obraId)) {
-            return NextResponse.json({ error: "ID de obra invÃ¡lido" }, { status: 400 })
+            return NextResponse.json({ error: "ID de obra inválido" }, { status: 400 })
         }
 
         const obra = await prisma.obras.findUnique({
@@ -193,29 +183,29 @@ export async function PUT(req: Request, { params }: { params: Params }) {
             select: { id: true },
         })
         if (!obra) {
-            return NextResponse.json({ error: "Obra nÃ£o encontrada" }, { status: 404 })
+            return NextResponse.json({ error: "Obra não encontrada" }, { status: 404 })
         }
 
         const body = await req.json()
         const segments = Array.isArray(body?.segments) ? body.segments as SaveAgendaSegmentInput[] : null
         if (!segments) {
-            return NextResponse.json({ error: "Payload invÃ¡lido" }, { status: 400 })
+            return NextResponse.json({ error: "Payload inválido" }, { status: 400 })
         }
 
         for (const seg of segments) {
             if (!seg.start || !seg.end) {
-                return NextResponse.json({ error: "Datas de inÃ­cio e fim sÃ£o obrigatÃ³rias em todos os trechos." }, { status: 400 })
+                return NextResponse.json({ error: "Datas de início e fim são obrigatórias em todos os trechos." }, { status: 400 })
             }
 
             if (seg.start > seg.end) {
                 return NextResponse.json(
-                    { error: `Data de inÃ­cio (${seg.start}) nÃ£o pode ser maior que o fim (${seg.end}).` },
+                    { error: `Data de início (${seg.start}) não pode ser maior que o fim (${seg.end}).` },
                     { status: 400 }
                 )
             }
 
             if (!parseDateOnlyInput(seg.start) || !parseDateOnlyInput(seg.end)) {
-                return NextResponse.json({ error: "Datas invÃ¡lidas na agenda." }, { status: 400 })
+                return NextResponse.json({ error: "Datas inválidas na agenda." }, { status: 400 })
             }
         }
 
@@ -227,7 +217,7 @@ export async function PUT(req: Request, { params }: { params: Params }) {
             if (current.end >= next.start) {
                 return NextResponse.json(
                     {
-                        error: `SobreposiÃ§Ã£o detectada entre os trechos: [${current.start} - ${current.end}] e [${next.start} - ${next.end}]`,
+                        error: `Sobreposição detectada entre os trechos: [${current.start} - ${current.end}] e [${next.start} - ${next.end}]`,
                     },
                     { status: 400 }
                 )
@@ -260,7 +250,7 @@ export async function PUT(req: Request, { params }: { params: Params }) {
 
                 if (seg.id && seg.id > 0) {
                     await tx.obraAgendaSegmento.update({
-                        where: { id: seg.id },
+                        where: { id: seg.id, obra_id: obraId },
                         data,
                     })
                     continue

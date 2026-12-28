@@ -1,30 +1,12 @@
 // src/app/api/segmentos/[id]/route.ts
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { requireCalendarEditor } from "@/lib/access/calendar.server"
 import { fromDateOnlyDb, parseDateOnlyInput } from "@/lib/date-only"
 
 export const dynamic = "force-dynamic"
 
 type Params = Promise<{ id: string }>
-
-async function checkEditPermission(): Promise<{ allowed: boolean; error?: NextResponse }> {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) {
-        return { allowed: false, error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) }
-    }
-
-    const userRoles = (session.user as any)?.roles || []
-    const canEdit = userRoles.some((r: string) =>
-        ["ADMIN", "GERENTE"].includes(r.toUpperCase())
-    )
-    if (!canEdit) {
-        return { allowed: false, error: NextResponse.json({ error: "Sem permissão" }, { status: 403 }) }
-    }
-
-    return { allowed: true }
-}
 
 /**
  * GET /api/segmentos/:id
@@ -79,8 +61,8 @@ export async function GET(_req: Request, { params }: { params: Params }) {
  */
 export async function PATCH(req: Request, { params }: { params: Params }) {
     try {
-        const perm = await checkEditPermission()
-        if (!perm.allowed) return perm.error
+        const perm = await requireCalendarEditor()
+        if (!perm.ok) return perm.response
 
         const { id: idStr } = await params
         const id = Number(idStr)
@@ -96,7 +78,7 @@ export async function PATCH(req: Request, { params }: { params: Params }) {
         const body = await req.json()
         const { equipe_id, inicio, fim, observacoes } = body
 
-        const data: any = {}
+        const data: any = { updated_by: perm.userId }
 
         if (inicio !== undefined) {
             const parsedInicio = parseDateOnlyInput(inicio)
@@ -181,8 +163,8 @@ export async function PATCH(req: Request, { params }: { params: Params }) {
  */
 export async function DELETE(_req: Request, { params }: { params: Params }) {
     try {
-        const perm = await checkEditPermission()
-        if (!perm.allowed) return perm.error
+        const perm = await requireCalendarEditor()
+        if (!perm.ok) return perm.response
 
         const { id: idStr } = await params
         const id = Number(idStr)

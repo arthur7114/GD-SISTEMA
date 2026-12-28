@@ -1,8 +1,7 @@
 "use server"
 
-import { getServerSession } from "next-auth"
 import { revalidatePath } from "next/cache"
-import { authOptions } from "@/lib/auth"
+import { requireCalendarEditor } from "@/lib/access/calendar.server"
 import { prisma } from "@/lib/prisma"
 import { parseDateOnlyInput } from "@/lib/date-only"
 
@@ -35,12 +34,8 @@ export async function updateAgendaSegments(
     segments: AgendaSegmentInput[]
 ): Promise<UpdateAgendaResult> {
     try {
-        const session = await getServerSession(authOptions as any)
-        const user = (session as any)?.user
-
-        if (!user) {
-            return { success: false, error: "Não autorizado" }
-        }
+        const permission = await requireCalendarEditor()
+        if (!permission.ok) return { success: false, error: permission.error }
 
         if (!obraId || isNaN(obraId)) {
             return { success: false, error: "ID da obra inválido" }
@@ -115,13 +110,13 @@ export async function updateAgendaSegments(
                     observacoes: seg.observacoes,
                     tipo: seg.tipo || "EXECUCAO",
                     status: seg.status || "AGENDADO",
-                    updated_by: Number(user.id) || null
+                    updated_by: permission.userId
                 }
 
                 if (seg.id && seg.id > 0) {
                     // Update
                     await tx.obraAgendaSegmento.update({
-                        where: { id: seg.id },
+                        where: { id: seg.id, obra_id: obraId },
                         data
                     })
                 } else {
@@ -129,7 +124,7 @@ export async function updateAgendaSegments(
                     await tx.obraAgendaSegmento.create({
                         data: {
                             ...data,
-                            created_by: Number(user.id) || null
+                            created_by: permission.userId
                         }
                     })
                 }

@@ -47,6 +47,7 @@ export type ContadorMilhaoDTO = ContadorMilhao & {
   historicoFaltando: string[]
   /** Obras cadastradas do corte em diante. */
   obrasNoSistema: number
+  centenas: ReturnType<typeof calcularCentenas>
   /**
    * Lucro das obras abertas a partir de `desde` (o cadastro completo) que já
    * estão finalizadas: recebido menos custos, com o recebido para a margem.
@@ -171,7 +172,7 @@ export function calcularContador(meses: MesFaturamento[], mesAtual: string): Con
  * vira no mês M leva os meses do seu primeiro mês até M, inclusive, e o mês
  * atual já conta inteiro.
  */
-export function situacaoRecorde(contador: ContadorMilhao, mesAtual: string): SituacaoRecorde {
+export function situacaoRecorde(contador: { recorde: MarcoMilhao | null; proximo: { mesesAteAgora: number } }, mesAtual: string): SituacaoRecorde {
   const { recorde } = contador
   if (!recorde) return { tipo: "sem-recorde" }
 
@@ -186,4 +187,25 @@ export function situacaoRecorde(contador: ContadorMilhao, mesAtual: string): Sit
     return { tipo: "empatar", recorde, ate: mesDoIndice(primeiro + recorde.meses - 1) }
   }
   return { tipo: "segue", recorde }
+}
+
+
+// Usa meses de calendário, inclusive quando não houve abertura de obra.
+export function calcularCentenas(linhas: { mes: string; obras: number }[], inicio: string, atual: string) {
+  const marcos: MarcoMilhao[] = []
+  let anterior = indiceMes(inicio) - 1
+  let total = 0
+  let recorde: MarcoMilhao | null = null
+  for (const { mes, obras } of [...linhas].sort((a, b) => a.mes.localeCompare(b.mes))) {
+    if (mes < inicio || mes > atual) continue
+    total += Number(obras)
+    while (total >= (marcos.length + 1) * 100) {
+      const marco = { numero: marcos.length + 1, mes, meses: Math.max(1, indiceMes(mes) - anterior) }
+      marcos.push(marco)
+      if (!recorde || marco.meses < recorde.meses) recorde = marco
+      anterior = indiceMes(mes)
+    }
+  }
+  const falta = 100 - (total % 100)
+  return { marcos, total, recorde, proximo: { meta: total + falta, falta, mesesAteAgora: Math.max(0, indiceMes(atual) - anterior) } }
 }

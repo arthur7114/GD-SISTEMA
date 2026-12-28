@@ -97,6 +97,15 @@ export function resolveModuleKeyFromPath(pathname: string): string | null {
   return best ? best.key : null
 }
 
+// Fora do catálogo para que um papel sem restrições não ganhe edição por padrão.
+export const CALENDAR_EDIT_KEY = "calendario_editar"
+
+export function canEditCalendar(user?: { roles?: unknown; modules?: string[] } | null): boolean {
+  if (!user?.modules?.includes("calendario")) return false
+  const roles = normalizeRoleList(user.roles)
+  return roles.includes("ADMIN") || roles.includes("GERENTE") || user.modules.includes(CALENDAR_EDIT_KEY)
+}
+
 export type RoleModuleMap = Record<string, string[]>
 
 export type UserOverride = {
@@ -148,6 +157,12 @@ export function getEffectiveModules(
     } else {
       effective.delete(override.moduleKey)
     }
+  }
+
+  if (effective.has("calendario") && userOverrides.some(
+    (override) => override.moduleKey === CALENDAR_EDIT_KEY && override.effect === "ALLOW"
+  )) {
+    effective.add(CALENDAR_EDIT_KEY)
   }
 
   return effective
