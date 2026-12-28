@@ -17,7 +17,7 @@ Meta Ads ─▶ WhatsApp ─▶ Evolution ─▶ Chatwoot ─▶ IA Edson (n8n)
    │            aviso de orçamento atrasado ◀──────┼────────── fila: /orcamentos-atrasados
    │            follow-ups fechamento e equipe ◀───┼────────── fila: /followups        ├─▶ obra
    │            macro "proposta" ─▶ pós-orçamento ─┘                                   │
-   └──────────── gasto do Meta (manual, no relatório) ◀─────────── leads, orçamentos, obras
+   └──────────── gasto do Meta (n8n, todo dia 6h10)   ◀─────────── leads, orçamentos, obras
 ```
 
 Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD guarda.
@@ -32,8 +32,9 @@ Toda seta que entra no GD vira uma linha em `lead_evento`. O n8n executa; o GD g
 | Métrica que vale | conversas iniciadas (`messaging_conversation_started_7d`) | "Meta leads" não serve: mistura formulário, Messenger e chat |
 | Anúncio de clique para WhatsApp | cai no número 3078 (`gd-zapwoot`), caixa 11 do Chatwoot | |
 | Registro do clique | Evolution manda cada mensagem ao fluxo `4Cuk6qdJ8a4Au5IJ`, que chama `POST /api/integracoes/leads/anuncio` | grava `lead.meta_ad_id`, `ctwa_clid` e o evento `ANUNCIO_CLICADO` |
-| Página de orçamento (no ar desde 28/12/2026 em `orcamento.grandesignce.com.br`, serviço `ambient1/lp-orcamento`, sem anúncio ligado) | pasta `lp/`, com servidor próprio e fora do build do sistema ([README](../lp/README.md)); o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. Cada passo da visita vai para `pagina_evento` por `POST /api/integracoes/pagina`. A primeira mensagem do n8n ainda não existe |
-| Gasto por anúncio e dia | tabela `meta_gasto_dia`, por `POST /api/integracoes/meta/gasto` | o fluxo do n8n que carrega ainda não existe: falta a credencial do Meta |
+| Página de orçamento (no ar desde 28/12/2026 em `orcamento.grandesignce.com.br`, serviço `ambient1/lp-orcamento`, sem anúncio ligado) | pasta `lp/`, com servidor próprio e fora do build do sistema ([README](../lp/README.md)); o formulário chama `POST /api/integracoes/leads/formulario` | cria ou completa o lead e grava `FORMULARIO_ENVIADO` com medida, cidade, prazo, faixa vista e anúncio. Cada passo da visita vai para `pagina_evento` por `POST /api/integracoes/pagina`. Quem não abre conversa recebe a primeira mensagem pelo fluxo `PnTmChV3D0eAVUOn` |
+| Gasto por anúncio e dia | tabela `meta_gasto_dia`, por `POST /api/integracoes/meta/gasto` | fluxo `d6wmOeRHduV37Umu`, todo dia às 6h10, relê os últimos 7 dias |
+| Origem de cada conversa | fluxo `uyTCjUs7WuaO4RHX`, a cada 10 min, a partir de `GET /api/integracoes/leads/funil` | etiqueta `site` para quem pediu na página; atributo `gd_canal` na conversa: Página, Anúncio do WhatsApp ou Direto no WhatsApp |
 | Relatório mensal | gerado fora do repo, em `_privado/relatorios/` | gasto do Meta × leads × orçamentos × obras do banco |
 | Prospecção de condomínios | número 5576 (`gdcomercial`), caixa 12; IA `riQhk18pIAxO4tDv` e disparo `Kpw0d5XWrh8eDZsx` (desligados em 16/11/2026 a pedido do Edson; seguem parados, confirmado em 03/12/2026) | abordagem fria, fora do funil de leads; a empresa se apresenta como GD Multisserviços |
 
@@ -63,6 +64,7 @@ Em produção desde 05/12/2026: LP em `igreen.edsongirao.com.br`, WhatsApp 5576 
 | Follow-ups de fechamento e da equipe | `K878l6lnEK2T1CQv` | fechamento: 2, 5 e 10 dias depois da proposta; equipe: 1 e 3 dias de silêncio depois da pausa | cliente; quando a IA diz `ESPERAR`, o Arthur, pelo 5576 | `GET /api/integracoes/leads/followups` | `LEMBRETE_ENVIADO` ou `FOLLOWUP_PULADO` |
 | Pós-orçamento | `pEaf96N9ii0eoIDM` | macro do Chatwoot | cliente | macro | `PROPOSTA_ENVIADA` |
 | Aviso de orçamento atrasado | `Skyd6akX2efFdB6l` | desligado em 16/11/2026: virou o 1º bloco do resumo do dia | | `GET /api/integracoes/leads/orcamentos-atrasados` | |
+| Primeira mensagem da página | `PnTmChV3D0eAVUOn` | a cada 3 min, das 8h às 20h; 5 min depois do pedido | quem pediu na página e nunca conversou no 3078; os outros vão para a lista da equipe | `GET /api/integracoes/leads/formulario` | `LEMBRETE_ENVIADO` motivo `primeira_mensagem` |
 | Funil no kanban | `OSWN89RUbKTa5RRC` | a cada 10 min (minutos 3, 13, 23...); manual = carga dos últimos 120 dias | kanban do Chatwoot | `GET /api/integracoes/leads/funil` | nada; só move o card |
 | Aviso de conta esperando o Edson (**pausado em 22/12/2026**, vai ser refeito) | `CbiMBRawe8Imw3LS` (ramo da passagem) | IA passa a conversa iGreen ao Edson; repete em 30 min se ninguém respondeu | Arthur, WhatsApp pelo 5576 | Chatwoot (mensagens da conversa) | nada |
 | Alerta de conexão do WhatsApp | `kQtONRPjftBKqOyO` | número desconectado ou parado | Arthur, WhatsApp e e-mail | Evolution | nada |
