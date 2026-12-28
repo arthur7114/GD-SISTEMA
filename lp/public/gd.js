@@ -3,7 +3,7 @@ const GD = {
   // Quem recebe é o server.js, que repassa ao GD. Vazio = prévia, nada é enviado.
   endpoint: '/api/lead',
   // Id do pixel da GD no Meta. Vazio = nenhum evento sai da página.
-  pixel: '',
+  pixel: '2250753118862120',
   whatsapp: '5585981473078',
   // [até quantos m², preço mínimo, preço máximo]. Revisto em 28/12/2026.
   faixas: [[10, 3800, 7100], [15, 6300, 7700], [20, 6600, 8800], [30, 8000, 10400], [40, 9900, 12400], [50, 13000, 14500]],

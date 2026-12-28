@@ -129,7 +129,7 @@ const N=[
 ];
 const DET={
 gd:'O centro. Tudo que vira fato de negócio passa por aqui: lead, orçamento, obra, pagamento. A equipe usa as telas; o n8n usa a API de integração (token LEADS_API_TOKEN). As filas dos follow-ups e do aviso são consultas do GD, não estado do n8n.',
-db:'Postgres, banco gdprod_clone (homologação usa o banco gd). lead_evento é a linha do tempo do cliente: cada evento tem chave_externa, então mandar duas vezes grava uma linha. ORCAMENTO_CRIADO, OBRA_FECHADA e FORMULARIO_ENVIADO (pedido da página de orçamento, ainda fora do ar) só o GD grava. Lead perdido leva um motivo de motivo_perda, agrupado pelo BANT mais contato, fora do perfil e concorrência.'};
+db:'Postgres, banco gdprod_clone (homologação usa o banco gd). lead_evento é a linha do tempo do cliente: cada evento tem chave_externa, então mandar duas vezes grava uma linha. ORCAMENTO_CRIADO, OBRA_FECHADA e FORMULARIO_ENVIADO (pedido da página de orçamento, orcamento.grandesignce.com.br) só o GD grava. Lead perdido leva um motivo de motivo_perda, agrupado pelo BANT mais contato, fora do perfil e concorrência.'};
 const E=[
 [['cliente','meta'],[[92,60],[92,84]],'vê o anúncio',[128,72]],
 [['meta','wa3078'],[[92,136],[92,184]],'clique',[122,160]],
