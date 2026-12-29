@@ -99,3 +99,24 @@ export function dadosDoPedido(f: Formulario) {
     qualificado: pedidoQualificado(f),
   }
 }
+
+// Somente os sinais que o pixel já usa. Não repassar o formulário à Meta.
+export function conversaoPagina(dados: unknown, quando: Date) {
+  const f = formularioSchema.safeParse(dados)
+  if (!f.success) return null
+  const { event_id, tipo, fbp, fbc } = f.data
+  const user_data = {
+    ...(fbp && /^fb\.\d+\.\d{13}\.\d+$/.test(fbp) ? { fbp } : {}),
+    ...(fbc && /^fb\.\d+\.\d{13}\.[\w.-]+$/.test(fbc) ? { fbc } : {}),
+  }
+  if (!user_data.fbc && !user_data.fbp) return null
+  return {
+    event_name: "Lead",
+    event_id,
+    event_time: Math.floor(quando.getTime() / 1000),
+    action_source: "website",
+    event_source_url: "https://orcamento.grandesignce.com.br/obrigado",
+    user_data,
+    custom_data: { content_category: tipo },
+  }
+}

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 
 import {
   anuncioDoPedido,
+  conversaoPagina,
   codigoDoPedido,
   dadosDoPedido,
   formularioSchema,
@@ -80,3 +81,15 @@ assert.equal(codigoDoPedido(null), null)
 assert.equal(loteSchema.safeParse({ lead_id: 1, tipo: "FORMULARIO_ENVIADO", origem: "lp" }).success, false)
 
 console.log("leads-formulario: ok")
+
+const hora = new Date("2026-12-28T21:00:00Z")
+const fbp = "fb.1.1798495000000.123456"
+const fbc = "fb.1.1798495000000.ABC-123"
+assert.equal(conversaoPagina(pedido, hora), null)
+assert.equal(conversaoPagina({ ...pedido, fbc: "invalido" }, hora), null)
+const capi = conversaoPagina({ ...pedido, fbc, fbp }, hora)
+assert.deepEqual(capi?.user_data, { fbp, fbc })
+assert.equal(capi?.event_id, pedido.event_id)
+assert.equal(capi?.event_name, "Lead")
+assert.equal(JSON.stringify(capi).includes(pedido.whatsapp), false)
+assert.equal(JSON.stringify(capi).includes("Ana"), false)

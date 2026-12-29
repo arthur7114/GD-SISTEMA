@@ -122,6 +122,11 @@ async function main() {
   const completo = await prisma.lead.findUniqueOrThrow({ where: { id: aberto.id } })
   assert.equal(completo.nome, "Ana Maria")
   assert.equal(completo.origem, "INDICACAO")
+  await prisma.lead.update({ where: { id: aberto.id }, data: { primeiro_contato_em: new Date(Date.now() - 86400000) } })
+  assert.equal((await fila("minutos=0")).corpo.formularios.length, 0)
+  assert.equal((await fila("minutos=0&reativacoes=1")).corpo.formularios[0].conversa_anterior, 9005)
+  assert.equal((await fila("conversoes=1", "token-da-pagina")).status, 401)
+  assert.deepEqual((await fila("conversoes=1")).corpo.conversoes, [])
 
   // Fluxo de hoje, sem página: conversa cria um lead por conversa, como antes.
   await limpa()
