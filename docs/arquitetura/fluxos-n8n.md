@@ -28,6 +28,7 @@ Fluxo criado fora do conector do n8n nasce sem "Available in MCP". Ligar em Conf
 | Fluxo | Id | Pasta | Gatilho | Faz | Guarda estado em | Alvo |
 |---|---|---|---|---|---|---|
 | [GD] IA Edson: pré-atendimento ⚠ | `OecPlRL3BqSG604K` | Atendimento | webhook do Chatwoot; a IA só responde das 18h às 8h nos dias úteis e no fim de semana inteiro (no ar desde 22/12/2026) | IA de atendimento; cria e atualiza o lead; nota, áudio, kanban; pausa com `ia_offline` | Redis `gd_lead_*`, `n8n_chat_histories`, GD | emite `CONVERSA_ABERTA`, `DADOS_COLETADOS`, `IA_PAUSADA`, `CLIENTE_RESPONDEU` |
+| [GD] LP confirma leads na Meta | `cS0ESFGwh0PWcPrz` | Atendimento | 5 min | Pedido confirmado com sinal de navegador | Lead com o mesmo event_id do pixel | Conferir recibo |
 | [GD] Gasto do Meta por anúncio | `d6wmOeRHduV37Umu` | Relatórios | 6h10 de Fortaleza | 7 dias fechados das duas contas GD, com filtro de campanha na Conta 01 | GD (`meta_gasto_dia`) | lotes de até 500, com repetição e alerta de falha |
 | [GD] Registro de anúncios (Evolution) ⚠ | `4Cuk6qdJ8a4Au5IJ` | Atendimento | webhook da Evolution | grava id do anúncio e clique no lead | GD (`lead.meta_ad_id`), tabela `gd_anuncios_evolution` | emite `ANUNCIO_CLICADO`; aposentar a tabela do n8n |
 | [GD] Gerar proposta ⚠ | `kfu9NF0Ginghy4v1` | Proposta e contrato | webhook do GD | monta a proposta | Drive | sem mudança |
