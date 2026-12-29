@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma"
 import { variantesTelefone, chaveTelefone } from "@/services/leads/leads-captura"
 import {
   chaveDoGd,
+  entradaIdempotente,
   JANELA_ORCAMENTO_DIAS,
   proximoStatus,
   type EventoInput,
@@ -90,6 +91,20 @@ export async function registrarEventoDeIntegracao(e: EventoInput): Promise<Resul
   if (e.orcamento_id) {
     const orc = await prisma.orcamento.findUnique({ where: { id: e.orcamento_id }, select: { lead_id: true } })
     if (!orc || orc.lead_id !== lead.id) return { ok: false, erro: "orçamento não é deste lead" }
+  }
+
+  // Abertura e resposta não precisam bloquear o lead nem reler o status.
+  // A chave única torna segura a nova tentativa após timeout do transporte.
+  if (entradaIdempotente(e)) {
+    const { count } = await prisma.lead_evento.createMany({
+      data: [{
+        lead_id: lead.id, tipo: e.tipo, origem: e.origem,
+        ocorrido_em: e.ocorrido_em ?? new Date(), chave_externa: e.chave_externa,
+        dados: (e.dados ?? {}) as Prisma.InputJsonValue,
+      }],
+      skipDuplicates: true,
+    })
+    return { ok: true, lead_id: lead.id, gravado: count === 1 }
   }
 
   const gravado = await prisma.$transaction(async tx => {

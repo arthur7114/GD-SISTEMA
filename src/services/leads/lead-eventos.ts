@@ -112,3 +112,10 @@ export const chaveDoGd = {
 
 /** Janela em que um orçamento ainda pertence ao lead do mesmo cliente. */
 export const JANELA_ORCAMENTO_DIAS = 180
+
+/** Entradas do 3078 que não mudam o status nem têm efeitos comerciais adicionais. */
+export function entradaIdempotente(e: EventoInput): boolean {
+  if (e.origem !== "ia" || !e.conversation_id || e.lead_id || e.orcamento_id) return false
+  if (e.tipo === "CONVERSA_ABERTA") return e.chave_externa === `ia:${e.conversation_id}:aberta`
+  return e.tipo === "CLIENTE_RESPONDEU" && /^ia:msg:[1-9]\d*$/.test(e.chave_externa ?? "")
+}
