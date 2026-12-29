@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 
-import { chaveDoGd, loteSchema, proximoStatus, TIPOS_EVENTO } from "../src/services/leads/lead-eventos"
+import { entradaIdempotente, chaveDoGd, loteSchema, proximoStatus, TIPOS_EVENTO } from "../src/services/leads/lead-eventos"
 
 // Status só avança.
 assert.equal(proximoStatus("NOVO", "DADOS_COLETADOS"), "EM_ATENDIMENTO")
@@ -66,3 +66,11 @@ assert.equal(chaveDoGd.orcamentoCriado(42), "gd:orcamento:42:criado")
 assert.equal(chaveDoGd.obraFechada(7), "gd:obra:7:fechada")
 
 console.log("test-lead-eventos: ok")
+
+const entrada = { conversation_id: 42, tipo: "CLIENTE_RESPONDEU", origem: "ia", chave_externa: "ia:msg:123" } as const
+assert.equal(entradaIdempotente(entrada), true)
+assert.equal(entradaIdempotente({ ...entrada, tipo: "CONVERSA_ABERTA", chave_externa: "ia:42:aberta" }), true)
+for (const extra of [{ tipo: "DADOS_COLETADOS" }, { chave_externa: "ia:msg:" }, { tipo: "CONVERSA_ABERTA" },
+  { lead_id: 2 }, { orcamento_id: 3 }, { origem: "gd" }, { chave_externa: undefined }] as const) {
+  assert.equal(entradaIdempotente({ ...entrada, ...extra }), false)
+}

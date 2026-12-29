@@ -85,6 +85,19 @@ async function main() {
   assert.equal((await fila("minutos=0")).corpo.formularios.length, 0)
   assert.equal((await prisma.lead.findUniqueOrThrow({ where: { id: l1.id } })).telefone, "5585999990001")
 
+  const eventos = await import("../src/app/api/integracoes/leads/eventos/route")
+  const pacote = [
+    { conversation_id: 9001, origem: "ia", tipo: "CONVERSA_ABERTA", chave_externa: "ia:9001:aberta" },
+    { conversation_id: 9001, origem: "ia", tipo: "CLIENTE_RESPONDEU", chave_externa: "ia:msg:8123" },
+  ]
+  const antes = await prisma.lead.findUniqueOrThrow({ where: { id: l1.id } })
+  for (const gravado of [true, false]) {
+    const r = await chama(eventos.POST, pacote, "token-do-n8n")
+    assert.equal(r.status, 200)
+    assert.deepEqual(r.corpo.resultados, pacote.map(() => ({ ok: true, lead_id: l1.id, gravado })))
+  }
+  assert.equal((await prisma.lead.findUniqueOrThrow({ where: { id: l1.id } })).status, antes.status)
+
   // Conversa três dias depois do pedido ainda liga.
   await limpa()
   const tarde = (await envia(pedido())).corpo.lead_id
